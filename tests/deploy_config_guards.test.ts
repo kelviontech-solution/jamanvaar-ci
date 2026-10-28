@@ -26,4 +26,13 @@ describe('deployment config guards', () => {
     expect(smokeRun).toBeGreaterThan(-1);
     expect(smokeRun).toBeGreaterThan(prismaCopy);
   });
+
+  it('keeps non-product folders out of every Docker build context', () => {
+    // Seven app Dockerfiles do `COPY . .`, so anything not ignored is sent to the daemon and copied
+    // into each builder layer. marketing/ (ad-video assets and renders, ~114 MB) and the scraped
+    // lead-gen data are not part of any image.
+    const ignored = read('.dockerignore').split('\n').map((line) => line.trim());
+    expect(ignored).toContain('marketing/');
+    expect(ignored).toContain('jamanvaar_ahmedabad_leads/');
+  });
 });

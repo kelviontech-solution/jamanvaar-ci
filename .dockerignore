@@ -37,3 +37,7 @@ docs/
 BUG_LIST*.md
 *.md
 !README.md
+
+# Not part of any image: ad-video project (assets + renders, ~114 MB) and scraped lead-gen data.
+marketing/
+jamanvaar_ahmedabad_leads/
