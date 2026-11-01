@@ -261,6 +261,9 @@ export function OnboardRestaurantPage() {
   // when passwordMode is 'invite' it's also what gets emailed to them
   // (inviteEmailSent says whether that actually went out).
   const [ownerActivationToken, setOwnerActivationToken] = useState<string | null>(null);
+  // The default "Manager" staff member's PIN, seeded automatically so Staff Mode on a kiosk
+  // works the moment it's activated instead of being dead until someone adds staff by hand.
+  const [defaultStaffPin, setDefaultStaffPin] = useState<string | null>(null);
   const [inviteEmailSent, setInviteEmailSent] = useState(false);
   const [subscriptionId, setSubscriptionId] = useState<string | null>(null);
   // True once a resumed draft shows a restaurant/owner that was already created in an earlier
@@ -368,6 +371,20 @@ export function OnboardRestaurantPage() {
   }, [draftResolved, step, details, owner, planForm, modulesForm, activationForm, restaurantId, inviteEmailSent, subscriptionId]);
   const [provisionedKeys, setProvisionedKeys] = useState<ProvisionedKey[]>([]);
   const [copyToast, setCopyToast] = useState<string | null>(null);
+  // Onboarding used to only ever show these keys on screen (or a WhatsApp handover text) — the
+  // operator had to manually relay them. This mirrors the Activation Keys page's own "Email to
+  // owner" action so the owner's credentials email and their device keys arrive the same way.
+  const [keysEmailState, setKeysEmailState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  async function sendKeysEmail(ids: string[]) {
+    setKeysEmailState('sending');
+    try {
+      const res = await api.post<{ results: Array<{ sent: boolean }> }>('/api/v1/activation-keys/send-email', { ids });
+      setKeysEmailState(res.results.every((r) => r.sent) ? 'sent' : 'failed');
+    } catch {
+      setKeysEmailState('failed');
+    }
+  }
 
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -456,6 +473,7 @@ export function OnboardRestaurantPage() {
           owner: { id: string; email: string };
           activationToken: string;
           emailSent: boolean;
+          defaultStaffPin: string;
         }>(
           '/api/v1/restaurants',
           {
@@ -483,6 +501,7 @@ export function OnboardRestaurantPage() {
         setRestaurantCode(res.restaurant.restaurantCode ?? null);
         setOwnerActivationToken(res.activationToken);
         setInviteEmailSent(res.emailSent);
+        setDefaultStaffPin(res.defaultStaffPin);
 
       }
 
@@ -558,6 +577,7 @@ export function OnboardRestaurantPage() {
           }
         }
         setProvisionedKeys(results);
+        if (results.length > 0) void sendKeysEmail(results.map((k) => k.id));
       }
 
       setStep('done');
@@ -597,6 +617,7 @@ export function OnboardRestaurantPage() {
       }
       setProvisionedKeys(results);
       setCopyToast('Generated activation keys successfully!');
+      if (results.length > 0) void sendKeysEmail(results.map((k) => k.id));
     } catch (err) {
       console.error('Failed to generate keys on done:', err);
     } finally {
@@ -1514,6 +1535,12 @@ export function OnboardRestaurantPage() {
                   </span>
                 </div>
                 <div className="credential-item">
+                  <span className="credential-label">Staff Mode PIN</span>
+                  <span className="credential-value" style={{ color: 'var(--jv-accent-text)' }}>
+                    A random PIN is generated on creation for the default "Manager" staff member
+                  </span>
+                </div>
+                <div className="credential-item">
                   <span className="credential-label">Assigned Plan Tier</span>
                   <span className="credential-value" style={{ color: 'var(--jv-success-text)' }}>
                     {selectedPlan?.name} (₹{((selectedPlan?.priceMonthly || 0) / 100).toLocaleString('en-IN')}/mo)
@@ -1665,6 +1692,18 @@ export function OnboardRestaurantPage() {
                   </div>
                 </div>
 
+                {defaultStaffPin && (
+                  <div className="credential-item">
+                    <span className="credential-label">
+                      Staff Mode PIN (Manager) — {inviteEmailSent ? 'also emailed with the credentials above' : 'relay this to the owner yourself'}
+                    </span>
+                    <div className="credential-value" style={{ color: 'var(--jv-accent-text)' }}>
+                      <span>{defaultStaffPin}</span>
+                      <CopyButton text={defaultStaffPin} label="" title={"Copy " + 'Staff Mode PIN'} style={{minHeight:36,padding:"6px 9px"}} />
+                    </div>
+                  </div>
+                )}
+
                 {owner.passwordMode === 'invite' && (
                   <div className="credential-item" style={{ gridColumn: '1 / -1' }}>
                     <span className="credential-label">
@@ -1704,9 +1743,30 @@ export function OnboardRestaurantPage() {
                 </div>
 
                 {provisionedKeys.length > 0 && (
-                  <CopyButton text={provisionedKeys.map(k => `${k.deviceType}: ${k.code}`).join(" | ")} label="Copy All Keys" />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <CopyButton text={provisionedKeys.map(k => `${k.deviceType}: ${k.code}`).join(" | ")} label="Copy All Keys" />
+                    <Button
+                      variant="ghost"
+                      onClick={() => sendKeysEmail(provisionedKeys.map((k) => k.id))}
+                      disabled={keysEmailState === 'sending'}
+                    >
+                      {keysEmailState === 'sending' ? 'Emailing…' : keysEmailState === 'sent' ? 'Email Keys Again' : 'Email Keys to Owner'}
+                    </Button>
+                  </div>
                 )}
               </div>
+
+              {keysEmailState === 'sent' && (
+                <div style={{ padding: '10px 14px', background: 'var(--jv-success-soft)', borderRadius: 8, border: '1px solid var(--jv-ok-line)', color: '#065f46', fontSize: 12.5, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>Emailed to {owner.ownerEmail} along with the login credentials.</span>
+                </div>
+              )}
+              {keysEmailState === 'failed' && (
+                <div style={{ padding: '10px 14px', background: '#fef2f2', borderRadius: 8, border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, fontWeight: 600, marginBottom: 12 }}>
+                  Could not email these keys to {owner.ownerEmail} — SMTP may not be configured, or the owner has no email on file. Use "Copy All Keys" and relay them manually, or retry.
+                </div>
+              )}
 
               <div style={{ padding: '10px 14px', background: 'var(--jv-success-soft)', borderRadius: 8, border: '1px solid var(--jv-ok-line)', color: '#065f46', fontSize: 12.5, fontWeight: 600, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards, UsePipes } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, UseGuards, UsePipes } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { RestaurantsService } from './restaurants.service';
 import { createRestaurantSchema } from './dto/create-restaurant.dto';
@@ -7,7 +7,7 @@ import { importMenuSchema, menuPermissionSchema } from './dto/import-menu.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
-import { PlatformRoleName } from '../../common/rbac/access';
+import { permissionsForRole, PlatformRoleName } from '../../common/rbac/access';
 
 @Controller('api/v1/restaurants')
 @UseGuards(PlatformAuthGuard)
@@ -73,5 +73,19 @@ export class RestaurantsController {
     @CurrentPlatformUser() actor: PlatformUser
   ) {
     return this.restaurants.setMenuPermission(id, body.enabled, actor);
+  }
+
+  @Get(':id/staff')
+  listStaff(@Param('id') id: string) {
+    return this.restaurants.listStaff(id);
+  }
+
+  /** Same gate as seeing/sending a full activation-key code -- `devices:write` (Platform Owner, Super Admin, Platform Ops). */
+  @Post(':id/staff/:staffId/reset-pin')
+  resetStaffPin(@Param('id') id: string, @Param('staffId') staffId: string, @CurrentPlatformUser() actor: PlatformUser) {
+    if (permissionsForRole(actor.role as PlatformRoleName).devices !== 'write') {
+      throw new ForbiddenException('Not permitted to reset a staff PIN');
+    }
+    return this.restaurants.resetStaffPin(id, staffId, actor);
   }
 }

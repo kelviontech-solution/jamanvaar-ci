@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes, randomUUID, pbkdf2Sync } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { PlatformUser, RestaurantStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -8,7 +8,7 @@ import { CreateRestaurantDto } from './dto/create-restaurant.dto';
 import { UpdateRestaurantDto } from './dto/update-restaurant.dto';
 import { generateOpaqueToken, hashOpaqueToken } from '../../common/security/token.util';
 import { EmailService } from '../notifications/email.service';
-import { ownerInviteEmail } from '../notifications/email-templates';
+import { ownerInviteEmail, staffPinResetEmail } from '../notifications/email-templates';
 import * as bcrypt from 'bcryptjs';
 import { BCRYPT_COST } from '../../common/security/password-cost';
 import { EntitySyncService } from '../entity-sync/entity-sync.service';
@@ -19,6 +19,42 @@ import { generateRestaurantCode } from './restaurant-code.util';
 import { normalizeIndianPhone } from '../../common/validation/phone';
 
 const ACTIVATION_TOKEN_TTL_DAYS = 7;
+
+/**
+ * Must stay byte-for-byte compatible with packages/database/src/pin.ts's `hashPin` (the format
+ * every terminal's local PIN check writes) and staff-approval.service.ts's `matches` (the format
+ * the server verifies): "pinv2:<16-byte salt hex>:<32-byte PBKDF2-HMAC-SHA256 hash hex>", keyed
+ * on `${restaurantId}:${pin}`, 100,000 iterations. Server-side only (Node's sync pbkdf2, not the
+ * client's async Web Crypto) because this writes a staff record directly into the cloud's
+ * SyncedEntity table (at restaurant creation, and again on a Super Admin PIN reset) -- no device
+ * has pushed anything yet to hash it for us.
+ */
+function hashStaffPin(pin: string, restaurantId: string): string {
+  const salt = randomBytes(16);
+  const hash = pbkdf2Sync(`${restaurantId}:${pin}`, salt, 100_000, 32, 'sha256');
+  return `pinv2:${salt.toString('hex')}:${hash.toString('hex')}`;
+}
+
+/** Same "don't hand out a guessable PIN" rule as the client's `generateUniquePin` (packages/database/src/pin.ts) --
+ *  all-same-digit or 4-in-a-row sequential -- just without that function's existing-fingerprint check, since this
+ *  is always issued without visibility into every other staff member's PIN. */
+function isObviousStaffPin(pin: string): boolean {
+  if (/^(\d)\1{3}$/.test(pin)) return true;
+  const d = pin.split('').map(Number);
+  const ascending = d.every((v, i) => i === 0 || v === d[i - 1] + 1);
+  const descending = d.every((v, i) => i === 0 || v === d[i - 1] - 1);
+  return ascending || descending;
+}
+
+function generateStaffPin(): string {
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const pin = String(randomInt(0, 10_000)).padStart(4, '0');
+    if (!isObviousStaffPin(pin) && pin !== '1212' && pin !== '0001') return pin;
+  }
+  // Astronomically unlikely (32 draws all landing on one of ~22 banned patterns out of 10,000) --
+  // one further draw without the weak-pattern filter rather than fail the caller over it.
+  return String(randomInt(0, 10_000)).padStart(4, '0');
+}
 
 @Injectable()
 export class RestaurantsService {
@@ -82,6 +118,39 @@ export class RestaurantsService {
         }
       });
 
+      // Without this, a brand-new restaurant has zero staff records anywhere, so Staff Mode on a
+      // freshly activated kiosk (or any manager-override prompt on POS/Captain/KDS) is unusable
+      // until someone manually opens Staff & Roles and creates a staff member first. Seeded here so
+      // it works on day one; the PIN is real and random (never a guessable default like 1111 --
+      // see generateStaffPin's comment), shown once in the owner's welcome email below. A Kiosk-only
+      // restaurant has no console allowed to write STAFF_USER (security-audit CRIT-01 -- see
+      // entity-authority.ts), so it can't be reset from Staff & Roles there; Super Admin's
+      // resetStaffPin() below is the one place that can reset it on the owner's behalf.
+      const defaultStaffPin = generateStaffPin();
+      const defaultStaffId = `usr-${randomUUID()}`;
+      await tx.syncedEntity.create({
+        data: {
+          restaurantId: restaurant.id,
+          entityType: 'STAFF_USER',
+          externalId: defaultStaffId,
+          payload: {
+            id: defaultStaffId,
+            username: 'manager',
+            fullName: 'Manager',
+            email: '',
+            phone: '',
+            roleId: 'role-manager',
+            isActive: true,
+            branchId: branch.id,
+            pinHash: hashStaffPin(defaultStaffPin, restaurant.id),
+            pinScope: restaurant.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          },
+          syncVersion: 1
+        }
+      });
+
       // SEC-001 fix: a PENDING_ACTIVATION owner can no longer set their password with
       // just restaurantId + email. A one-time invitation token is minted here, its hash
       // stored on the User row, and the plaintext returned exactly once (never persisted,
@@ -141,7 +210,7 @@ export class RestaurantsService {
 
       // Returned once, out-of-band from the audited detail payload above, so it
       // never ends up in the audit log — the operator must relay it to the owner now.
-      return { restaurant, branch, owner, activationToken, activationTokenExpiresAt };
+      return { restaurant, branch, owner, activationToken, activationTokenExpiresAt, defaultStaffPin };
     });
 
     // Sent after the transaction commits — a slow/unreachable SMTP server
@@ -156,6 +225,7 @@ export class RestaurantsService {
           ownerName: result.owner.fullName,
           email: result.owner.email,
           restaurantCode: result.restaurant.restaurantCode,
+          defaultStaffPin: result.defaultStaffPin,
           // A password Super Admin chose is mailed as the first-time password; otherwise the owner gets the token to set their own.
           ...(dto.ownerPassword
             ? { initialPassword: dto.ownerPassword }
@@ -179,6 +249,92 @@ export class RestaurantsService {
     if (!base || !restaurantCode) return undefined;
     const query = new URLSearchParams({ activate: '1', code: restaurantCode, email, token });
     return `${base}/?${query.toString()}`;
+  }
+
+  /** The restaurant's kiosk/POS Staff Mode PINs -- never the hash, just who exists and whether they're active. */
+  async listStaff(restaurantId: string) {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.syncedEntity.findMany({ where: { restaurantId, entityType: 'STAFF_USER' }, orderBy: { createdAt: 'asc' } })
+    );
+    return rows.map((r) => {
+      const p = (r.payload ?? {}) as Record<string, unknown>;
+      return {
+        id: r.externalId,
+        fullName: typeof p.fullName === 'string' && p.fullName ? p.fullName : 'Staff',
+        roleId: typeof p.roleId === 'string' ? p.roleId : null,
+        isActive: p.isActive !== false,
+        updatedAt: r.updatedAt
+      };
+    });
+  }
+
+  /**
+   * Issues a fresh PIN for one staff member on the owner's behalf. Exists because a Kiosk-only
+   * restaurant has no console of its own allowed to write STAFF_USER (security-audit CRIT-01 --
+   * see entity-authority.ts: Kiosk/KDS/Captain/Kiosk Admin were all barred after a kiosk-class
+   * device was once able to mint a fleet-wide manager PIN). Super Admin resetting it here doesn't
+   * reopen that hole -- it's the same elevated trust level that already resets owner passwords
+   * and issues activation keys, acting through the platform's own write path, never a device's.
+   */
+  async resetStaffPin(restaurantId: string, staffId: string, actor: PlatformUser) {
+    const pin = generateStaffPin();
+    const result = await this.prisma.runAsPlatform(async (tx) => {
+      const existing = await tx.syncedEntity.findUnique({
+        where: { restaurantId_entityType_externalId: { restaurantId, entityType: 'STAFF_USER', externalId: staffId } }
+      });
+      if (!existing) throw new NotFoundException('Staff member not found');
+      const payload = (existing.payload ?? {}) as Record<string, unknown>;
+      if (payload.isActive === false) throw new ConflictException('This staff member is inactive and cannot be issued a new PIN');
+
+      const updatedPayload = { ...payload, pinHash: hashStaffPin(pin, restaurantId), updatedAt: new Date().toISOString() };
+      await tx.syncedEntity.update({
+        where: { id: existing.id },
+        data: { payload: updatedPayload as any, syncVersion: existing.syncVersion + 1 }
+      });
+
+      const restaurant = await tx.restaurant.findUnique({ where: { id: restaurantId }, select: { name: true } });
+      const owner = await tx.user.findFirst({
+        where: { restaurantId, role: 'OWNER' },
+        select: { email: true, fullName: true },
+        orderBy: { createdAt: 'asc' }
+      });
+
+      await this.audit.log(
+        {
+          actorType: 'PLATFORM',
+          actorId: actor.id,
+          restaurantId,
+          action: 'STAFF_PIN_RESET_BY_PLATFORM',
+          category: 'ACTIVATION',
+          details: { staffId, fullName: typeof payload.fullName === 'string' ? payload.fullName : null }
+        },
+        tx
+      );
+
+      return {
+        staffName: typeof payload.fullName === 'string' && payload.fullName ? payload.fullName : 'Staff',
+        restaurantName: restaurant?.name ?? '',
+        ownerEmail: owner?.email ?? null,
+        ownerName: owner?.fullName ?? ''
+      };
+    });
+
+    let emailSent = false;
+    if (result.ownerEmail) {
+      try {
+        const { subject, html } = staffPinResetEmail({
+          restaurantName: result.restaurantName,
+          ownerName: result.ownerName,
+          staffName: result.staffName,
+          pin
+        });
+        emailSent = await this.email.send(result.ownerEmail, subject, html);
+      } catch (err) {
+        this.logger.error(`Staff PIN reset email failed to send to ${result.ownerEmail}`, err instanceof Error ? err.stack : err);
+      }
+    }
+
+    return { issuedPin: pin, staffName: result.staffName, ownerEmail: result.ownerEmail, emailSent };
   }
 
   async listRestaurants() {

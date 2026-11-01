@@ -126,6 +126,50 @@ export class DeviceCommandsService {
     return command;
   }
 
+  /**
+   * A Kiosk Admin / Restaurant Admin console permanently removing a device from its own fleet --
+   * e.g. a terminal activated for testing and never actually deployed, which otherwise has no way
+   * to disappear from the list: every existing "log out"/"revoke" path only queues a command for
+   * the device to acknowledge, so a terminal that will never come back online stays listed forever.
+   * Immediate, not queued (there's nothing left to notify once it's deleted), and refused while the
+   * device is still genuinely online -- same `deviceHealth` definition the fleet list itself uses --
+   * so this can't yank a terminal out from under someone actively using it.
+   */
+  async deleteFromDevice(issuer: Device, targetId: string) {
+    if (issuer.type !== 'KIOSK_ADMIN' && issuer.type !== 'POS_ADMIN') {
+      throw new ForbiddenException('Only an admin console can remove a device from the fleet');
+    }
+    if (targetId === issuer.id) {
+      throw new ForbiddenException('Cannot remove the console you are currently signed in on');
+    }
+    return this.prisma.runAsTenant(issuer.restaurantId, async (tx) => {
+      const apps = await enabledConsoleApps(tx, issuer.restaurantId);
+      const target = await tx.device.findFirst({ where: { id: targetId, ...this.scopeWhere(issuer) } });
+      if (!target) throw new NotFoundException('Device not found');
+      if (target.type === 'KIOSK' && !apps.includes('KIOSK_ADMIN')) throw new ForbiddenException('Kiosk Admin is not enabled.');
+      if (target.type !== 'KIOSK' && !apps.includes('POS_ADMIN')) throw new ForbiddenException('Kiosk Admin can only manage kiosks.');
+      if (issuer.type === 'KIOSK_ADMIN' && target.type !== 'KIOSK') {
+        throw new ForbiddenException('Kiosk Admin can only manage kiosks');
+      }
+      if (deviceHealth(target) === 'online') {
+        throw new ConflictException('This terminal is currently online. Log it out and wait for it to go offline before removing it.');
+      }
+      await tx.device.delete({ where: { id: target.id } });
+      await this.audit.log(
+        {
+          actorType: 'TENANT',
+          actorId: issuer.id,
+          restaurantId: issuer.restaurantId,
+          action: 'DEVICE_REMOVED_BY_CONSOLE',
+          category: 'DEVICE',
+          details: { deviceId: target.id, deviceType: target.type, name: target.name }
+        },
+        tx
+      );
+      return { deleted: true, id: target.id };
+    });
+  }
+
   /** The console's view of the fleet it manages: every device with health, backlog, errors and version. */
   async listFleet(issuer: Device) {
     if (issuer.type !== 'KIOSK_ADMIN' && issuer.type !== 'POS_ADMIN') {

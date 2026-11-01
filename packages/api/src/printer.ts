@@ -259,8 +259,10 @@ export class PrinterService {
     config: ReceiptConfig = ReceiptRepository.getConfig(),
     paperSize: ReceiptPaperSize = config.paperSize || '80mm'
   ): string {
-    const is80mm = paperSize === '80mm';
-    const width = is80mm ? 48 : 32;
+    // 80mm/75mm share the 4-column (ITEM/QTY/RATE/AMOUNT) layout, just narrower on 75mm;
+    // 58mm drops the RATE column entirely (no room for it at 32 columns).
+    const isWide = paperSize !== '58mm';
+    const width = paperSize === '80mm' ? 48 : paperSize === '75mm' ? 42 : 32;
     const divider = '='.repeat(width);
     const dashLine = '-'.repeat(width);
 
@@ -296,25 +298,34 @@ export class PrinterService {
     out += `${row(`TERMINAL: ${friendlyTerminalLabel(order.kioskId, order.source_type)}`, `PAID: ${order.paymentMethod}`)}\n`;
     out += `${dashLine}\n`;
 
-    // Table Header
-    if (is80mm) {
-      out += `${'ITEM'.padEnd(26)} ${'QTY'.padStart(4)} ${'RATE'.padStart(7)} ${'AMOUNT'.padStart(8)}\n`;
+    // Table Header. Column widths are tuned per paper size so every line sums to exactly
+    // `width` -- a line even one character over what the physical printer can fit gets
+    // wrapped mid-word by the printer's own firmware, not by us (B2-071: this is what let a
+    // 75mm printer, forced through the 80mm/48-col layout because no 75mm size existed,
+    // silently mangle item names into the QTY/AMOUNT columns).
+    const itemCol = paperSize === '80mm' ? 26 : paperSize === '75mm' ? 22 : 16;
+    const itemMax = itemCol - 1;
+    const qtyCol = paperSize === '58mm' ? 3 : 4;
+    const rateCol = paperSize === '75mm' ? 6 : 7;
+    const amountCol = paperSize === '80mm' ? 8 : paperSize === '75mm' ? 7 : 10;
+    if (isWide) {
+      out += `${'ITEM'.padEnd(itemCol)} ${'QTY'.padStart(qtyCol)} ${'RATE'.padStart(rateCol)} ${'AMOUNT'.padStart(amountCol)}\n`;
     } else {
-      out += `${'ITEM'.padEnd(16)} ${'QTY'.padStart(3)} ${'AMOUNT'.padStart(10)}\n`;
+      out += `${'ITEM'.padEnd(itemCol)} ${'QTY'.padStart(qtyCol)} ${'AMOUNT'.padStart(amountCol)}\n`;
     }
     out += `${dashLine}\n`;
 
     // Items
     for (const it of (order.items || [])) {
-      const name = it.name.length > (is80mm ? 25 : 15) ? it.name.substring(0, is80mm ? 25 : 15) : it.name;
+      const name = it.name.length > itemMax ? it.name.substring(0, itemMax) : it.name;
       const qty = String(it.quantity);
       const rate = formatINR(it.unitPrice);
       const total = formatINR(it.totalPrice);
 
-      if (is80mm) {
-        out += `${name.padEnd(26)} ${qty.padStart(4)} ${rate.padStart(7)} ${total.padStart(8)}\n`;
+      if (isWide) {
+        out += `${name.padEnd(itemCol)} ${qty.padStart(qtyCol)} ${rate.padStart(rateCol)} ${total.padStart(amountCol)}\n`;
       } else {
-        out += `${name.padEnd(16)} ${qty.padStart(3)} ${total.padStart(10)}\n`;
+        out += `${name.padEnd(itemCol)} ${qty.padStart(qtyCol)} ${total.padStart(amountCol)}\n`;
       }
 
       if (it.modifiers && it.modifiers.length > 0) {
@@ -400,8 +411,17 @@ export class PrinterService {
     // just printed as text. This is the one place every receipt/KOT byte stream passes through
     // before hitting hardware, so stripping control characters here (rather than at each
     // individual free-text field) catches every current and future one.
+    //
+    // B2-071: `formatINR` (used everywhere -- on-screen, PDF, email, and here) renders the real
+    // ₹ glyph (U+20B9), correctly, in UTF-8. A thermal printer's built-in font is a single-byte
+    // codepage with no ₹ glyph at all, so TextEncoder's 3 UTF-8 bytes for ₹ get printed as three
+    // literal single-byte codepage characters instead -- the garbled characters a customer saw in
+    // place of every amount on a printed receipt. "Rs." is plain ASCII, so every printer's default
+    // codepage renders it correctly; only this physical-hardware byte path needs the substitution,
+    // never the on-screen/PDF/email copies, which display real UTF-8 fine.
+    const printSafeText = text.replace(/₹/g, 'Rs.');
     const encoder = new TextEncoder();
-    const textBytes = encoder.encode(stripControlCharsForPrint(text) + '\n\n');
+    const textBytes = encoder.encode(stripControlCharsForPrint(printSafeText) + '\n\n');
     const qrBytes = qrPayload ? escPosQrBitmapBytes(qrPayload) : new Uint8Array(0);
     const trailerBytes = encoder.encode(qrPayload ? 'Scan to pay via UPI\n\n\n' : '\n\n\n');
 

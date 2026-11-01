@@ -132,7 +132,7 @@ export const ReceiptEBillPanel: React.FC<{ showToast: (msg: string) => void; onG
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Receipt & E-Bill System</h1>
         <p className="text-sm text-[#4A5568] mt-1">
-          Configure thermal paper dimensions (58mm vs 80mm), WhatsApp digital receipt templates, and audit history.
+          Configure thermal paper dimensions (58mm, 75mm or 80mm), WhatsApp digital receipt templates, and audit history.
         </p>
       </div>
 
@@ -272,6 +272,15 @@ export const ReceiptEBillPanel: React.FC<{ showToast: (msg: string) => void; onG
                 }`}
               >
                 80mm Standard POS
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfig({ ...config, paperSize: '75mm' })}
+                className={`p-3 rounded-xl border text-center font-bold text-xs ${
+                  config.paperSize === '75mm' ? 'bg-brand/[0.09] text-brand border-brand/40 font-semibold' : 'bg-jaman-ivory border-jaman-border text-jaman-navy'
+                }`}
+              >
+                75mm
               </button>
               <button
                 type="button"

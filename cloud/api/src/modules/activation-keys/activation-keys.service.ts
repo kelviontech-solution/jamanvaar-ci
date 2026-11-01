@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { BadRequestException, ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, PlatformUser } from '@prisma/client';
 import { AppCode } from '@prisma/client';
 import { pageOf, parsePaging } from '../../common/paging';
@@ -12,6 +12,19 @@ import { redactActivationKeyCode } from '../../common/security/activation-key-pr
 import { ApplicationEntitlementsService } from '../application-entitlements/application-entitlements.service';
 import { onlyActiveBranchId } from '../tenant-auth/tenant-auth.service';
 import { PlatformRoleName, permissionsForRole } from '../../common/rbac/access';
+import { EmailService } from '../notifications/email.service';
+import { activationKeysEmail } from '../notifications/email-templates';
+
+/** Human-readable device labels for the activation-keys email — mirrors super-admin-web's APP_CODE_LABELS. */
+const DEVICE_TYPE_LABELS: Record<string, string> = {
+  ANY: 'Any licensed terminal',
+  POS: 'POS',
+  POS_ADMIN: 'Restaurant Admin',
+  CAPTAIN: 'Captain App',
+  KDS: 'Kitchen Display (KDS)',
+  KIOSK: 'Self-Ordering Kiosk',
+  KIOSK_ADMIN: 'Kiosk Admin'
+};
 
 /** JMV-XXXX-XXXX-XXXX — human-relayable but drawn from a cryptographically random 96-bit value, not a counter or a guessable pattern. */
 /** The two admin consoles may serve a whole restaurant; every other terminal belongs to one branch. */
@@ -32,7 +45,8 @@ export class ActivationKeysService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly appEntitlements: ApplicationEntitlementsService
+    private readonly appEntitlements: ApplicationEntitlementsService,
+    private readonly email: EmailService
   ) {}
 
   private async grantingDeviceApp(tx:Prisma.TransactionClient,restaurantId:string,type:AppCode,branchId?:string|null):Promise<AppCode>{
@@ -190,6 +204,77 @@ export class ActivationKeysService {
     // applies here too.
     const canSeeFullCode = actorRole ? permissionsForRole(actorRole).devices === 'write' : false;
     return this.present(key, new Date(), canSeeFullCode);
+  }
+
+  /**
+   * Emails one or more already-generated keys to the restaurant owner on file, instead of an
+   * operator relaying the code by phone/WhatsApp. Same `devices:write` gate as seeing a full,
+   * unredacted code anywhere else (list()/getById() above) — the email contains the live code.
+   * Keys for different restaurants are grouped so each owner gets one email, not one per key.
+   */
+  async sendEmail(ids: string[], actor: PlatformUser) {
+    if (permissionsForRole(actor.role as PlatformRoleName).devices !== 'write') {
+      throw new ForbiddenException('Not permitted to email activation keys');
+    }
+    const keys = await this.prisma.runAsPlatform((tx) =>
+      tx.activationKey.findMany({
+        where: { id: { in: ids } },
+        include: { restaurant: { select: { id: true, name: true, restaurantCode: true } } }
+      })
+    );
+    if (keys.length === 0) throw new NotFoundException('No activation keys found');
+
+    const byRestaurant = new Map<string, typeof keys>();
+    for (const key of keys) {
+      const list = byRestaurant.get(key.restaurantId) ?? [];
+      list.push(key);
+      byRestaurant.set(key.restaurantId, list);
+    }
+
+    const results: Array<{ restaurantId: string; email: string | null; sent: boolean; reason?: string }> = [];
+    for (const [restaurantId, restKeys] of byRestaurant) {
+      const owner = await this.prisma.runAsPlatform((tx) =>
+        tx.user.findFirst({
+          where: { restaurantId, role: 'OWNER' },
+          select: { email: true, fullName: true },
+          orderBy: { createdAt: 'asc' }
+        })
+      );
+      if (!owner?.email) {
+        results.push({ restaurantId, email: null, sent: false, reason: 'No owner email on file for this restaurant' });
+        continue;
+      }
+      const { subject, html } = activationKeysEmail({
+        restaurantName: restKeys[0].restaurant.name,
+        ownerName: owner.fullName,
+        restaurantCode: restKeys[0].restaurant.restaurantCode,
+        keys: restKeys.map((k) => ({
+          deviceTypeLabel: k.label
+            ? `${k.label} (${DEVICE_TYPE_LABELS[k.allowedDeviceType] ?? k.allowedDeviceType})`
+            : (DEVICE_TYPE_LABELS[k.allowedDeviceType] ?? k.allowedDeviceType),
+          code: k.code,
+          expiresAt: k.expiresAt
+        }))
+      });
+      let sent = false;
+      try {
+        sent = await this.email.send(owner.email, subject, html);
+      } catch {
+        sent = false;
+      }
+      for (const key of restKeys) {
+        await this.audit.log({
+          actorType: 'PLATFORM',
+          actorId: actor.id,
+          restaurantId,
+          action: 'ACTIVATION_KEY_EMAILED',
+          category: 'ACTIVATION',
+          details: { activationKeyId: key.id, email: owner.email, sent }
+        });
+      }
+      results.push({ restaurantId, email: owner.email, sent });
+    }
+    return { results };
   }
 
   async generate(dto: GenerateActivationKeyDto, actor: PlatformUser, transaction?:Prisma.TransactionClient) {

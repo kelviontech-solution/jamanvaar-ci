@@ -1165,7 +1165,7 @@ export type NetworkState = 'ONLINE' | 'OFFLINE' | 'CONNECTING' | 'SYNCING' | 'DE
 
 export type ReceiptDeliveryMethod = 'PRINT' | 'WHATSAPP' | 'SMS' | 'EMAIL' | 'QR' | 'SKIP';
 export type ReceiptDeliveryStatus = 'NOT_REQUESTED' | 'REQUESTED' | 'QUEUED' | 'SENDING' | 'SENT' | 'FAILED';
-export type ReceiptPaperSize = '58mm' | '80mm';
+export type ReceiptPaperSize = '58mm' | '75mm' | '80mm';
 
 export interface ReceiptConfig {
   /** The restaurant's own logo, printed at the top of its receipts (optional). */

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { DeviceSyncThrottle } from '../../common/throttle';
 import { Device, PlatformUser } from '@prisma/client';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
@@ -62,6 +62,12 @@ export class DeviceCommandsController {
     @Body() dto: IssueCommandDto & { idempotencyKey?: string }
   ) {
     return this.deviceCommandsService.issueFromDevice(device, targetId, dto);
+  }
+
+  @Delete('me/fleet/:targetId')
+  @UseGuards(DeviceAuthGuard)
+  deleteFromConsole(@CurrentDevice() device: Device, @Param('targetId') targetId: string) {
+    return this.deviceCommandsService.deleteFromDevice(device, targetId);
   }
 
   // --- Platform Super Admin Endpoints ---

@@ -36,6 +36,8 @@ export function GenerateActivationKeyModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
+  const [createdKeyId, setCreatedKeyId] = useState<string | null>(null);
+  const [emailState, setEmailState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [quotaPreview, setQuotaPreview] = useState<{ current: number; quota: number | null; branchCurrent:number; branchQuota:number|null; available:boolean; enabled:boolean; reason:string } | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(false);
   // Reported live: a key generated for an app this restaurant's plan never had enabled was
@@ -83,7 +85,7 @@ export function GenerateActivationKeyModal({
     setSubmitting(true);
     try {
       const expiresAt = new Date(Date.now() + Number(expiryDays) * 24 * 60 * 60 * 1000).toISOString();
-      const key = await api.post<{ code: string }>('/api/v1/activation-keys', {
+      const key = await api.post<{ id: string; code: string }>('/api/v1/activation-keys', {
         restaurantId,
         allowedDeviceType: deviceType === 'QR_ORDERING' ? 'POS_ADMIN' : deviceType,
         expiresAt,
@@ -94,10 +96,26 @@ export function GenerateActivationKeyModal({
         label: label.trim() || (deviceType === 'QR_ORDERING' ? 'QR Ordering Console' : undefined)
       });
       setCreatedCode(key.code);
+      setCreatedKeyId(key.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to generate activation key');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleEmailKey() {
+    if (!createdKeyId) return;
+    setEmailState('sending');
+    try {
+      const res = await api.post<{ results: Array<{ sent: boolean; reason?: string }> }>('/api/v1/activation-keys/send-email', {
+        ids: [createdKeyId]
+      });
+      setEmailState(res.results[0]?.sent ? 'sent' : 'failed');
+      if (!res.results[0]?.sent) setError(res.results[0]?.reason || 'Could not email this key — SMTP may not be configured.');
+    } catch (err) {
+      setEmailState('failed');
+      setError(err instanceof ApiError ? err.message : 'Failed to email activation key');
     }
   }
 
@@ -120,8 +138,13 @@ export function GenerateActivationKeyModal({
             <ol><li>Open the product on the device being connected.</li><li>Enter the restaurant ID and this pairing code on its activation screen.</li><li>Return to branch devices and refresh. A code being created is not proof that the device is connected.</li></ol>
             {['POS_ADMIN','KIOSK_ADMIN','QR_ORDERING'].includes(deviceType)&&<a className="btn btn-ghost" href={RESTAURANT_ADMIN_URL} target="_blank" rel="noopener noreferrer">Open admin sign-in</a>}
             <Link className="btn btn-ghost" to={`/restaurants/${restaurantId}?tab=devices${branchId?'&branchId='+encodeURIComponent(branchId):''}`} onClick={onClose}>Check branch connection status</Link>
+            {emailState === 'sent' && <p style={{ fontSize: 13, color: '#15803d' }}>Emailed to the restaurant owner on file.</p>}
+            {emailState === 'failed' && error && <div className="form-error">{error}</div>}
             <div className="modal-actions">
               <CopyButton text={createdCode} label="Copy code" />
+              <Button variant="ghost" onClick={handleEmailKey} disabled={emailState === 'sending' || emailState === 'sent'}>
+                {emailState === 'sending' ? 'Emailing…' : emailState === 'sent' ? 'Emailed' : 'Email to owner'}
+              </Button>
               <Button
                 variant="primary"
                 onClick={() => {

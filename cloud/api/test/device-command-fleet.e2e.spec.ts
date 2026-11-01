@@ -18,6 +18,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
   const planIds: string[] = [];
 
   let kioskAdmin: string;
+  let kioskAdminId: string;
   let kiosk1: string;
   let kiosk2: string;
   let kiosk1Id: string;
@@ -54,7 +55,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
     const ka = await activate(rid, 'KIOSK_ADMIN');
     const k1 = await activate(rid, 'KIOSK');
     const k2 = await activate(rid, 'KIOSK');
-    kioskAdmin = ka.token; kiosk1 = k1.token; kiosk2 = k2.token; kiosk1Id = k1.id; kiosk2Id = k2.id;
+    kioskAdmin = ka.token; kioskAdminId = ka.id; kiosk1 = k1.token; kiosk2 = k2.token; kiosk1Id = k1.id; kiosk2Id = k2.id;
 
     const other = await restaurant('Fleet Other', 'KIOSK', 'PRO');
     otherKioskId = (await activate(other, 'KIOSK')).id;
@@ -147,5 +148,48 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
     await prisma.runAsPlatform((tx) => tx.deviceCommand.update({ where: { id: created.body.id }, data: { acknowledgedAt: new Date(Date.now() - 10 * 60 * 1000) } }));
     const again = await as('get', '/api/v1/devices/me/commands', kiosk1);
     expect(again.body.map((c: { id: string }) => c.id)).not.toContain(created.body.id);
+  });
+
+  describe('Kiosk Admin removing a device from its own fleet', () => {
+    it('removes an offline kiosk permanently -- it disappears from the fleet and the database', async () => {
+      const ghost = await activate(restaurantIds[0], 'KIOSK');
+      // Simulate an abandoned test terminal: activated once, never heartbeats since, well past "offline".
+      await prisma.runAsPlatform((tx) => tx.device.update({ where: { id: ghost.id }, data: { lastSeenAt: new Date(Date.now() - 20 * 60 * 1000) } }));
+
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${ghost.id}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ deleted: true, id: ghost.id });
+
+      const fleet = await as('get', '/api/v1/devices/me/fleet', kioskAdmin);
+      expect(fleet.body.devices.map((d: { id: string }) => d.id)).not.toContain(ghost.id);
+      expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: ghost.id } }))).toBeNull();
+    });
+
+    it('refuses to remove a kiosk that is still online', async () => {
+      const live = await activate(restaurantIds[0], 'KIOSK'); // just activated -- lastSeenAt is now, so it's "online"
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${live.id}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      expect(res.status).toBe(409);
+      expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: live.id } }))).not.toBeNull();
+    });
+
+    it('cannot remove a device belonging to another restaurant', async () => {
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${otherKioskId}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      expect(res.status).toBe(404);
+      expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: otherKioskId } }))).not.toBeNull();
+    });
+
+    it('only an admin console can remove a device, never a terminal', async () => {
+      const ghost = await activate(restaurantIds[0], 'KIOSK');
+      await prisma.runAsPlatform((tx) => tx.device.update({ where: { id: ghost.id }, data: { lastSeenAt: new Date(Date.now() - 20 * 60 * 1000) } }));
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${ghost.id}`).set('Authorization', `Bearer ${posToken}`);
+      expect(res.status).toBe(403);
+      await prisma.runAsPlatform((tx) => tx.device.deleteMany({ where: { id: ghost.id } }));
+    });
+
+    it('cannot remove the console device itself', async () => {
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${kioskAdminId}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      expect(res.status).toBe(403);
+      expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: kioskAdminId } }))).not.toBeNull();
+    });
   });
 });

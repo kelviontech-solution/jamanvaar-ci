@@ -247,9 +247,11 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
     expect(JSON.stringify(pushRes.body)).not.toMatch(/"pin":|"plainPin"/);
 
     // A different device, activated separately, sees it — this is the actual cross-app promise.
+    // (Restaurant creation also seeds its own default "Manager" STAFF_USER record — see
+    // restaurants.service.ts — so this restaurant's pull legitimately has more than one entity now.)
     const pullFromKds = await authed('get', '/api/v1/entity-sync/STAFF_USER', kdsToken);
-    expect(pullFromKds.body.entities).toHaveLength(1);
-    expect(pullFromKds.body.entities[0]).toMatchObject({
+    const pushed = pullFromKds.body.entities.find((e: { externalId: string }) => e.externalId === 'usr-chef-1');
+    expect(pushed).toMatchObject({
       externalId: 'usr-chef-1',
       payload: { fullName: 'Amit Dave', roleId: 'role-chef', pinHash: 'pinv1:deadbeefcafef00d' }
     });
@@ -309,8 +311,12 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
     const otherKey = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId: otherRestaurantId, allowedDeviceType: 'POS', expiresAt: new Date(Date.now() + 86400000).toISOString() });
     const otherRedeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: otherKey.body.code, deviceType: 'POS' });
 
+    // This restaurant gets its own seeded default "Manager" STAFF_USER (see restaurants.service.ts) —
+    // the isolation this test actually checks is that none of the FIRST restaurant's records (pushed
+    // earlier in this file as usr-chef-1/usr-legit-admin/usr-forged-*) ever show up here.
     const pullRes = await authed('get', '/api/v1/entity-sync/STAFF_USER', otherRedeem.body.deviceToken);
-    expect(pullRes.body.entities).toEqual([]);
+    const leakedFromFirstRestaurant = pullRes.body.entities.filter((e: { externalId: string }) => /^usr-(chef-1|legit-admin|forged-)/.test(e.externalId));
+    expect(leakedFromFirstRestaurant).toEqual([]);
 
     await prisma.runAsPlatform((tx) => tx.restaurant.deleteMany({ where: { id: otherRestaurantId } }));
     await prisma.runAsPlatform((tx) => tx.plan.deleteMany({ where: { id: otherPlan.body.id } }));

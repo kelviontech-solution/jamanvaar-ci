@@ -1148,7 +1148,7 @@ function Complaints({ branch }: { branch: string }) {
                   <summary>Resolution history</summary>
                   {c.history?.map((event, i) => (
                     <p key={i}>
-                      <DateText value={event.at} /> ? {event.status} ? {event.resolution}
+                      <DateText value={event.at} /> · {event.status} · {event.resolution}
                     </p>
                   ))}
                 </details>

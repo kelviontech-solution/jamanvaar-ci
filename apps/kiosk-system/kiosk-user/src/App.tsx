@@ -3,7 +3,7 @@ const loadKitchenWait = async () => { const r = await deviceFetch('/api/v1/opera
 import { KioskSearchKeyboard } from './KioskSearchKeyboard';
 import {checkBranchService} from './branchService';
 import { DeviceCommandRunner, AppUpdate, type AppUpdateOffer } from '@jamanvaar/sync';
-import { DisplayButtonSetting, KioskWelcomeScreen, KioskLanguageScreen, registerNativeUpdateGuard } from '@jamanvaar/ui';
+import { KioskWelcomeScreen, KioskLanguageScreen, registerNativeUpdateGuard } from '@jamanvaar/ui';
 import { KioskConfigurationRepository } from '@jamanvaar/database';
 import { welcomePresentation, languageScreenPresentation, kioskScreenBackgroundSources, welcomeBackgroundUrl, WelcomeImageCache, resolveMenuImage } from '@jamanvaar/utils';
 import { kioskActivationError } from './activationErrors';
@@ -3451,7 +3451,7 @@ export default function KioskUserApp() {
           state === 'delivered' ? 'Sent to the kitchen' : state === 'printed' ? 'Printed' : state === 'failed' ? 'Not printed' : 'Sending…';
 
         return (
-          <div className="flex-1 flex flex-col w-full max-w-[1080px] mx-auto gap-4 sm:gap-6 p-4 sm:p-6 xl:p-8 pb-32">
+          <div className="flex-1 flex flex-col w-full max-w-[1080px] mx-auto gap-4 sm:gap-6 p-4 sm:p-6 xl:p-8 pb-56">
             {/* HERO: confirmed, with the order and where the kitchen stands */}
             <section className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-jaman-navy via-[#163E5E] to-[#0B253A] text-white shadow-2xl p-6 sm:p-8">
               <div className="pointer-events-none absolute -right-20 -top-20 w-72 h-72 rounded-full bg-jaman-saffron/25 blur-3xl" aria-hidden="true" />
@@ -4268,7 +4268,6 @@ export default function KioskUserApp() {
       >
         <div className="space-y-3 py-2">
           <p className="text-xs text-[#4A5568]">{verifiedStaffName ? `Signed in as ${verifiedStaffName}.` : 'Staff verified.'} Choose what you need:</p>
-          <DisplayButtonSetting />
           <Button variant="accent" className="w-full justify-center" onClick={handleApplyManagerDiscount}>
             Apply 10% Manager Discount
           </Button>

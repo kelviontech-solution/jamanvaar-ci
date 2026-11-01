@@ -7,7 +7,7 @@ import 'lucide-react';
 export interface ThermalReceiptViewProps {
   order: Order;
   config?: Partial<ReceiptConfig>;
-  paperSize?: '80mm' | '58mm';
+  paperSize?: '80mm' | '75mm' | '58mm';
   onPrint?: () => void | Promise<void>;
   onWhatsApp?: () => void | Promise<void>;
   onDownload?: () => void | Promise<void>;
@@ -114,7 +114,7 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
   const fssaiNumber = config.fssaiNumber || '';
   const thankYouMessage = config.thankYouMessage || 'Thank you for dining with us!';
   const footerMessage = config.footerMessage || '';
-  const is80mm = paperSize === '80mm';
+  const is80mm = paperSize !== '58mm'; // 75mm reuses 80mm's visual sizing (no hard column math here, unlike the raw ESC/POS path)
   // Receipts are standard black and white on screen and on paper; the restaurant cannot change their colours.
   const watermark = cashWatermarkFor(order, config);
   const upiQrDataUrl =
@@ -337,12 +337,12 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
  */
 export function printThermalReceipt(
   order: Order,
-  paperWidth: '80mm' | '58mm' = '80mm',
+  paperWidth: '80mm' | '75mm' | '58mm' = '80mm',
   config?: Partial<ReceiptConfig>
 ): void {
   if (typeof window === 'undefined') return;
 
-  const is80mm = paperWidth === '80mm';
+  const is80mm = paperWidth !== '58mm'; // 75mm reuses 80mm's visual sizing
   const restaurantName = config?.restaurantName || '';
   const address = config?.address || '';
   const phone = config?.phone || '';
@@ -570,11 +570,11 @@ function escapeKotHtml(value: unknown): string {
 
 export function buildThermalKotTicketHtml(
   kot: KOTRecord,
-  paperWidth: '80mm' | '58mm' = '80mm',
+  paperWidth: '80mm' | '75mm' | '58mm' = '80mm',
   options: { reprint?: boolean } = {}
 ): string {
 
-  const is80mm = paperWidth === '80mm';
+  const is80mm = paperWidth !== '58mm'; // 75mm reuses 80mm's visual sizing
   const itemsHtml = (kot.items || []).map((it) => `
     <tr style="border-bottom: 1px dotted #ccc;">
       <td style="padding: 6px 0; font-size: ${is80mm ? '14px' : '12px'}; font-weight: 900;">
@@ -688,7 +688,7 @@ export function buildThermalKotTicketHtml(
   return html;
 }
 
-export function printThermalKotTicket(kot: KOTRecord, paperWidth: '80mm' | '58mm' = '80mm', options: { reprint?: boolean } = {}): void {
+export function printThermalKotTicket(kot: KOTRecord, paperWidth: '80mm' | '75mm' | '58mm' = '80mm', options: { reprint?: boolean } = {}): void {
   if (typeof window === 'undefined') return;
   const html = buildThermalKotTicketHtml(kot, paperWidth, options);
   const iframe = document.createElement('iframe');

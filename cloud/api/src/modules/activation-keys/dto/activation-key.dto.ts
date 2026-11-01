@@ -44,6 +44,11 @@ export const bulkKeysSchema = z.object({
   ids: z.array(z.string().uuid()).min(1, 'Choose at least one key').max(200)
 });
 
+export const sendActivationKeysEmailSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'Choose at least one key').max(50)
+});
+export type SendActivationKeysEmailDto = z.infer<typeof sendActivationKeysEmailSchema>;
+
 /** Bringing a key back: an optional new expiry when the old one has passed (default 30 days from now). */
 export const reactivateKeySchema = z.object({
   expiresAt: z.coerce.date().refine((d) => d.getTime() > Date.now(), { message: 'expiresAt must be in the future' }).optional()

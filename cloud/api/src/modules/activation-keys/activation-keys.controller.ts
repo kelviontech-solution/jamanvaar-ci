@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, UsePipes } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { ActivationKeysService } from './activation-keys.service';
-import { bulkKeysSchema, bulkRevokeKeysSchema, generateActivationKeySchema, reactivateKeySchema } from './dto/activation-key.dto';
+import { bulkKeysSchema, bulkRevokeKeysSchema, generateActivationKeySchema, reactivateKeySchema, sendActivationKeysEmailSchema } from './dto/activation-key.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
@@ -39,6 +39,12 @@ export class ActivationKeysController {
   @UsePipes(new ZodValidationPipe(bulkKeysSchema))
   bulkReactivate(@Body() body: ReturnType<typeof bulkKeysSchema.parse>, @CurrentPlatformUser() actor: PlatformUser) {
     return this.activationKeys.bulkReactivate(body.ids, actor);
+  }
+
+  @Post('send-email')
+  @UsePipes(new ZodValidationPipe(sendActivationKeysEmailSchema))
+  sendEmail(@Body() body: ReturnType<typeof sendActivationKeysEmailSchema.parse>, @CurrentPlatformUser() actor: PlatformUser) {
+    return this.activationKeys.sendEmail(body.ids, actor);
   }
 
   @Get('quota-preview')

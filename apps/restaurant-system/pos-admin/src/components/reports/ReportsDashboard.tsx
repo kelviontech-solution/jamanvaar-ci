@@ -504,9 +504,9 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
         </div>
 
         {/* 2. DATE RANGE & COMPARISON CONTROLS */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+        <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3 text-xs">
           {/* Quick Date Presets */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-1.5 pb-1">
             {[
               { id: 'TODAY', label: 'Today' },
               { id: 'YESTERDAY', label: 'Yesterday' },
@@ -551,7 +551,7 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
           )}
 
           {/* Comparison Mode Toggle */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <label className="flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"

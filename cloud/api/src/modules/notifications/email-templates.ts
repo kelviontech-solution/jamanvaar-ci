@@ -28,6 +28,9 @@ export function ownerInviteEmail(params: {
   /** Opens the Restaurant Admin app's set-password screen with the restaurant, email and token already filled in. */
   setupLink?: string;
   expiresAt?: Date;
+  /** The default Staff Mode PIN seeded for this restaurant's first "Manager" staff member — the PIN a kiosk's
+   *  Staff Mode (or any manager-override prompt) accepts until the owner changes it from Staff & Roles. */
+  defaultStaffPin?: string;
 }): { subject: string; html: string } {
   const expiry = params.expiresAt ? params.expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const mono = 'font-family: monospace; font-size: 16px; background: #f3f6f9; padding: 2px 6px; border-radius: 4px;';
@@ -35,7 +38,8 @@ export function ownerInviteEmail(params: {
     params.restaurantCode ? `<li>Restaurant ID: <strong style="${mono}">${esc(params.restaurantCode)}</strong></li>` : '',
     `<li>Login email: <strong>${esc(params.email)}</strong></li>`,
     params.initialPassword ? `<li>First-time password: <strong style="${mono}">${esc(params.initialPassword)}</strong></li>` : '',
-    !params.initialPassword && params.activationToken ? `<li>Invitation token: <strong style="${mono}">${esc(params.activationToken)}</strong></li>` : ''
+    !params.initialPassword && params.activationToken ? `<li>Invitation token: <strong style="${mono}">${esc(params.activationToken)}</strong></li>` : '',
+    params.defaultStaffPin ? `<li>Staff Mode PIN (Manager): <strong style="${mono}">${esc(params.defaultStaffPin)}</strong> — used on kiosk/POS terminals for manager actions like printer setup or discounts. Change it anytime from Staff &amp; Roles.</li>` : ''
   ].join('');
   const steps = params.initialPassword
     ? `<p>Open the Restaurant Admin app, choose &ldquo;Restaurant Owner? Sign in with your JAMANVAAR Cloud account&rdquo;, and sign in with the details above. <strong>Please change this password after your first sign-in.</strong></p>`
@@ -51,6 +55,57 @@ export function ownerInviteEmail(params: {
         <ul style="line-height: 1.9;">${rows}</ul>
         ${steps}
         <p style="color: #7a8b9e; font-size: 13px;">Your terminals (POS, Captain, Kitchen Display, Kiosk) ask for the Restaurant ID together with an activation key that your onboarding contact will give you. Keep this email private.${expiry && !params.initialPassword ? ` The invitation token expires on ${expiry}; if it does, ask your onboarding contact to resend it.` : ''}</p>
+      </div>
+    `
+  };
+}
+
+/** Sent on request — from onboarding once keys are provisioned, or a Super Admin's "Email to owner"
+ *  action on a single key — so an owner doesn't have to be relayed a code by phone/WhatsApp. */
+export function activationKeysEmail(params: {
+  restaurantName: string;
+  ownerName: string;
+  restaurantCode?: string | null;
+  keys: Array<{ deviceTypeLabel: string; code: string; expiresAt: Date }>;
+}): { subject: string; html: string } {
+  const mono = 'font-family: monospace; font-size: 16px; background: #f3f6f9; padding: 2px 6px; border-radius: 4px;';
+  const plural = params.keys.length > 1;
+  const rows = params.keys
+    .map((k) => {
+      const expiry = k.expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+      return `<li>${esc(k.deviceTypeLabel)}: <strong style="${mono}">${esc(k.code)}</strong> <span style="color:#7a8b9e;font-size:12px;">(expires ${expiry})</span></li>`;
+    })
+    .join('');
+  return {
+    subject: plural
+      ? `Your JAMANVAAR device activation keys for ${params.restaurantName}`
+      : `Your JAMANVAAR activation key for ${params.restaurantName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
+        <h2 style="color: #0b253a;">Device activation ${plural ? 'keys' : 'key'}, ${esc(params.ownerName)}</h2>
+        <p>${plural ? 'These keys are' : 'This key is'} for <strong>${esc(params.restaurantName)}</strong>${params.restaurantCode ? ` (Restaurant ID: <strong style="${mono}">${esc(params.restaurantCode)}</strong>)` : ''}. Enter the matching key on each terminal's activation screen.</p>
+        <ul style="line-height: 1.9;">${rows}</ul>
+        <p style="color: #7a8b9e; font-size: 13px;">Each key is single-use and can only be redeemed once. Keep this email private.</p>
+      </div>
+    `
+  };
+}
+
+/** Sent when Super Admin resets a restaurant's kiosk/POS Staff Mode PIN on the owner's behalf --
+ *  the one reset path for a Kiosk-only restaurant, whose own console isn't allowed to do this
+ *  itself (security-audit CRIT-01, see entity-authority.ts). */
+export function staffPinResetEmail(params: { restaurantName: string; ownerName: string; staffName: string; pin: string }): { subject: string; html: string } {
+  const mono = 'font-family: monospace; font-size: 28px; letter-spacing: 6px; font-weight: bold; background: #f3f6f9; padding: 10px 18px; border-radius: 10px;';
+  return {
+    subject: `New Staff Mode PIN for ${params.restaurantName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
+        <h2 style="color: #0b253a;">Staff PIN reset, ${esc(params.ownerName)}</h2>
+        <p>JAMANVAAR Platform Support reset the Staff Mode PIN for <strong>${esc(params.staffName)}</strong> at <strong>${esc(params.restaurantName)}</strong>. The previous PIN no longer works.</p>
+        <p style="text-align: center; margin: 24px 0;">
+          <span style="${mono}">${esc(params.pin)}</span>
+        </p>
+        <p style="color: #7a8b9e; font-size: 13px;">Used on kiosk/POS terminals for manager actions like printer setup, discounts or approvals. If you did not request this, contact KELVIONTECH Platform Support.</p>
       </div>
     `
   };

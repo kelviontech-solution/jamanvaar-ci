@@ -4,6 +4,14 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
+  /* Fills the <main> scroll region's real, definite height (App.tsx's shell is h-dvh/flex, so
+     this isn't a guess) so .ops-layout below can split into two independently scrolling columns
+     instead of the old sticky-nav trick, whose hardcoded `100dvh - 176px` budget didn't account
+     for this page's own header and silently let the task list overflow past the viewport. */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 .ops-console header {
   display: flex;
@@ -43,25 +51,29 @@
 .ops-layout {
   display: grid;
   grid-template-columns: clamp(220px, 20vw, 280px) minmax(0, 1fr);
+  /* One row, exactly as tall as the space .ops-console's flex-column gives this element (its
+     sibling header/scope banner above take only what they need) -- not auto-sized to whichever
+     column's content happens to be tallest, which is what let both columns scroll as one unit. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 24px;
+  flex: 1;
+  min-height: 0;
 }
 .ops-layout > nav {
-  align-self: start;
   background: white;
   border: 1px solid #ebe6dd;
   border-radius: 16px;
   padding: 12px;
-  position: sticky;
-  top: 12px;
-  /* The task list is longer than a laptop screen. Unbounded, a sticky list pins its lower entries below the fold where
-     they can never be reached; bounding it to the visible workspace lets it scroll on its own. */
-  max-height: calc(100dvh - 176px);
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .ops-layout > main,
 .ops-layout > section {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ops-nav-row {
   display: flex;
@@ -335,14 +347,21 @@
   .ops-task-list.is-search{display:block}
   .ops-layout {
     grid-template-columns: 1fr;
+    /* Stacked single column on a small screen: the whole page scrolls as one, same as every
+       other mobile view here -- the split independently-scrolling columns above are a desktop
+       layout need (nav and content side by side, each too tall for the screen on its own). */
+    grid-template-rows: auto;
   }
   .ops-layout > nav {
-    position: static;
     max-height: none;
     overflow: visible;
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
+  }
+  .ops-layout > main,
+  .ops-layout > section {
+    overflow: visible;
   }
   .ops-layout > nav > .ops-field {
     width: 100%;

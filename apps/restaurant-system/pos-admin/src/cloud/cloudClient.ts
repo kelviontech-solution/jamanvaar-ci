@@ -1465,7 +1465,7 @@ export async function fetchCloudKiosks(): Promise<CloudKiosk[]> {
   return data.devices
     .filter((d) => d.type === 'KIOSK')
     .map((d) => ({
-      id: d.id, branchId: d.branch?.id, name: d.name ?? 'Kiosk', appVersion: d.appVersion, lastSeenAt: d.lastSeenAt, health: d.health,
+      id: d.id, branchId: d.branch?.id, name: d.name ?? `Kiosk ${d.id.slice(0, 6)}`, appVersion: d.appVersion, lastSeenAt: d.lastSeenAt, health: d.health,
       isLocked: d.isLocked, lockReason: d.lockReason, branchName: d.branch?.name ?? null,
         pendingSyncCount: d.pendingSyncCount ?? 0, syncError: d.syncError, lastSyncAt: d.lastSyncAt, lastCommand: d.lastCommand
     }));
@@ -1488,6 +1488,14 @@ export async function sendKioskCommand(kioskId: string, commandType: KioskComman
     await deviceFetch(`/api/v1/devices/me/fleet/${kioskId}/commands`, { method: 'POST', body: JSON.stringify({ commandType, payload, idempotencyKey }) }),
     'Kiosk command'
   );
+}
+
+/** Permanently removes a device from the fleet (e.g. a terminal activated for testing and never
+ *  deployed) -- immediate, unlike every "log out"/"revoke" action above, which only queues a
+ *  command the physical terminal must come back online to acknowledge. Refused while the terminal
+ *  is still genuinely online. */
+export async function deleteKioskTerminal(deviceId: string): Promise<void> {
+  await jsonOrThrowCloud(await deviceFetch(`/api/v1/devices/me/fleet/${deviceId}`, { method: 'DELETE' }), 'Remove terminal');
 }
 
 export async function fetchSyncIssues(): Promise<SyncIssue[]> {

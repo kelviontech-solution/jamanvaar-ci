@@ -1,4 +1,4 @@
-import {initializeDisplayPreferences,DisplayPreferences} from '@jamanvaar/ui';
+import {initializeDisplayPreferences} from '@jamanvaar/ui';
 import { verifyInstalledUpdate } from '@jamanvaar/ui';
 import { bootDurableStorage } from '@jamanvaar/database';
 import React from 'react';
@@ -35,7 +35,6 @@ void bootDurableStorage({ appId: 'kiosk-user', restaurantId: localStorage.getIte
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />
-      <DisplayPreferences compact/>
       <PlatformNoticeBanner audience="guest" />
       <DeviceGateOverlay appName="Kiosk" />
     </React.StrictMode>

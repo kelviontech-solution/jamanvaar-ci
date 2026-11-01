@@ -103,9 +103,10 @@ export function ServiceConfiguration({ branch, view }: { branch: string; view: '
                 Window name
                 <input name="title" maxLength={100} required placeholder="Breakfast specials" />
               </label>
-              <div className="ops-actions">
+              <p className="ops-field-label" id="ops-recurring-days">Days</p>
+              <div className="ops-check-group" role="group" aria-labelledby="ops-recurring-days">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
-                  <label key={d}>
+                  <label key={d} className="ops-check">
                     <input type="checkbox" name="day" value={i} defaultChecked={i > 0 && i < 6} />
                     {d}
                   </label>

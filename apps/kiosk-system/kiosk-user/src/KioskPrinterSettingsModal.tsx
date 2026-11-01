@@ -275,7 +275,7 @@ export const KioskPrinterSettingsModal: React.FC<KioskPrinterSettingsModalProps>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <button
             type="button"
             onClick={() => setPaperSize('80mm')}
@@ -284,6 +284,15 @@ export const KioskPrinterSettingsModal: React.FC<KioskPrinterSettingsModalProps>
             }`}
           >
             80mm (Standard)
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaperSize('75mm')}
+            className={`p-3 rounded-2xl border-2 text-center transition-all ${
+              paperSize === '75mm' ? 'border-brand bg-brand/[0.07] text-jaman-navy font-bold' : 'border-slate-200 bg-white text-slate-600 font-bold'
+            }`}
+          >
+            75mm
           </button>
           <button
             type="button"

@@ -85,6 +85,24 @@ import {
   Utensils
 } from 'lucide-react';
 
+/** A kiosk/POS Staff Mode PIN holder (STAFF_USER) -- never the hash, just who exists. */
+interface StaffUser {
+  id: string;
+  fullName: string;
+  roleId: string | null;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+/** Mirrors entity-authority.ts's TERMINAL_ROLES ids on the cloud/api side. */
+const STAFF_ROLE_LABELS: Record<string, string> = {
+  'role-super-admin': 'Super Admin',
+  'role-manager': 'Manager',
+  'role-cashier': 'Cashier',
+  'role-captain': 'Captain',
+  'role-chef': 'Chef'
+};
+
 type Tab =
   | 'overview'
   | 'handover'
@@ -275,6 +293,12 @@ export function RestaurantDetailPage() {
   const [impactPrompt, setImpactPrompt] = useState<{ appCode: AppCode; message: string } | null>(null);
   const [featureCatalog, setFeatureCatalog] = useState<FeatureCatalog | null>(null);
 
+  // Kiosk/POS Staff Mode PIN state -- STAFF_USER records (local-first, 4-digit PIN), a different
+  // system from restaurant.users above (cloud login accounts with email+password).
+  const [staffUsers, setStaffUsers] = useState<StaffUser[] | null>(null);
+  const [resettingStaffPinFor, setResettingStaffPinFor] = useState<string | null>(null);
+  const [staffPinResetResult, setStaffPinResetResult] = useState<{ staffName: string; issuedPin: string; emailSent: boolean; ownerEmail: string | null } | null>(null);
+
   // Password reset modal state
   const [resetPasswordUser, setResetPasswordUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
@@ -458,7 +482,10 @@ export function RestaurantDetailPage() {
     if (tab === 'menu' && !menu) {
       loadMenu();
     }
-  }, [tab, id, activity, invoices, diagnostics, backups, reportsData, appEntitlements, featureCatalog, menu, loadMenu, paymentsStatusFilter, paymentsPage]);
+    if (tab === 'owner' && !staffUsers) {
+      api.get<StaffUser[]>(`/api/v1/restaurants/${id}/staff`).then(setStaffUsers).catch(() => setStaffUsers([]));
+    }
+  }, [tab, id, activity, invoices, diagnostics, backups, reportsData, appEntitlements, featureCatalog, menu, loadMenu, paymentsStatusFilter, paymentsPage, staffUsers]);
 
   async function executeConfirmedAction() {
     if (!confirmAction) return;
@@ -594,6 +621,24 @@ export function RestaurantDetailPage() {
         load();
       }
     });
+  }
+
+  async function handleResetStaffPin(staff: StaffUser) {
+    if (!id) return;
+    setResettingStaffPinFor(staff.id);
+    setStaffPinResetResult(null);
+    try {
+      const res = await api.post<{ issuedPin: string; staffName: string; ownerEmail: string | null; emailSent: boolean }>(
+        `/api/v1/restaurants/${id}/staff/${staff.id}/reset-pin`,
+        {}
+      );
+      setStaffPinResetResult(res);
+      showToast(res.emailSent ? `New PIN issued and emailed to ${res.ownerEmail}` : 'New PIN issued — could not email it, relay it to the owner yourself');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Failed to reset this staff PIN');
+    } finally {
+      setResettingStaffPinFor(null);
+    }
   }
 
   async function handleResetPasswordSubmit(e: React.FormEvent) {
@@ -1220,6 +1265,77 @@ export function RestaurantDetailPage() {
                 ))}
               </tbody>
             </table>
+          </Card>
+
+          {/* Kiosk/POS Staff Mode PINs -- STAFF_USER records, a separate local-first system from
+              the cloud login accounts in the table above (4-digit PIN, not email+password). A
+              Kiosk-only restaurant has no console of its own allowed to reset these (security-audit
+              CRIT-01), so this is the one place it can be done on the owner's behalf. */}
+          <Card>
+            <div className="detail-card-title" style={{ padding: '18px 22px 0' }}>
+              <div>
+                <span>Kiosk / POS Staff Mode PINs ({staffUsers?.filter((s) => s.isActive).length ?? 0})</span>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                  4-digit PINs used on kiosk/POS terminals for manager actions (printer setup, discounts, approvals). Resetting here issues a new PIN and emails it to the owner.
+                </p>
+              </div>
+            </div>
+
+            {staffPinResetResult && (
+              <div style={{ margin: '0 22px 16px', padding: 14, borderRadius: 10, border: '1px solid var(--jv-accent-border)', background: 'var(--jv-accent-soft)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 13 }}>New PIN for {staffPinResetResult.staffName}</strong>
+                  <button onClick={() => setStaffPinResetResult(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--jv-text-muted)' }}>✕</button>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: 800, letterSpacing: 4 }}>{staffPinResetResult.issuedPin}</span>
+                  <CopyButton text={staffPinResetResult.issuedPin} label="" title="Copy PIN" />
+                </div>
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                  {staffPinResetResult.emailSent
+                    ? `Emailed to ${staffPinResetResult.ownerEmail}.`
+                    : 'Could not be emailed (SMTP not configured, or the owner has no email on file) — relay this PIN to the owner yourself.'}
+                </p>
+              </div>
+            )}
+
+            {staffUsers === null ? (
+              <div style={{ padding: 22 }} className="muted">Loading…</div>
+            ) : staffUsers.length === 0 ? (
+              <EmptyState title="No staff records yet" description="A default Manager PIN is seeded automatically when a restaurant is created — this restaurant has none, which shouldn't normally happen." />
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Staff</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Last Changed</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffUsers.map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 700 }}>{s.fullName}</td>
+                      <td>{STAFF_ROLE_LABELS[s.roleId ?? ''] ?? s.roleId ?? '—'}</td>
+                      <td><Badge tone={s.isActive ? 'success' : 'neutral'}>{s.isActive ? 'Active' : 'Inactive'}</Badge></td>
+                      <td>{new Date(s.updatedAt).toLocaleDateString('en-IN')}</td>
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!canWriteDevices || !s.isActive || resettingStaffPinFor === s.id}
+                          onClick={() => handleResetStaffPin(s)}
+                        >
+                          {resettingStaffPinFor === s.id ? 'Resetting…' : 'Reset PIN'}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </Card>
         </div>
       )}

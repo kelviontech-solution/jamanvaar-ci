@@ -21,7 +21,7 @@ import { usePosAdminDeviceSync } from './hooks/usePosAdminDeviceSync';
 import { useKioskFleetPolling } from './hooks/useKioskFleetPolling';
 import type { CloudRestaurantProfile } from './cloud/cloudClient';
 import { SyncHealthPanel } from './components/sync/SyncHealthPanel';
-import { isCloudConnected, cloudLoginOwner, cloudActivateDevice, cloudLogout, CloudApiError, reportAiQueryNow, sendKioskCommand } from './cloud/cloudClient';
+import { isCloudConnected, cloudLoginOwner, cloudActivateDevice, cloudLogout, CloudApiError, reportAiQueryNow, sendKioskCommand, deleteKioskTerminal } from './cloud/cloudClient';
 import {
   Category,
   Coupon,
@@ -836,7 +836,7 @@ export default function PosAdminApp() {
           </aside>}
 
           {/* MAIN VIEW CONTENT AREA — ALL 18 PRODUCTION MODULES */}
-          {!branchScopeReady || (activeAdminBranch === 'all' && activeTab !== 'DASHBOARD' && activeTab !== 'QR_ORDERING') ? <main className="flex-1 p-6"><div className="bg-white border border-jaman-border rounded-2xl p-6 max-w-xl"><h2 className="font-extrabold text-xl">{branchScopeReady ? 'Choose a branch to continue' : 'Verifying your workspace…'}</h2><p className="text-slate-500 mt-2">{branchScopeReady ? "Orders, tables, staff and devices belong to one branch at a time — pick one below." : 'Use the Workspace selector above to manage that branch’s orders, tables, staff and devices.'}</p>{branchScopeReady && <div className="mt-4 -mx-2"><AdminBranchWorkspace onReady={() => setBranchScopeReady(true)} /></div>}</div></main> :
+          {!branchScopeReady || (activeAdminBranch === 'all' && !['DASHBOARD', 'QR_ORDERING', 'REPORTS', 'AUDIT'].includes(activeTab)) ? <main className="flex-1 p-6"><div className="bg-white border border-jaman-border rounded-2xl p-6 max-w-xl"><h2 className="font-extrabold text-xl">{branchScopeReady ? 'Choose a branch to continue' : 'Verifying your workspace…'}</h2><p className="text-slate-500 mt-2">{branchScopeReady ? "Orders, tables, staff and devices belong to one branch at a time — pick one below." : 'Use the Workspace selector above to manage that branch’s orders, tables, staff and devices.'}</p>{branchScopeReady && <div className="mt-4 -mx-2"><AdminBranchWorkspace onReady={() => setBranchScopeReady(true)} /></div>}</div></main> :
           <main key={activeTab} className={`jv-page-enter flex-1 ${activeTab === 'QR_ORDERING' ? 'overflow-hidden' : 'overflow-y-auto jv-page p-3 sm:p-6 pb-24 sm:pb-24'} bg-jaman-cream min-h-0 min-w-0`}>
             <SettingsScopeNotice page={activeTab} onNavigate={page=>setActiveTab(page as PosAdminTab)}/>
             {/* TAB 1: DASHBOARD */}
@@ -1006,7 +1006,13 @@ export default function PosAdminApp() {
 
             {activeTab === 'KIOSK_PAYMENTS' && <div className="space-y-4"><SettingsPageHeader title="Kiosk payment settings" /><KioskPaymentSettingsPanel /></div>}
             {activeTab === 'FEEDBACK' && <FeedbackPanel orders={orders} />}
-            {activeTab === 'TEMPLATES' && <SettingsPageHeader title="Menu Templates" description="Choose a starter menu for your restaurant type. Your current menu is retained." />}
+            {activeTab === 'TEMPLATES' && (
+              <SettingsPageHeader
+                title="Menu Templates"
+                description="Choose a starter menu for your restaurant type. Your current menu is retained."
+                actions={<Button variant="accent" size="sm" onClick={() => setIsPrebuiltMenuModalOpen(true)}>Load Restaurant Menu Template</Button>}
+              />
+            )}
             {activeTab === 'KIOSK_EXPERIENCE' && hasApp('KIOSK_ADMIN') && <CustomerExperience branchId={activeAdminBranch || ''} kiosks={kiosks} showToast={showToast} onGoToSettings={()=>setActiveTab('SETTINGS')} />}
             {activeTab === 'KIOSK_DESIGN' && hasApp('KIOSK_ADMIN') && <KioskContentPanel showToast={showToast} />}
             {activeTab === 'KIOSK_WELCOME' && hasApp('KIOSK_ADMIN') && <KioskWelcomeScreenPanel kiosks={kiosks} showToast={showToast} />}
@@ -1056,6 +1062,15 @@ export default function PosAdminApp() {
                           onClick={() => void sendKioskCommand(k.id, k.isLocked ? 'UNLOCK' : 'LOCK').then(() => showToast('Kiosk lock command queued.')).catch(error => showToast(error.message || 'Could not change kiosk lock.'))}
                         >
                           {k.isLocked ? 'Unlock' : 'Lockdown'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={k.health === 'online'}
+                          title={k.health === 'online' ? 'This kiosk is currently online — it must be offline before it can be removed' : undefined}
+                          onClick={() => setConfirmDialog({ isOpen: true, title: 'Remove this terminal?', message: `${k.name} will be permanently removed from the fleet. This cannot be undone — reconnecting it afterward requires a brand new activation key. Use this for terminals that were activated for testing and never actually deployed.`, confirmText: 'Remove terminal', isDanger: true, onConfirm: () => { void deleteKioskTerminal(k.id).then(() => { showToast('Terminal removed.'); void refreshKiosks(); }).catch(error => showToast(error.message || 'Could not remove this terminal.')); } })}
+                        >
+                          Remove terminal
                         </Button>
                       </div>
                     </div>
@@ -1347,8 +1362,8 @@ export default function PosAdminApp() {
         />
 
         <PrebuiltMenuModal
-          isOpen={isPrebuiltMenuModalOpen || activeTab === 'TEMPLATES'}
-          onClose={() => { setIsPrebuiltMenuModalOpen(false); if (activeTab === 'TEMPLATES') setActiveTab('MENU'); }}
+          isOpen={isPrebuiltMenuModalOpen}
+          onClose={() => setIsPrebuiltMenuModalOpen(false)}
           onImported={(count) => showToast(`Successfully imported ${count} dishes!`)}
         />
 
