@@ -43,6 +43,7 @@ import { CreateBranchModal } from '../Branches/CreateBranchModal';
 import { GenerateActivationKeyModal } from '../ActivationKeys/GenerateActivationKeyModal';
 import { AssignSubscriptionModal } from '../Subscriptions/AssignSubscriptionModal';
 import { ChangePlanModal } from '../Subscriptions/ChangePlanModal';
+import { ExtendSubscriptionModal } from '../Subscriptions/ExtendSubscriptionModal';
 import { LicenseCertificatePanel } from './LicenseCertificatePanel';
 import { useAuth } from '../../auth/AuthContext';
 import type { Area } from '../../auth/access';
@@ -257,7 +258,7 @@ export function RestaurantDetailPage() {
   const accessActive=accessTabs.includes(tab);
   const accessEntry=visibleTabs.find(t=>accessTabs.includes(t.key));
   const openSetup=useCallback((next:Tab,ownerTask?:string)=>setSearchParams(prev=>{const params=new URLSearchParams(prev);params.set('tab',next);if(ownerTask)params.set('ownerTask',ownerTask);else params.delete('ownerTask');return params;}),[setSearchParams]);
-  const [modal, setModal] = useState<'edit' | 'branch' | 'activation' | 'subscription' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'branch' | 'activation' | 'subscription' | 'extend' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Secondary tab data
@@ -703,21 +704,6 @@ export function RestaurantDetailPage() {
       showToast(err instanceof ApiError ? err.message : 'Failed to generate restore preview');
     } finally {
       setRestoringBackupId(null);
-    }
-  }
-
-  async function handleExtendSubscription() {
-    if (!restaurant || !restaurant.subscriptions[0]) return;
-    const sub = restaurant.subscriptions[0];
-    setActionPending(true);
-    try {
-      await api.patch(`/api/v1/subscriptions/${sub.id}/extend`, { days: 30 });
-      showToast('Subscription extended by 30 days.');
-      load();
-    } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to extend subscription');
-    } finally {
-      setActionPending(false);
     }
   }
 
@@ -1399,8 +1385,8 @@ export function RestaurantDetailPage() {
               </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant="ghost" onClick={handleExtendSubscription} disabled={actionPending || !activeSub || !canWriteSubscriptions}>
-                  {activeSub?.status === 'TRIAL' ? 'Extend Trial (+30 Days)' : 'Extend Subscription (+30 Days)'}
+                <Button variant="ghost" onClick={() => setModal('extend')} disabled={actionPending || !activeSub || !canWriteSubscriptions}>
+                  {activeSub?.status === 'TRIAL' ? 'Extend Trial…' : 'Extend Subscription…'}
                 </Button>
                 <Button variant="accent" onClick={() => setModal('subscription')} disabled={!canWriteSubscriptions}>
                   Change Plan
@@ -2401,6 +2387,18 @@ export function RestaurantDetailPage() {
           onClose={() => setModal(null)}
           onSaved={() => {
             setModal(null);
+            load();
+          }}
+        />
+      )}
+      {modal === 'extend' && activeSub && (
+        <ExtendSubscriptionModal
+          subscription={activeSub}
+          restaurantName={restaurant.name}
+          onClose={() => setModal(null)}
+          onSaved={(message) => {
+            setModal(null);
+            showToast(message);
             load();
           }}
         />
