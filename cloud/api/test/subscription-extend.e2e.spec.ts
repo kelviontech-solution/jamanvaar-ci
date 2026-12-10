@@ -65,6 +65,16 @@ describe('Extend a subscription (BUG-003)', () => {
     expect(after.status).not.toBe('EXPIRED');
   });
 
+  it('revives a PAST_DUE subscription (the renewal scan sets this once a demo lapses) so terminals are admitted again', async () => {
+    await setSub({ status: 'PAST_DUE', trialEndsAt: null, expiresAt: new Date(Date.now() - 20 * day) });
+    const res = await api('patch', `/api/v1/subscriptions/${subId}/extend`).send({ days: 30 });
+    expect(res.status).toBe(200);
+    const after = await getSub();
+    expect(after.status).toBe('ACTIVE');
+    expect(after.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day);
+    expect(res.body.status).toBe('ACTIVE');
+  });
+
   it('does not silently reactivate a suspended subscription', async () => {
     await setSub({ status: 'SUSPENDED', expiresAt: new Date(Date.now() + 5 * day) });
     const before = await getSub();

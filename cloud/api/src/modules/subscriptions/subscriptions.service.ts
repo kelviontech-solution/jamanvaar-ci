@@ -266,6 +266,12 @@ export class SubscriptionsService {
    * force the status to ACTIVE: a trial stays a trial, and a lapsed one is revived to what
    * it was (trial if it had a trial end, otherwise active). A suspended subscription must
    * be reactivated on purpose, not by an extension.
+   *
+   * PAST_DUE is revived too: the renewal scan flips an ACTIVE subscription to PAST_DUE once it is
+   * 3+ days past expiry, and the terminals' device-auth guard only admits ACTIVE/TRIAL. Extending
+   * such a subscription used to move the date but leave it PAST_DUE, so every terminal stayed
+   * locked ("subscription expired") and the button looked like it did nothing. Paying an invoice
+   * already revives PAST_DUE the same way (invoices.service.ts).
    */
   async extend(id: string, days: number, actor: PlatformUser) {
     return this.prisma.runAsPlatform(async (tx) => {
@@ -284,7 +290,7 @@ export class SubscriptionsService {
         where: { id },
         data: {
           expiresAt,
-          ...(existing.status === 'EXPIRED' ? { status: revivedStatus } : {}),
+          ...(existing.status === 'EXPIRED' || existing.status === 'PAST_DUE' ? { status: revivedStatus } : {}),
           ...(existing.trialEndsAt ? { trialEndsAt: new Date(Math.max(existing.trialEndsAt.getTime(), Date.now()) + addMs) } : {})
         },
         include: { plan: true }
