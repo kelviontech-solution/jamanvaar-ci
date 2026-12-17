@@ -4,7 +4,7 @@ import { KIOSK_ADMIN_URL, ownerPortal } from '../../lib/appUrls';
 // Deep import, not the '@jamanvaar/ui' barrel (see layout/ProtectedLayout.tsx).
 import { printElement } from '../../../../../packages/ui/src/printElement';
 import { CopyButton } from '../../components/CopyButton';
-import React, { useEffect, useState, type FormEvent } from 'react';
+import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import type { Plan, AppCode } from '../../api/types';
@@ -388,6 +388,7 @@ export function OnboardRestaurantPage() {
 
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const showSubmitError = useCallback((el: HTMLDivElement | null) => el?.scrollIntoView?.({ block: 'center' }), []);
   // Each optional provisioning sub-step (password set, invoice, activation
   // keys) used to fail silently (console.warn only) while the wizard still
   // advanced to "done" and showed an unconditional success badge — an admin
@@ -414,6 +415,24 @@ export function OnboardRestaurantPage() {
       })
       .catch(() => setPlans([]));
   }, []);
+
+  // The Restaurant ID is "JM" + the mobile number and must be unique, so say on step 1 that a number is taken
+  // instead of letting the server refuse it five steps later. If this list cannot load, the server still refuses.
+  const [existingRestaurants, setExistingRestaurants] = useState<Array<{ name: string; restaurantCode?: string | null }>>([]);
+  useEffect(() => {
+    api
+      .get<Array<{ name: string; restaurantCode?: string | null }>>('/api/v1/restaurants')
+      .then((rows) => setExistingRestaurants(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
+  }, []);
+  const enteredMobile = (details.mobile ?? '').replace(/\D/g, '').slice(-10);
+  const numberHolder =
+    !restaurantId && enteredMobile.length === 10
+      ? existingRestaurants.find((r) => r.restaurantCode === `JM${enteredMobile}`)
+      : undefined;
+  const numberTaken = numberHolder
+    ? `This number is already used by "${numberHolder.name}". Enter a different mobile number.`
+    : '';
 
   const selectedPlan = plans.find((p) => p.id === planForm.planId);
   const portal=ownerPortal(modulesForm.applications);
@@ -791,6 +810,8 @@ export function OnboardRestaurantPage() {
               <div className="field">
                 <label>Restaurant Mobile Number * (makes the Restaurant ID)</label>
                 <input
+                  ref={(el) => el?.setCustomValidity(numberTaken)}
+                  aria-invalid={!!numberTaken}
                   value={details.mobile ?? ''}
                   onChange={(e) => setDetails((d) => ({ ...d, mobile: e.target.value.replace(/[^0-9+ ]/g, '') }))}
                   placeholder="10-digit mobile, e.g. 9876543210"
@@ -799,6 +820,11 @@ export function OnboardRestaurantPage() {
                   pattern="(\+?91)?[ ]?[6-9][0-9]{9}"
                   title="A valid 10-digit Indian mobile number"
                 />
+                {numberTaken && (
+                  <div role="alert" className="login-error" style={{ marginTop: 6 }}>
+                    {numberTaken}
+                  </div>
+                )}
               </div>
               <div className="field">
                 <label>Legal Entity / Registered Business Name</label>
@@ -1559,13 +1585,21 @@ export function OnboardRestaurantPage() {
               </div>
             </div>
 
+            {selectedPlan&&<PlanReview plan={selectedPlan} applications={modulesForm.applications}/>}
+
+            {/* Right above the button: further up, a rejected submit is off screen and the click looks dead. */}
             {error && (
-              <div className="login-error" style={{ marginBottom: 16 }}>
+              <div ref={showSubmitError} role="alert" className="login-error" style={{ marginTop: 16 }}>
                 {error}
+                {!restaurantId && /mobile number/i.test(error) && (
+                  <div style={{ marginTop: 8 }}>
+                    <Button type="button" variant="ghost" onClick={() => { setError(null); setStep('details'); }}>
+                      Change mobile number
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
-
-            {selectedPlan&&<PlanReview plan={selectedPlan} applications={modulesForm.applications}/>}
             <div className="modal-actions" style={{ marginTop: 24 }}>
               <Button type="button" variant="ghost" onClick={() => setStep('activation')} disabled={processing}>
                 ← Back
