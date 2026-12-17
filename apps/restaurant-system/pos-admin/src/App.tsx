@@ -1364,7 +1364,7 @@ export default function PosAdminApp() {
         <PrebuiltMenuModal
           isOpen={isPrebuiltMenuModalOpen}
           onClose={() => setIsPrebuiltMenuModalOpen(false)}
-          onImported={(count) => showToast(`Successfully imported ${count} dishes!`)}
+          onImported={(count) => showToast(count ? `Successfully imported ${count} dishes!` : 'No new dishes: the selected items are already on your menu.')}
         />
 
         <StockAdjustModal

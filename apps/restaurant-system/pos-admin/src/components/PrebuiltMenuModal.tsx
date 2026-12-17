@@ -53,7 +53,8 @@ export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported
           const result = MenuBuilderService.executeSelectiveImport([template.id], selected, {}, {}, { selectedOnly: true, selectedCategoryKeys: categories, duplicateStrategy: strategy, ...(taxId ? { taxGroupId: taxId } : {}) });
           AuditRepository.log({ action: 'MENU_TEMPLATE_IMPORTED', category: 'MENU', details: `${template.name}: ${result.summaryMessage}`, username: getCurrentAdminName() });
           onImported(result.importedItemsCount + result.updatedItemsCount);
-          try { const published = await publishMenuToGuests('Restaurant menu template import'); setMessage(`${result.summaryMessage} Published menu version ${published.version} to QR ordering and connected terminals.`); }
+          // Done: close, the page's toast reports the result. A failed publish keeps the popup open so its reason is read.
+          try { await publishMenuToGuests('Restaurant menu template import'); onClose(); }
           catch (error) { setMessage(`${result.summaryMessage} Saved locally; publication pending: ${(error as Error).message}`); }
         } catch (error) { setMessage((error as Error).message); } finally { setBusy(false); }
       }}>{busy ? 'Loading…' : `Load ${selected.length} Selected Items`}</Button></div>

@@ -118,8 +118,8 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
   }
   const existing = new Map(NAV_SECTIONS.flatMap(group => group.items).map(item => [item.id, item]));
   const sections = [
-    ['DAILY', ['DASHBOARD', 'ORDERS', 'MENU', 'SYNC']],
-    ['OPERATIONS', ['OPERATIONS_HUB','LIVE_KDS', 'TABLES', 'REPORTS', 'FEEDBACK']],
+    ['DAILY', ['DASHBOARD', 'ORDERS', 'MENU', 'TABLES', 'SYNC']],
+    ['OPERATIONS', ['OPERATIONS_HUB','LIVE_KDS', 'REPORTS', 'FEEDBACK']],
     ['KIOSK MANAGEMENT', ['KIOSKS', 'KIOSK_EXPERIENCE', 'KIOSK_WELCOME', 'KIOSK_COMBOS']],
     ['QR ORDERING', ['QR_ORDERING']],
     ['SETUP', ['TEMPLATES', 'MENU_OPTIONS', 'COUPONS', 'KIOSK_PAYMENTS', 'RECEIPTS', 'HARDWARE', 'STAFF', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'DOWNLOADS']]
@@ -133,7 +133,7 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
   };
   return sections.map(([section, ids]) => ({ section, items: ids.map(id => {
     const item = existing.get(id) || additions[id];
-    return { ...item, label: id === 'SETTINGS' ? 'Kiosk Settings' : id === 'DASHBOARD' ? 'Today' : id === 'SYNC' ? 'Devices & sync' : id === 'MENU' ? 'Menu' : item.label,
+    return { ...item, label: id === 'SETTINGS' ? 'Kiosk Settings' : id === 'DASHBOARD' ? 'Today' : id === 'SYNC' ? 'Devices & sync' : id === 'MENU' ? 'Menu' : id === 'TABLES' ? 'Tables' : item.label,
       requiresApp: id === 'QR_ORDERING' ? 'QR_ORDERING' as const : 'KIOSK_ADMIN' as const, requiresAnyApp: undefined };
   }) }));
 }
