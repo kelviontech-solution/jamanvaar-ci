@@ -304,6 +304,7 @@ export function RestaurantDetailPage() {
   const [resetPasswordUser, setResetPasswordUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
 
   // Backup & Recovery state
   const [triggeringBackup, setTriggeringBackup] = useState(false);
@@ -645,6 +646,7 @@ export function RestaurantDetailPage() {
   async function handleResetPasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!resetPasswordUser || !newPasswordInput.trim()) return;
+    setResetPasswordError(null);
     setResettingPassword(true);
     try {
       await api.post(`/api/v1/owners/${resetPasswordUser.id}/reset-password`, {
@@ -655,7 +657,8 @@ export function RestaurantDetailPage() {
       setNewPasswordInput('');
       load();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to reset password');
+      // Shown inside the dialog: a toast appears behind it, so a rejected password looked like "nothing happened".
+      setResetPasswordError(err instanceof ApiError ? err.issues?.[0]?.message || err.message : 'Failed to reset password');
     } finally {
       setResettingPassword(false);
     }
@@ -1124,6 +1127,7 @@ export function RestaurantDetailPage() {
                     onClick={() => {
                       setResetPasswordUser({ id: owner.id, name: owner.fullName, email: owner.email });
                       setNewPasswordInput('');
+                      setResetPasswordError(null);
                     }}
                   >
                     <KeyRound className="w-3.5 h-3.5 mr-1" />
@@ -1242,6 +1246,7 @@ export function RestaurantDetailPage() {
                         onClick={() => {
                           setResetPasswordUser({ id: u.id, name: u.fullName, email: u.email });
                           setNewPasswordInput('');
+                          setResetPasswordError(null);
                         }}
                       >
                         Reset Password
@@ -2471,14 +2476,20 @@ export function RestaurantDetailPage() {
               Enter a new secure password for <strong>{resetPasswordUser.email}</strong>. This immediately updates the PostgreSQL credentials and marks the account as ACTIVE.
             </p>
 
+            {resetPasswordError && (
+              <div role="alert" className="page-error" style={{ marginBottom: 12 }}>
+                {resetPasswordError}
+              </div>
+            )}
+
             <div className="field">
               <label>New Password *</label>
               <input
                 type="text"
                 className="mono"
                 value={newPasswordInput}
-                onChange={(e) => setNewPasswordInput(e.target.value)}
-                placeholder="At least 4 characters…"
+                onChange={(e) => { setNewPasswordInput(e.target.value); setResetPasswordError(null); }}
+                placeholder="At least 10 characters, with a letter and a number or symbol"
                 required
                 autoFocus
               />
@@ -2488,7 +2499,7 @@ export function RestaurantDetailPage() {
               <Button type="button" variant="ghost" onClick={() => setResetPasswordUser(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" disabled={resettingPassword || newPasswordInput.trim().length < 4 || !canWriteRestaurants}>
+              <Button type="submit" variant="primary" disabled={resettingPassword || newPasswordInput.trim().length < 10 || !canWriteRestaurants}>
                 {resettingPassword ? 'Saving…' : 'Set New Password'}
               </Button>
             </div>
