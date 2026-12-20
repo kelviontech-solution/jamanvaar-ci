@@ -16,7 +16,7 @@ import { QrAdmission } from './qr-resilience';
 import { QrResolutionCache } from './qr-resolution-cache';
 import { PaymentsService } from '../payments/payments.service';
 import { QrSettingsService, QrSettingsView } from './qr-settings.service';
-import { DEFAULT_QR_RULES, orderingAvailability } from './qr-rules';
+import { DEFAULT_QR_RULES } from './qr-rules';
 import { QrAdvancedService } from './qr-advanced.service';
 import { paymentBalance } from '../payments/order-payment-ledger';
 import { QrPromotionsService } from './qr-promotions.service';
@@ -193,8 +193,8 @@ export class QrPublicService {
     const branding = await this.settingsService.branding(ctx.restaurant.id);
     const onlineAvailable = ctx.settings.allowOnlinePayment && await this.payments.qrOnlineAvailable(ctx.restaurant.id);
     const advanced = await this.advanced.publicSettings(ctx.restaurant.id, ctx.branch.id);
-    const workload = await this.prisma.runAsTenant(ctx.restaurant.id, tx => this.advanced.workloadIn(tx, ctx.restaurant.id, ctx.branch.id, ctx.settings.rules?.preparationMinutes ?? DEFAULT_QR_RULES.preparationMinutes));
     const service=await this.prisma.runAsTenant(ctx.restaurant.id,tx=>branchServiceState(tx,ctx.restaurant.id,ctx.branch.id,'QR'));
+    const workload = await this.prisma.runAsTenant(ctx.restaurant.id, tx => this.advanced.workloadIn(tx, ctx.restaurant.id, ctx.branch.id, service.configured ? service.preparationMinutes : (ctx.settings.rules?.preparationMinutes ?? DEFAULT_QR_RULES.preparationMinutes)));
     await this.touchScan(ctx, sessionId);
     return {
       currency: ctx.restaurant.currency,
@@ -206,8 +206,8 @@ export class QrPublicService {
       mode: ctx.code.mode,
       table: ctx.table ? { displayNumber: ctx.table.number, capacity: ctx.table.capacity } : null,
       ordering: {
-        enabled: service.available && orderingAvailability(ctx.settings.rules ?? DEFAULT_QR_RULES, ctx.branch.timezone).available && !workload.atCapacity,
-        availability: !service.available ? service : workload.atCapacity ? { available:false,message:'Our kitchen is busy. Your cart is saved; please try again shortly.' } : orderingAvailability(ctx.settings.rules ?? DEFAULT_QR_RULES, ctx.branch.timezone),
+        enabled: service.available && !workload.atCapacity,
+        availability: !service.available ? { available: false, message: service.message } : workload.atCapacity ? { available:false,message:'Our kitchen is busy. Your cart is saved; please try again shortly.' } : { available: true, message: '' },
         menuReady: menu.ready,
         menuVersion: menu.menuVersion,
         settings: { ...this.publicSettings(ctx.settings), preparationMinutes: service.configured ? Math.max(service.preparationMinutes,workload.estimateMinutes) : workload.estimateMinutes, allowOnlinePayment: onlineAvailable },
@@ -309,8 +309,7 @@ export class QrPublicService {
     }
     const service=await this.prisma.runAsTenant(ctx.restaurant.id,tx=>branchServiceState(tx,ctx.restaurant.id,ctx.branch.id,'QR'));
     const rules = {...(settings.rules ?? DEFAULT_QR_RULES),...(service.configured?{preparationMinutes:service.preparationMinutes}:{})};
-    const availability = orderingAvailability(rules, ctx.branch.timezone);
-    if (!availability.available && !dto.pickupAt) throw new ConflictException({ code: 'ORDERING_CLOSED', message: availability.message });
+    if (!service.available && !dto.pickupAt) throw new ConflictException({ code: 'ORDERING_CLOSED', message: service.message });
     const online = dto.paymentMethod === 'ONLINE';
     if (online ? !settings.allowOnlinePayment || !await this.payments.qrOnlineAvailable(ctx.restaurant.id) : !settings.allowCash) throw new BadRequestException('This payment method is not available for QR orders.');
     if (dto.orderNotes && !settings.allowCustomerNotes) throw new BadRequestException('This restaurant does not accept order notes.');
@@ -431,10 +430,7 @@ export class QrPublicService {
         const workload = await this.advanced.workloadIn(tx, ctx.restaurant.id, ctx.branch.id, rules.preparationMinutes);
         if (workload.atCapacity) throw new ConflictException({ code: 'KITCHEN_BUSY', message: 'Our kitchen is busy. Your cart is saved; please try again shortly.' });
         if (priced.totalAmount < rules.minimumOrderPaise) throw new BadRequestException(`Minimum order amount is ${rules.minimumOrderPaise / 100} ${ctx.restaurant.currency}.`);
-        if (rules.maxPendingOrders) {
-          const pending = await tx.syncedOrder.count({ where: { restaurantId: ctx.restaurant.id, branchId: ctx.branch.id, source: 'QR', OR: [{ status: { in: ['NEW', 'CONFIRMED', 'PREPARING', 'READY'] } }, { status: 'DRAFT', createdAt: { gte: new Date(now.getTime() - 30 * 60000) } }] } });
-          if (pending >= rules.maxPendingOrders) throw new ConflictException({ code: 'KITCHEN_BUSY', message: 'Our kitchen is at capacity. Please try again shortly or ask the team.' });
-        }
+        // Kitchen-wide pending-order capacity is Operations Hub's Service controls (assertBranchAccepting above) — the single source for that limit.
         if (rules.maxOrdersPerWindow) {
           const recent = await tx.syncedOrder.count({ where: { restaurantId: ctx.restaurant.id, branchId: ctx.branch.id, source: 'QR', createdAt: { gte: new Date(now.getTime() - rules.windowMinutes * 60000) }, status: { not: 'CANCELLED' } } });
           if (recent >= rules.maxOrdersPerWindow) throw new ConflictException({ code: 'KITCHEN_BUSY', message: 'We are receiving many orders. Please try again shortly.' });

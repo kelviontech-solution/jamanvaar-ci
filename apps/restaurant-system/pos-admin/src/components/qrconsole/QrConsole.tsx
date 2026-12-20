@@ -102,11 +102,13 @@ function QrConsoleContent({
   showToast,
   layout = "embedded",
   onBack,
+  onManageServiceControls,
 }: {
   onViewPlan: () => void;
   showToast: (msg: string) => void;
   layout?: "embedded" | "workspace" | "integrated";
   onBack?: () => void;
+  onManageServiceControls?: () => void;
 }) {
   const { state, refresh } = useQrEntitlement();
   const {confirm:confirmNavigation,confirmDialog:navigationDialog} = useConfirm();
@@ -421,7 +423,7 @@ function QrConsoleContent({
         {tab === 'PRINTPACK' && <QrPrintPack/>}
         {tab === "DESIGN" && <QrDesignStudio showToast={showToast} />}
         {tab === "ORDERS" && <QrOperationalOrders showToast={showToast} />}
-        {tab === "RULES" && <QrOrderingRules showToast={showToast} />}
+        {tab === "RULES" && <QrOrderingRules showToast={showToast} onManageServiceControls={onManageServiceControls} />}
         {tab === "ANALYTICS" && <QrAnalyticsView />}
         {tab === "SETTINGS" && (
           <div className="space-y-6">

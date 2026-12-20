@@ -1,5 +1,6 @@
 import { permissionsForRole, PlatformRoleName } from '../../common/rbac/access';
 import { describeLocation } from '../../common/security/geo';
+import { PublicAuthThrottle } from '../../common/throttle';
 import {
   Body,
   Controller,
@@ -45,6 +46,7 @@ export class PlatformAuthController {
   /** Step 1: email + password. Success does not sign in yet — it emails a 6-digit code and hands back an otpToken for verify-otp. */
   @Post('login')
   @HttpCode(200)
+  @PublicAuthThrottle()
   @UsePipes(new ZodValidationPipe(loginSchema))
   async login(@Body() body: { email: string; password: string }) {
     return this.authService.login(body.email, body.password);
@@ -53,6 +55,7 @@ export class PlatformAuthController {
   /** Step 2: the code from that email. Only this call actually starts a session. */
   @Post('verify-otp')
   @HttpCode(200)
+  @PublicAuthThrottle()
   @UsePipes(new ZodValidationPipe(verifyOtpSchema))
   async verifyOtp(
     @Body() body: { otpToken: string; otp: string },
@@ -70,6 +73,7 @@ export class PlatformAuthController {
 
   @Post('resend-otp')
   @HttpCode(200)
+  @PublicAuthThrottle()
   @UsePipes(new ZodValidationPipe(resendOtpSchema))
   async resendOtp(@Body() body: { otpToken: string }) {
     return this.authService.resendOtp(body.otpToken);

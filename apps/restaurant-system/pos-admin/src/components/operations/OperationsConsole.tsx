@@ -22,7 +22,7 @@ import {
   type TransferPreview,
   type Planning,
 } from './operationsClient';
-import { DisplayPreferences, StaffPracticePanel } from '@jamanvaar/ui';
+import { StaffPracticePanel } from '@jamanvaar/ui';
 import './operations.css';
 
 const tasks = [
@@ -45,7 +45,7 @@ const tasks = [
   ['transfers', 'Staff & device transfers'],
   ['history', 'Order history'],
   ['acceptance', 'Channel acceptance'],
-  ['support', 'Display & support'],
+  ['support', 'Support diagnostics'],
   ['training', 'Staff practice'],
 ] as const;
 type Task = (typeof tasks)[number][0];
@@ -1533,7 +1533,6 @@ function Support({ branch }: { branch: string }) {
   const state = useData<unknown>(branch, 'diagnostics');
   return (
     <>
-      <DisplayPreferences showButtonSetting={false} />
       <Card
         title="Share support diagnostics"
         help="The export contains versions, device connection states and pending sync counts. Customer names, contact details, PINs, credentials, raw logs and payment details are excluded."

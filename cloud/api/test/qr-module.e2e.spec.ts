@@ -8,6 +8,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
 import { QrSettingsService } from '../src/modules/qr/qr-settings.service';
+import { OperationsService } from '../src/modules/operations/operations.service';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
@@ -25,6 +26,14 @@ const place = async (key: string, online = false, token = qr) => { const r = awa
 const stored = (id: string) => prisma.runAsPlatform(tx=>tx.syncedOrder.findUniqueOrThrow({where:{publicOrderId:id}}));
 const pay = async (id: string) => { const o=await stored(id);return prisma.runAsTenant(restaurantId,tx=>tx.paymentTransaction.findFirstOrThrow({where:{order:{externalOrderId:o.externalOrderId}}})); };
 const rules = (changes: any) => auth('put','/api/v1/restaurant/qr/settings').send({rules:changes});
+// Pause, hours and capacity are owned by Operations Hub's Service controls (OPS_SERVICE), not QR's own rules.
+const setService = async (changes: Record<string, unknown>) => {
+  const ops = app.get(OperationsService);
+  const owner = await prisma.runAsTenant(restaurantId, tx => tx.user.findFirstOrThrow({ where: { restaurantId, role: 'OWNER' } }));
+  const scope = await ops.scope(owner, branch);
+  const current = await ops.service(scope);
+  return ops.saveService(scope, { expectedVersion: current.version, pausedUntil: null, message: 'Ordering is temporarily paused. Please ask the team.', channels: ['QR', 'KIOSK'], maxPendingOrders: 0, preparationMinutes: 20, hours: [], ...changes });
+};
 const action = async (id: string, type: string, token = admin, reason?: string) => { const o=await stored(id);return auth('post',`/api/v1/restaurant/qr/orders/${o.externalOrderId}/action`,token).send({action:type,version:o.syncVersion,...(reason?{reason}:{})}); };
 const verify = (id: string, paymentId: string, orderId: string, signature?: string) => http().post(`/api/v1/public/qr/orders/${id}/verify-payment`).send({paymentId,signature:signature??createHmac('sha256',secret).update(`${orderId}|${paymentId}`).digest('hex')});
 
@@ -90,15 +99,15 @@ it('branch overrides inherit restaurant defaults field by field and can be reset
  expect((await auth('get','/api/v1/restaurant/qr/settings')).body).toMatchObject({allowCash:false,rules:{minimumOrderPaise:20000,preparationMinutes:20}});
  await service.update(restaurantId,{id:'test-owner',type:'DEVICE'},{allowCash:true,rules:{minimumOrderPaise:0}},null);
 });
-it('enforces pauses, minimum amounts and allowed ordering modes on the backend',async()=>{
- await rules({pausedUntil:new Date(Date.now()+60000).toISOString()});expect((await http().get(`/api/v1/public/qr/${qr}`)).body.ordering.enabled).toBe(false);expect((await http().post(`/api/v1/public/qr/${qr}/orders`).send(body('paused-order'))).status).toBe(409);
- await rules({pausedUntil:null,minimumOrderPaise:30000});expect((await http().post(`/api/v1/public/qr/${qr}/orders`).send(body('below-minimum'))).status).toBe(400);
+it('enforces pauses (via Operations Hub Service controls), minimum amounts and allowed ordering modes on the backend',async()=>{
+ await setService({pausedUntil:new Date(Date.now()+60000).toISOString()});expect((await http().get(`/api/v1/public/qr/${qr}`)).body.ordering.enabled).toBe(false);expect((await http().post(`/api/v1/public/qr/${qr}/orders`).send(body('paused-order'))).status).toBe(409);
+ await setService({pausedUntil:null});await rules({minimumOrderPaise:30000});expect((await http().post(`/api/v1/public/qr/${qr}/orders`).send(body('below-minimum'))).status).toBe(400);
  await rules({minimumOrderPaise:0,orderingModes:['TAKEAWAY']});expect((await http().post(`/api/v1/public/qr/${qr}/orders`).send(body('wrong-mode'))).status).toBe(400);
  await rules({orderingModes:['DINE_IN','TAKEAWAY']});
 });
-it('serializes simultaneous capacity admission rather than overshooting limits',async()=>{
- const n=await prisma.runAsTenant(restaurantId,tx=>tx.syncedOrder.count({where:{restaurantId,branchId:branch,source:'QR',status:{in:['NEW','PREPARING','READY']}}}));
- await rules({maxPendingOrders:n+1});const responses=await Promise.all(['capacity-one','capacity-two'].map(key=>http().post(`/api/v1/public/qr/${qr}/orders`).send(body(key))));expect(responses.map(r=>r.status).sort()).toEqual([201,409]);await rules({maxPendingOrders:0});
+it('serializes simultaneous capacity admission rather than overshooting limits (Operations Hub Service controls, shared across QR and Kiosk)',async()=>{
+ const n=await prisma.runAsTenant(restaurantId,tx=>tx.syncedOrder.count({where:{restaurantId,branchId:branch,status:{in:['NEW','PENDING','CONFIRMED','PREPARING','COOKING']}}}));
+ await setService({maxPendingOrders:n+1});const responses=await Promise.all(['capacity-one','capacity-two'].map(key=>http().post(`/api/v1/public/qr/${qr}/orders`).send(body(key))));expect(responses.map(r=>r.status).sort()).toEqual([201,409]);await setService({maxPendingOrders:0});
 });
 it('QR-only staff can collect cash and complete the same canonical order; stale updates cannot win',async()=>{
  const p=await place('qr-only-operations');expect(p.paymentStatus).toBe('PENDING');expect((await action(p.publicOrderId,'COMPLETED')).status).toBe(400);

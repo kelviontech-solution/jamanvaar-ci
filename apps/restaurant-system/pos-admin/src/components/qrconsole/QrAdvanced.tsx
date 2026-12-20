@@ -443,7 +443,8 @@ export function QrDesignStudio({ showToast }: Props) {
 export function QrOrderingRules({
   showToast,
   payments = false,
-}: Props & { payments?: boolean }) {
+  onManageServiceControls,
+}: Props & { payments?: boolean; onManageServiceControls?: () => void }) {
   const { confirm, prompt, confirmDialog } = useConfirm();
   const branches = useData("branches", QrAdminApi.branches);
   const [branch, setBranch] = useState(scopedBranch);
@@ -626,19 +627,23 @@ export function QrOrderingRules({
         <div className={box + " space-y-5"}>
           <h2 className="font-bold flex items-center gap-2">
             <Clock size={18} />
-            Hours, capacity & guest instructions
+            Order limits & guest instructions
           </h2>
           <p className="text-xs text-slate-500">
-            Hours use the restaurant timezone. Empty hours mean always open.
-            Equal opening and closing times mean 24 hours. Overnight intervals
-            are supported. Zero capacity limits mean unlimited.
+            Zero limits mean unlimited. Pausing ordering, ordering hours and kitchen capacity are set once for
+            both QR and Kiosk in Operations Hub, not here.
           </p>
+          <button
+            type="button"
+            className="text-sm text-brand font-bold"
+            onClick={onManageServiceControls}
+          >
+            Open Service controls in Operations Hub →
+          </button>
           <div className="grid sm:grid-cols-2 gap-4">
             {(
               [
                 ["minimumOrderPaise", "Minimum order (INR)", 100],
-                ["preparationMinutes", "Preparation estimate (minutes)", 1],
-                ["maxPendingOrders", "Maximum pending QR orders", 1],
                 ["maxOrdersPerWindow", "Orders per window", 1],
                 ["windowMinutes", "Window duration (minutes)", 1],
               ] as const
@@ -648,7 +653,7 @@ export function QrOrderingRules({
                 <input
                   type="number"
                   min={key === "windowMinutes" ? 1 : 0}
-                  max={key==='minimumOrderPaise'?100000:key==='preparationMinutes'||key==='windowMinutes'?240:10000}
+                  max={key==='minimumOrderPaise'?100000:key==='windowMinutes'?240:10000}
                   step={scale === 100 ? ".01" : "1"}
                   aria-label={label}
                   className={input}
@@ -659,31 +664,6 @@ export function QrOrderingRules({
                 />
               </label>
             ))}
-            <label className="text-xs font-bold">
-              Pause until (your device timezone)
-              <input
-                type="datetime-local"
-                className={input}
-                value={
-                  rules.pausedUntil
-                    ? new Date(
-                        new Date(rules.pausedUntil).getTime() -
-                          new Date(rules.pausedUntil).getTimezoneOffset() *
-                            60000,
-                      )
-                        .toISOString()
-                        .slice(0, 16)
-                    : ""
-                }
-                onChange={(e) =>
-                  patch({
-                    pausedUntil: e.target.value
-                      ? new Date(e.target.value).toISOString()
-                      : null,
-                  })
-                }
-              />
-            </label>
           </div>
           <label className="block text-xs font-bold">
             Customer instructions
@@ -715,78 +695,6 @@ export function QrOrderingRules({
               ))}
             </div>
           </fieldset>
-          <fieldset>
-            <legend className="text-xs font-bold">Ordering hours</legend>
-            {rules.hours.map((h, i) => (
-              <div key={i} className="flex gap-2 my-2 flex-wrap">
-                <select
-                  className="border rounded-lg p-2 text-sm"
-                  aria-label={"Day " + (i + 1)}
-                  value={h.day}
-                  onChange={(e) =>
-                    patch({
-                      hours: rules.hours.map((v, n) =>
-                        n === i ? { ...v, day: Number(e.target.value) } : v,
-                      ),
-                    })
-                  }
-                >
-                  {[
-                    "Sunday",
-                    "Monday",
-                    "Tuesday",
-                    "Wednesday",
-                    "Thursday",
-                    "Friday",
-                    "Saturday",
-                  ].map((day, n) => (
-                    <option key={day} value={n}>
-                      {day}
-                    </option>
-                  ))}
-                </select>
-                {(["open", "close"] as const).map((field) => (
-                  <input
-                    key={field}
-                    type="time"
-                    aria-label={field + " " + (i + 1)}
-                    className="border rounded-lg p-2"
-                    value={h[field]}
-                    onChange={(e) =>
-                      patch({
-                        hours: rules.hours.map((v, n) =>
-                          n === i ? { ...v, [field]: e.target.value } : v,
-                        ),
-                      })
-                    }
-                  />
-                ))}
-                <button
-                  aria-label={"Remove hours " + (i + 1)}
-                  className="text-rose-600 px-3"
-                  onClick={() =>
-                    patch({ hours: rules.hours.filter((_, n) => n !== i) })
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-            <button
-              className="text-brand font-bold text-sm mt-2"
-              disabled={rules.hours.length >= 21}
-              onClick={() =>
-                patch({
-                  hours: [
-                    ...rules.hours,
-                    { day: 1, open: "09:00", close: "22:00" },
-                  ],
-                })
-              }
-            >
-              + Add hours
-            </button>
-          </fieldset>
           <div className="flex gap-2 qr-rule-save">
             <button
               disabled={busy || !dirty}
@@ -796,17 +704,6 @@ export function QrOrderingRules({
               <Save size={16} />
               {busy ? 'Saving…' : 'Save ordering rules'}
             </button>
-            {rules.pausedUntil && (
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() =>
-                  void save({ rules: { ...rules, pausedUntil: null } })
-                }
-              >
-                Resume now
-              </button>
-            )}
           </div>
         </div>
       )}

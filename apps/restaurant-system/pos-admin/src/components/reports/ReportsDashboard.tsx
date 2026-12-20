@@ -1056,7 +1056,7 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
                         <td className="p-3 tabular-nums font-bold text-right text-emerald-800">{formatINR(d.grossRevenue)}</td>
                         <td className="p-3 tabular-nums text-right">₹{d.avgSellingPrice}</td>
                         <td className="p-3 tabular-nums text-right font-bold text-slate-700">{d.revenueSharePercent}%</td>
-                        <td className="p-3 font-mono text-right font-bold text-emerald-700">{d.grossMarginPercent}%</td>
+                        <td className="p-3 font-mono text-right font-bold text-emerald-700">{d.grossMarginPercent !== null ? `${d.grossMarginPercent}%` : <span className="text-slate-400 font-normal">No recipe cost</span>}</td>
                       </tr>
                     ))}
                   </tbody>

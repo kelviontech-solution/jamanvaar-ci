@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { KitchenStationRepository } from '@jamanvaar/database';
-import { MenuItem, Category, DietaryType, SpiceLevel } from '@jamanvaar/types';
+import { KitchenStationRepository, RecipeRepository } from '@jamanvaar/database';
+import { MenuItem, Category, DietaryType, SpiceLevel, RecipeIngredient } from '@jamanvaar/types';
 import { CachedImg, Modal, Button, VirtualKeyboard, type VirtualKeyboardLanguage, FormInput, FormSelect, useConfirm } from '@jamanvaar/ui';
 import { MenuRepository, FOOD_IMAGE_LIBRARY, AuditRepository, db, KioskDisplaySettingsRepository, safeMenuImage } from '@jamanvaar/database';
-import { Image as ImageIcon, Sliders, Plus } from 'lucide-react';
+import { Image as ImageIcon, Sliders, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { GroupEditor } from './menu/MenuOptionsModule';
+import { quantitySanityIssue } from './RecipeModal';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 import { useEditConflictGuard } from '../hooks/useEditConflictGuard';
 
@@ -64,6 +65,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [allowInstructions, setAllowInstructions] = useState(true);
   const [formError, setFormError] = useState('');
   const [translations, setTranslations] = useState<Record<string, { name: string; description: string }>>({});
+  // Optional, inline recipe/ingredient-cost builder -- skippable. Previously recipes could only
+  // be added from a separate Inventory -> Recipes screen with no link back to the dish editor,
+  // so most dishes never got one and margin reports showed "No recipe cost" by default.
+  const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredient[]>([]);
   const [activeKeyboardField, setActiveKeyboardField] = useState<{ lang: VirtualKeyboardLanguage; field: 'name' | 'description' } | null>(null);
 
   // #2: two admins (e.g. owner on a laptop, manager on the restaurant tablet) could edit the
@@ -77,6 +82,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   // stale `itemToEdit` prop the parent passed in when this editor was first opened.
   const applyItemToForm = (item: MenuItem) => {
     conflictGuard.snapshot(item.id, item);
+    setRecipeIngredients(RecipeRepository.getRecipeByMenuItemId(item.id)?.ingredients ?? []);
     setName(item.name);
     setSku(item.sku); setSubcategory(item.subcategory || ''); setTags((item.tags || []).join('; '));
     setPrice(item.price.toString());
@@ -134,6 +140,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setMaxQuantity('50');
       setAllowInstructions(true);
       setTranslations({});
+      setRecipeIngredients([]);
     }
   }, [itemToEdit, categories, isOpen]);
 
@@ -172,6 +179,30 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     reader.onerror = () => setFormError('Could not read this image.');
     reader.readAsDataURL(file);
   };
+
+  const handleAddIngredient = () => {
+    const firstInv = db.inventoryItems[0];
+    if (!firstInv) return;
+    setRecipeIngredients((prev) => [
+      ...prev,
+      { inventoryItemId: firstInv.id, inventoryItemName: firstInv.name, quantityPerPortion: 0.1, unit: firstInv.unit }
+    ]);
+  };
+  const handleRemoveIngredient = (idx: number) => setRecipeIngredients((prev) => prev.filter((_, i) => i !== idx));
+  const handleIngredientChange = (idx: number, field: 'inventoryItemId' | 'quantityPerPortion', val: string) => {
+    setRecipeIngredients((prev) => {
+      const updated = [...prev];
+      if (field === 'inventoryItemId') {
+        const itm = db.inventoryItems.find((i) => i.id === val);
+        if (itm) updated[idx] = { ...updated[idx], inventoryItemId: itm.id, inventoryItemName: itm.name, unit: itm.unit };
+      } else {
+        updated[idx] = { ...updated[idx], quantityPerPortion: parseFloat(val) || 0 };
+      }
+      return updated;
+    });
+  };
+  const recipeCost = recipeIngredients.reduce((sum, ing) => sum + (db.inventoryItems.find((i) => i.id === ing.inventoryItemId)?.costPerUnit || 0) * ing.quantityPerPortion, 0);
+  const recipeQuantityIssues = recipeIngredients.map(quantitySanityIssue);
 
   // B2-039: none of these had any validation — a blank (whitespace-only) name, a duplicate name,
   // a ₹9,99,99,999 price and raw HTML in the name were all accepted, none refused, no message on
@@ -237,6 +268,23 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     }
     const translationsToSave = Object.keys(cleanedTranslations).length > 0 ? cleanedTranslations : undefined;
 
+    if (recipeIngredients.length > 0) {
+      const realIssues = recipeQuantityIssues.filter((i): i is string => !!i);
+      const costExceedsPrice = recipeCost > numPrice * 3;
+      if (realIssues.length || costExceedsPrice) {
+        const lines = [
+          ...realIssues,
+          ...(costExceedsPrice ? [`Estimated ingredient cost (₹${recipeCost.toFixed(2)}) is more than 3x this dish's price (₹${numPrice}) -- check quantities and ingredient costs.`] : [])
+        ];
+        if (!(await confirm({
+          title: 'Check these ingredient quantities before saving',
+          message: lines.join(' '),
+          confirmLabel: 'Save anyway',
+          tone: 'danger'
+        }))) return;
+      }
+    }
+
     if (itemToEdit) {
       const { conflicted, live } = conflictGuard.check(itemToEdit.id, () => MenuRepository.getMenuItemById(itemToEdit.id));
       if (conflicted) {
@@ -290,8 +338,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         details: `Updated dish "${trimmedName}" (Price: ₹${numPrice}, SKU: ${sku}, Modifiers: ${modifierGroupIds.length})`,
         username: getCurrentAdminName()
       });
-    } else {
-      MenuRepository.createMenuItem({
+    }
+    let createdItem: MenuItem | undefined;
+    if (!itemToEdit) {
+      createdItem = MenuRepository.createMenuItem({
         name: trimmedName,
         sku, subcategory: subcategory.trim() || undefined, tags: tags.split(';').map(t => t.trim()).filter(Boolean),
         price: numPrice,
@@ -320,6 +370,16 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         details: `Created dish "${trimmedName}" (Price: ₹${numPrice}, SKU: ${sku}, Modifiers: ${modifierGroupIds.length})`,
         username: getCurrentAdminName()
       });
+    }
+
+    const dishId = itemToEdit?.id ?? createdItem?.id;
+    if (dishId) {
+      const existingRecipe = RecipeRepository.getRecipeByMenuItemId(dishId);
+      if (recipeIngredients.length > 0) {
+        RecipeRepository.createRecipe({ menuItemId: dishId, menuItemName: trimmedName, ingredients: recipeIngredients, isActive: true });
+      } else if (existingRecipe) {
+        RecipeRepository.deleteRecipe(existingRecipe.id);
+      }
     }
 
     onSaved();
@@ -570,6 +630,75 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               );
             })}
           </div>
+        </div>
+
+        {/* Optional ingredient cost / recipe, inline so it's never a separate screen owners have
+            to discover on their own -- margin reports show real numbers only for dishes that
+            have one. Skip it entirely for dishes you don't want to cost out. */}
+        <div className="p-3 bg-jaman-ivory border border-jaman-border rounded-2xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="text-xs font-bold text-slate-700">Ingredient cost (optional)</span>
+              <p className="text-[11px] text-slate-500 mt-0.5">Add this dish's ingredients so margin reports show a real number instead of "No recipe cost." Skip it if you don't track this.</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddIngredient}
+              disabled={db.inventoryItems.length === 0}
+              className="shrink-0 px-2.5 py-1 bg-brand/[0.07] border border-brand/30 text-brand font-bold text-xs rounded-lg flex items-center gap-1 hover:bg-[#FFE8D6] disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Ingredient</span>
+            </button>
+          </div>
+
+          {db.inventoryItems.length === 0 ? (
+            <p className="text-[11px] text-amber-600">No inventory items yet. Add one under Inventory to cost out this dish's ingredients.</p>
+          ) : recipeIngredients.length === 0 ? (
+            <p className="text-[11px] text-slate-500">No ingredients added — this dish's margin report will show "No recipe cost."</p>
+          ) : (
+            <div className="space-y-2 max-h-52 overflow-y-auto">
+              {recipeIngredients.map((ing, idx) => (
+                <div key={idx}>
+                  <div className="p-2.5 bg-white border border-jaman-border rounded-xl flex items-center gap-2">
+                    <div className="flex-1">
+                      <select
+                        value={ing.inventoryItemId}
+                        onChange={(e) => handleIngredientChange(idx, 'inventoryItemId', e.target.value)}
+                        className="w-full bg-white border border-jaman-border rounded-lg px-2 py-1.5 text-xs font-bold"
+                      >
+                        {db.inventoryItems.map((inv) => (
+                          <option key={inv.id} value={inv.id}>{inv.name} (₹{inv.costPerUnit}/{inv.unit})</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="w-28 flex items-center gap-1">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={ing.quantityPerPortion}
+                        onChange={(e) => handleIngredientChange(idx, 'quantityPerPortion', e.target.value)}
+                        className="w-full bg-white border border-jaman-border rounded-lg px-2 py-1.5 text-xs font-bold font-mono text-right"
+                      />
+                      <span className="text-xs font-semibold text-slate-500">{ing.unit}</span>
+                    </div>
+                    <button type="button" onClick={() => handleRemoveIngredient(idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {recipeQuantityIssues[idx] && (
+                    <p className="mt-1 ml-1 text-[11px] font-bold text-amber-700 flex items-start gap-1">
+                      <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" /> {recipeQuantityIssues[idx]}
+                    </p>
+                  )}
+                </div>
+              ))}
+              <div className="p-2.5 rounded-xl flex items-center justify-between text-xs bg-emerald-50 border border-emerald-200">
+                <span className="font-bold text-emerald-800">Estimated ingredient cost per dish:</span>
+                <span className="tabular-nums font-bold text-emerald-950">₹{recipeCost.toFixed(2)}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Image Preview & Upload */}

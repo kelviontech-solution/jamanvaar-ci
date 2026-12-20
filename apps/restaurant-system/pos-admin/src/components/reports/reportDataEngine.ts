@@ -144,8 +144,24 @@ export interface DishPerformanceRow {
   grossRevenue: number;
   avgSellingPrice: number;
   revenueSharePercent: number;
-  foodCostEstimate: number;
-  grossMarginPercent: number;
+  /** Null when this dish has no active recipe, or the recipe is missing an ingredient cost — never guessed. */
+  foodCostEstimate: number | null;
+  grossMarginPercent: number | null;
+}
+
+/** Real ingredient cost for one dish from its active recipe, or null if there's no recipe or a cost is missing. Mirrors the server's own `dishMargins` (operations-analytics.ts) so Reports and Operations Hub never disagree. */
+function recipeFoodCost(menuItemId: string): number | null {
+  const recipe = db.recipes.find((r) => r.menuItemId === menuItemId && r.isActive !== false);
+  if (!recipe?.ingredients.length) return null;
+  let cost = 0;
+  for (const ingredient of recipe.ingredients) {
+    const item = db.inventoryItems.find((i) => i.id === ingredient.inventoryItemId);
+    const unitCost = item?.costPerUnit;
+    if (typeof unitCost !== 'number' || !Number.isFinite(unitCost) || unitCost < 0) return null;
+    if (typeof ingredient.quantityPerPortion !== 'number' || !Number.isFinite(ingredient.quantityPerPortion) || ingredient.quantityPerPortion < 0) return null;
+    cost += unitCost * ingredient.quantityPerPortion;
+  }
+  return cost;
 }
 
 export interface CategoryPerformanceRow {
@@ -729,8 +745,12 @@ export class ReportDataEngine {
         const menuItem = (db.menuItems || []).find((m) => m.id === id || m.name === d.name);
         const category = (db.categories || []).find((c) => c.id === (menuItem?.categoryId || d.catId));
         const avgSellingPrice = d.qty > 0 ? Math.round(d.gross / d.qty) : 0;
-        const foodCostEstimate = Math.round(avgSellingPrice * 0.32); // 32% food cost heuristic
-        const grossMarginPercent = avgSellingPrice > 0 ? Math.round(((avgSellingPrice - foodCostEstimate) / avgSellingPrice) * 100) : 68;
+        const recipeCost = recipeFoodCost(id);
+        const foodCostEstimate = recipeCost !== null ? Math.round(recipeCost) : null;
+        const grossMarginPercent =
+          recipeCost !== null && avgSellingPrice > 0
+            ? Math.round(((avgSellingPrice - recipeCost) / avgSellingPrice) * 100)
+            : null;
 
         return {
           id,

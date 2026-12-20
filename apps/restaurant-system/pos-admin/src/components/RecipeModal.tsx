@@ -13,7 +13,7 @@ import { Plus, Trash2, AlertTriangle } from 'lucide-react';
  * portion). Normalizes through the same convertQuantity table stock deduction already trusts,
  * so this never invents its own notion of "how much is a kg".
  */
-function quantitySanityIssue(ing: RecipeIngredient): string | null {
+export function quantitySanityIssue(ing: RecipeIngredient): string | null {
   const grams = convertQuantity(ing.quantityPerPortion, ing.unit, 'g');
   if (grams !== null) {
     if (grams > 10000) return `${ing.quantityPerPortion} ${ing.unit} per portion is ${(grams / 1000).toFixed(1)} kg -- unusually large for a single dish. Did you mean a smaller unit (e.g. grams instead of kg)?`;

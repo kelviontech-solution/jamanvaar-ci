@@ -97,8 +97,8 @@ export class ReportExportService {
       d.grossRevenue,
       d.avgSellingPrice,
       `${d.revenueSharePercent}%`,
-      d.foodCostEstimate,
-      `${d.grossMarginPercent}%`
+      d.foodCostEstimate ?? 'No recipe cost',
+      d.grossMarginPercent !== null ? `${d.grossMarginPercent}%` : 'No recipe cost'
     ]);
 
     const csv = [
