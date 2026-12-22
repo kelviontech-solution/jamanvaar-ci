@@ -15,44 +15,42 @@
   }
 }
 
-/* Size text by ticket width, so a wide TV with many columns does not enlarge narrow cards. */
+/*
+ * Item 13: real responsive columns, not one fixed card width. auto-fill picks however many columns
+ * of at least --kds-min-card-width actually fit, so the *count* follows the viewport: 1 on a phone,
+ * 2-3 on a tablet, 4-5 on a laptop/desktop, more on a wide display -- never a hardcoded column count.
+ * Bug #3: a ticket used to be capped to a fixed max-height with its dish list scrolling inside that
+ * box, hiding dishes past the fold. Removed entirely: the card grows to whatever height its content
+ * needs, and the page (kds-board) scrolls instead.
+ */
 .kds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--kds-card-width, 330px)), 1fr));
-  max-width: 2400px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--kds-min-card-width, 300px)), 1fr));
+  align-items: start;
+  max-width: 2560px;
 }
 .kds-board { container-type: size; }
 .kds-density-tv .kds-ticket-body { padding: 1.25rem; }
 .kds-density-tv .kds-ticket .kds-dish-name { font-size: 1.5rem; line-height: 1.25; }
 .kds-density-tv .kds-ticket button { min-height: 56px; font-size: 1rem; }
+.kds-density-tv .kds-timer { font-size: 1.25rem; padding: .5rem 1rem; }
 .kds-density-compact .kds-ticket-body { padding: .75rem; }
 .kds-ticket {
   container-type: inline-size;
-  max-height: max(330px, calc(100dvh - 270px));
-  max-height: max(330px, 100cqh);
   overflow-wrap: anywhere;
 }
 .kds-ticket-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .kds-ticket-body > :not(.kds-dishes), .kds-ticket-footer { flex-shrink: 0; }
 .kds-token { font-size: 1.75rem; font-size: clamp(1.5rem, 8cqi, 2.25rem); }
-.kds-dish-name { font-size: 1rem; font-size: clamp(1rem, 4.8cqi, 1.25rem); overflow-wrap: anywhere; }
-.kds-dishes {
-  min-height: 0;
-  flex: 0 1 auto;
-  max-height: clamp(160px, 44dvh, 560px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding-right: 3px;
-}
+.kds-timer { font-size: 1rem; font-size: clamp(.95rem, 4.5cqi, 1.1rem); }
+.kds-dish-name { font-size: 1.0625rem; font-size: clamp(1.0625rem, 5cqi, 1.375rem); overflow-wrap: anywhere; }
 .kds-dishes:focus-visible { outline: 2px solid #E66817; outline-offset: 3px; }
 .kds-density-tv .kds-token { font-size: clamp(2rem, 10cqi, 3rem); }
 .kds-ticket-footer > .flex { flex-wrap:wrap; gap:.5rem; min-width:0; }
 .kds-ticket-footer button { white-space:normal; overflow-wrap:anywhere; }
-@media (max-height: 600px) {
-  .kds-ticket { max-height: none; }
-  .kds-dishes { max-height: 35dvh; }
-}
+/* The "..." menu (item 12) is the one place on a card that must float above its neighbours. */
+.kds-more[open] summary { background: #F8F6F0; }
+.kds-more summary::-webkit-details-marker { display: none; }
 
 /* Custom scrollbars for kitchen touch panels */
 ::-webkit-scrollbar {

@@ -4,9 +4,11 @@ import { DeviceGate, getAssignedStation, lanMeshSync, SyncOutboxEngine, Endpoint
 import { KOTRecord, KOTStatus, KOTItem } from '@jamanvaar/types';
 import { KdsTicketCard } from './KdsTicketCard';
 import { loadKitchenDisplay, saveKitchenDisplay } from './displayPreferences';
-import { DisplayButtonSetting, StaffLanguagePicker, useStaffLanguage, StaffPracticePanel } from '@jamanvaar/ui';
+import { useStaffLanguage } from '@jamanvaar/ui';
 import { KitchenStationRepository } from '@jamanvaar/database';
 import { KdsExpoBoard } from './KdsExpoBoard';
+import { KdsSettingsDrawer } from './KdsSettingsDrawer';
+import { KdsAllDayPanel } from './KdsAllDayPanel';
 import { buildExpoBoard, connectionLevel, effectiveItemStatus, liveItems, orderProgress, prepMinutes, prepSummary, sortForKitchen, ticketAge, matchesKitchenSearch, ticketsForStation, needsCancellationAcknowledgement } from './kdsLogic';
 import { Platform } from '@jamanvaar/api';
 import { activateKdsDevice, deviceFetch, isKdsDeviceConnected, reportAiQueryNow, CloudApiError } from './cloud/cloudClient';
@@ -25,7 +27,7 @@ import { useKdsDeviceSync } from './hooks/useKdsDeviceSync';
 import { useKdsLanMesh } from './hooks/useKdsLanMesh';
 import { KdsActivationScreen } from './components/auth/KdsActivationScreen';
 import { KdsSignInScreen } from './components/auth/KdsSignInScreen';
-import { ChefHat, Flame, Bell, UtensilsCrossed, CheckCheck, LogOut, WifiOff, Search, X, Sparkles, ArrowRight } from 'lucide-react';
+import { ChefHat, Flame, Bell, UtensilsCrossed, CheckCheck, WifiOff, Search, X, Sparkles, ArrowRight, Settings, ClipboardList } from 'lucide-react';
 
 const loadOrderActivity = async (id: string): Promise<CanonicalOrderActivity> => {const r=await deviceFetch(`/api/v1/orders/sync/${encodeURIComponent(id)}/activity`);if(!r.ok)throw new Error('Activity unavailable');return r.json();};
 /** Who took the order: a table order from the Captain app is the waiter's, anything else was rung up by a cashier (BUG-157). */
@@ -59,6 +61,12 @@ export const App: React.FC = () => {
   const [display, setDisplay] = useState(() => loadKitchenDisplay('ALL'));
   const [displayError, setDisplayError] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // Bugs #2/#4: Staff Practice and "Display & station timing" used to live inline in/under the
+  // header (a floating popover and a page-pushing <details> block). One gear-icon drawer now holds
+  // both, plus language, switch-station, fullscreen and sound -- it opens over nothing and never
+  // changes the board's own layout.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [allDayOpen, setAllDayOpen] = useState(false);
   const [captainServicePolicy, setCaptainServicePolicy] = useState(() => DeviceGate.getState().captainHandlesService);
   useEffect(() => DeviceGate.subscribe(() => setCaptainServicePolicy(DeviceGate.getState().captainHandlesService)), []);
   const [kots, setKots] = useState<KOTRecord[]>(kdsDb.kots);
@@ -297,6 +305,25 @@ export const App: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db.menuItems.length]);
 
+  // Order aging intelligence: a ticket going from "on time" to "late" is a real kitchen event even
+  // though no order data changed -- only time passing made it true. Alerts once per ticket the
+  // moment it first crosses into late, using the same debounce shape as the cancellation alarm
+  // above (a Set of ids already alerted), piggybacking on the clock tick already running for the
+  // on-screen timers rather than polling separately.
+  const seenLate = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const stillActive = new Set(stationKots.filter((k) => k.status !== 'READY' && k.status !== 'SERVED' && k.status !== 'CANCELLED').map((k) => k.id));
+    for (const id of seenLate.current) if (!stillActive.has(id)) seenLate.current.delete(id);
+    let newlyLate = false;
+    for (const kot of stationKots) {
+      if (kot.status === 'READY' || kot.status === 'SERVED' || kot.status === 'CANCELLED') continue;
+      const late = ticketAge(kot, Date.now(), prepMinutes(kot, prepTimeOf, display)).level === 'late';
+      if (late && !seenLate.current.has(kot.id)) { seenLate.current.add(kot.id); newlyLate = true; }
+    }
+    if (newlyLate) sound.play('warning');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTime]);
+
   // The person at the screen, for the audit trail (it used to say "Head Chef" for everyone).
   const chefName = () => SessionPersistence.load('kds')?.fullName || 'Kitchen';
   const logKitchen = (action: string, details: string) => AuditRepository.log({ action, category: 'ORDER', details, username: chefName() });
@@ -513,27 +540,34 @@ export const App: React.FC = () => {
 
         <JamanAiAssistantModal isOpen={assistantOpen} onClose={() => setAssistantOpen(false)} app="KDS" userRole="CHEF" posContext="KOT" onPerformAction={() => { setStatusFilter("ALL"); setTicketSearch(""); }} onQueryExecuted={(intent, _query, ms) => void reportAiQueryNow(intent, ms ?? 0)} />
 
-        {/* TOP HEADER: brand, live status, counters, station selector */}
-        <header className="bg-white border-b border-jaman-border px-3 sm:px-6 py-2 sm:py-3 flex flex-wrap items-center gap-x-3 gap-y-2 shadow-xs shrink-0 z-10">
-          <div className="flex items-center gap-3 min-w-0">
-            <BrandHeader app="KDS" logoHeight={narrow ? 32 : 46} badgeSize="sm" showContext={false} />
-            <div className="hidden xl:flex items-center gap-1.5 bg-[#FFF4ED] border border-[#FDBA74] px-3 py-1.5 rounded-xl text-xs font-bold text-jaman-saffronText">
-              <span>Station:</span>
-              <span className="font-black text-jaman-navy">{stationName}</span>
-            </div>
+        <KdsSettingsDrawer
+          isOpen={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          stationName={stationName}
+          onSwitchStation={() => { setSettingsOpen(false); handleKdsLogout(); }}
+          display={display}
+          onUpdateDisplay={updateDisplay}
+          displayError={displayError}
+        />
+
+        {/* Item 6: one slim top bar -- logo, station tabs, live status with clock, gear icon. Everything
+            else that used to live here (language, staff practice, switch-station, and the Cooking/Ready
+            counts that were duplicated here AND on the status tabs below) moved into the gear drawer or,
+            for JAMAN AI, into its own floating button so a frequently-used feature isn't buried in settings. */}
+        <header className="bg-white border-b border-jaman-border px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-2 sm:gap-3 shadow-xs shrink-0 z-10">
+          <div className="shrink-0">
+            <BrandHeader app="KDS" logoHeight={narrow ? 28 : 40} badgeSize="sm" showContext={false} />
           </div>
 
-          {ai.showButton(db.restaurant?.showJamanAI !== false) && <button type="button" aria-label="Open JAMAN AI Kitchen Intelligence" onClick={() => setAssistantOpen(true)} className="flex items-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-jaman-saffronText"><Sparkles className="h-4 w-4" /> JAMAN AI</button>}
-          {/* Station pills: their own row on small screens, scrolling sideways */}
-          <nav aria-label="Kitchen station" className="order-last xl:order-none w-full xl:w-auto xl:flex-1 min-w-0 flex xl:justify-center">
-            <div className="flex items-center gap-1.5 bg-jaman-cream p-1 rounded-2xl border border-jaman-border overflow-x-auto max-w-full">
+          <nav aria-label="Kitchen station" className="flex-1 min-w-0 overflow-x-auto">
+            <div className="flex items-center gap-1.5 bg-jaman-cream p-1 rounded-2xl border border-jaman-border w-fit max-w-full">
               {stationChoices.map((st) => (
                 <button
                   key={st.id}
                   aria-label={`Kitchen station ${st.label}`}
                   type="button"
                   onClick={() => setSelectedStation(st.id)}
-                  className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap active:scale-95 cursor-pointer ${
+                  className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap active:scale-95 cursor-pointer shrink-0 ${
                     selectedStation === st.id || KitchenStationRepository.resolve(selectedStation)?.id === st.id ? 'bg-jaman-navy text-white shadow-xs' : 'text-slate-600 hover:bg-white hover:text-jaman-navy'
                   }`}
                 >
@@ -543,58 +577,44 @@ export const App: React.FC = () => {
             </div>
           </nav>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-            <StaffLanguagePicker/>
-            <details className="relative text-xs"><summary className="min-h-11 flex items-center cursor-pointer font-bold">{staffText('Staff practice')}</summary><div className="absolute right-0 top-full w-80 max-w-[85vw] shadow-lg bg-white z-50 rounded-2xl"><StaffPracticePanel/></div></details>
-            <div
-              data-testid="kds-live-pill"
-              data-level={conn.level}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 font-mono shadow-2xs border ${
-                conn.level === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : conn.level === 'slow' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-rose-50 border-rose-300 text-rose-800'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${conn.level === 'ok' ? 'bg-emerald-500 animate-pulse' : conn.level === 'slow' ? 'bg-amber-500' : 'bg-rose-500'}`} />
-              <span className="hidden sm:inline font-sans font-black text-[11px]">{conn.level === 'ok' ? 'LIVE' : conn.level === 'slow' ? 'SLOW' : 'OFFLINE'}</span>
-              <span className="hidden md:inline text-slate-300">|</span>
-              <span className="hidden md:inline">{currentTime}</span>
-            </div>
-
-            <div className="bg-[#FFF4ED] border border-[#FDBA74] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-jaman-saffronText flex items-center gap-1.5 shadow-2xs" title="Tickets cooking">
-              <Flame className="w-4 h-4 text-jaman-saffronText" />
-              <span className="font-mono font-black">{activePreparingCount}</span>
-              <span className="hidden lg:inline font-bold text-[11px]">Cooking</span>
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-700 flex items-center gap-1.5 shadow-2xs" title="Tickets ready">
-              <Bell className="w-4 h-4 text-emerald-700" />
-              <span className="font-mono font-black">{readyPickupCount}</span>
-              <span className="hidden lg:inline font-bold text-[11px]">Ready</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleKdsLogout}
-              title="Switch kitchen station or logout"
-              aria-label="Switch station or log out"
-              className="flex items-center gap-1.5 bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-jaman-border hover:border-rose-300 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 shadow-2xs cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Switch Station</span>
-            </button>
+          <div
+            data-testid="kds-live-pill"
+            data-level={conn.level}
+            className={`shrink-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 font-mono shadow-2xs border ${
+              conn.level === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : conn.level === 'slow' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-rose-50 border-rose-300 text-rose-800'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${conn.level === 'ok' ? 'bg-emerald-500 animate-pulse' : conn.level === 'slow' ? 'bg-amber-500' : 'bg-rose-500'}`} />
+            <span className="hidden sm:inline font-sans font-black text-[11px]">{conn.level === 'ok' ? 'LIVE' : conn.level === 'slow' ? 'SLOW' : 'OFFLINE'}</span>
+            <span className="hidden md:inline text-slate-300">|</span>
+            <span className="hidden md:inline">{currentTime}</span>
           </div>
+
+          <button
+            type="button"
+            aria-label="Kitchen display settings"
+            onClick={() => setSettingsOpen(true)}
+            className="shrink-0 min-h-11 min-w-11 rounded-xl border border-jaman-border flex items-center justify-center text-jaman-navy bg-white hover:bg-jaman-cream cursor-pointer"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
         </header>
 
-        {/* STATUS TABS */}
-        <details className="bg-white border-b border-jaman-border px-3 sm:px-6 py-2 shrink-0">
-          <summary className="min-h-11 cursor-pointer font-bold text-sm text-jaman-navy">Display & station timing</summary>
-          <div className="py-3 max-w-xl"><DisplayButtonSetting /></div>
-          <div className="flex flex-wrap gap-3 py-3 text-sm">
-            <label>Screen layout<select aria-label="Kitchen screen layout" value={display.density} onChange={e => updateDisplay({density:e.target.value as typeof display.density})} className="block min-h-11 rounded-xl border px-3"><option value="compact">Compact</option><option value="comfortable">Comfortable / tablet</option><option value="tv">Large / TV</option></select></label>
-            {(['minimumMinutes','fallbackMinutes','maximumMinutes'] as const).map(field => <label key={`${selectedStation}:${field}`}>{field === 'minimumMinutes' ? 'Minimum prep (min)' : field === 'maximumMinutes' ? 'Maximum prep (min)' : 'Default prep (min)'}<input aria-label={field} type="number" min="1" max="240" defaultValue={display[field]} onBlur={e => updateDisplay({[field]:Number(e.target.value)})} className="block min-h-11 w-32 rounded-xl border px-3"/></label>)}
-            <p className="self-end text-slate-600">Saved for this screen and selected station. Dish prep times take precedence.</p>
-          </div>
-          {displayError && <p role="alert" className="text-rose-700 text-sm mb-2">{displayError}</p>}
-        </details>
+        {/* Floating JAMAN AI launcher: a feature cooks reach for mid-shift, not a settings toggle -- kept
+            one tap away without taking a slot in the slim header above. */}
+        {ai.showButton(db.restaurant?.showJamanAI !== false) && (
+          <button
+            type="button"
+            aria-label="Open JAMAN AI Kitchen Intelligence"
+            onClick={() => setAssistantOpen(true)}
+            className="fixed bottom-5 right-5 z-30 flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 py-3 text-xs font-bold text-jaman-saffronText shadow-lg active:scale-95 transition-all"
+          >
+            <Sparkles className="h-4 w-4" /> JAMAN AI
+          </button>
+        )}
+
+        {/* STATUS TABS -- item 6: Cooking/Ready counts now live only here, as each tab's own badge, not
+            duplicated in the header above as well. */}
         <div className="bg-white border-b border-jaman-border px-3 sm:px-6 py-2 shrink-0 shadow-2xs">
           <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto max-w-[1920px] mx-auto" role="tablist">
             {tabs.map((tab) => {
@@ -630,8 +650,15 @@ export const App: React.FC = () => {
           <select aria-label="Kitchen ticket ordering" value={sortMode} onChange={e => setSortMode(e.target.value as 'PRIORITY' | 'FIFO')} className="min-h-[40px] px-3 rounded-xl border border-jaman-border text-xs font-bold bg-jaman-cream text-jaman-navy">
             <option value="PRIORITY">Priority, then oldest</option><option value="FIFO">Oldest first</option>
           </select>
+          {/* Item 14: total pending quantity of every dish, reachable from any status tab (not just Active/Cooking). */}
+          {toCook.length > 0 && (
+            <button type="button" onClick={() => setAllDayOpen(true)} className="min-h-[40px] px-3 rounded-xl border border-jaman-border text-xs font-bold bg-white text-jaman-navy hover:bg-jaman-cream flex items-center gap-1.5 shrink-0">
+              <ClipboardList className="w-4 h-4" /> All day ({toCook.reduce((sum, d) => sum + d.qty, 0)})
+            </button>
+          )}
           {ticketSearch && <span className="text-xs text-slate-500" role="status">{statusFilter === 'EXPO' ? expoBoard.length + ' orders' : filteredKots.length + ' tickets'} found</span>}
         </div>
+        <KdsAllDayPanel isOpen={allDayOpen} onClose={() => setAllDayOpen(false)} dishes={toCook} stationName={stationName} />
         {(statusFilter === 'ALL' || statusFilter === 'PREPARING') && toCook.length > 0 && (
           <div className="bg-white border-b border-jaman-border px-3 sm:px-6 py-2 shrink-0 flex items-center gap-2 overflow-x-auto" aria-label="Dishes still to cook" data-testid="kds-to-cook">
             <span className="text-[11px] font-black uppercase tracking-wide text-slate-500 shrink-0">To cook</span>
@@ -646,7 +673,7 @@ export const App: React.FC = () => {
 
         {/* TICKETS */}
         <main data-testid="kds-board" className="kds-board flex-1 p-3 sm:p-5 overflow-y-auto min-h-0 min-w-0">
-          <div className={`kds-grid kds-density-${display.density} gap-3 sm:gap-4 mx-auto items-start`} style={{'--kds-card-width':display.density === 'compact' ? '270px' : display.density === 'tv' ? '460px' : '330px'} as React.CSSProperties}>
+          <div className={`kds-grid kds-density-${display.density} gap-3 sm:gap-4 mx-auto items-start`} style={{'--kds-min-card-width':display.density === 'compact' ? '260px' : display.density === 'tv' ? '440px' : '320px'} as React.CSSProperties}>
             {statusFilter === 'EXPO' && <KdsExpoBoard orders={expoBoard} orderTypeLabel={(t) => ORDER_TYPE_LABEL[t] || t} onServeOrder={serveOrder} captainHandlesService={captainHandlesService} />}
 
             {statusFilter !== 'EXPO' && filteredKots.map((kot) => {
