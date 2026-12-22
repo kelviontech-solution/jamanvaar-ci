@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { MarginsReport } from '../../api/types';
 import { Badge, Button, Card, EmptyState } from '../../components/ui';
-import { TrendingUp } from 'lucide-react';
+import { TrendingUp, Wallet, PiggyBank } from 'lucide-react';
 import '../../components/shared.css';
 
 function formatRupees(rupees: number): string {
@@ -103,19 +103,52 @@ export function MarginsPage() {
         <EmptyState icon={<TrendingUp className="w-8 h-8" />} title="No active subscriptions yet" description="Margins will show up once restaurants are onboarded onto a plan." />
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 16, marginBottom: 20 }}>
-            <Card>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Total MRR</span>
-              <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4 }}>{formatRupees(report.totals.mrr)}</div>
+          <div className="stat-grid" style={{ marginBottom: 20 }}>
+            <Card className="stat-tile">
+              <div className="stat-tile-top">
+                <div className="stat-label">Total MRR</div>
+                <div className="stat-tile-icon stat-tile-icon-blue">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+              </div>
+              <div>
+                <div className="stat-value">{formatRupees(report.totals.mrr)}</div>
+                <div className="stat-sub">Across every active plan</div>
+              </div>
             </Card>
-            <Card>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Assumed Cost</span>
-              <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4, color: '#b45309' }}>{formatRupees(report.totals.assumedCost)}</div>
+
+            <Card className="stat-tile">
+              <div className="stat-tile-top">
+                <div className="stat-label">Assumed Cost</div>
+                <div className="stat-tile-icon stat-tile-icon-amber">
+                  <Wallet className="w-5 h-5" />
+                </div>
+              </div>
+              <div>
+                <div className="stat-value" style={{ color: '#b45309' }}>{formatRupees(report.totals.assumedCost)}</div>
+                <div className="stat-sub">₹{report.assumedCostPerRestaurant} × {report.plans.reduce((sum, p) => sum + p.restaurantCount, 0)} restaurants</div>
+              </div>
             </Card>
-            <Card>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Estimated Margin</span>
-              <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4, color: report.totals.estimatedMargin >= 0 ? 'var(--jv-success-text)' : 'var(--jv-error-text)' }}>
-                {formatRupees(report.totals.estimatedMargin)}
+
+            <Card className="stat-tile">
+              <div className="stat-tile-top">
+                <div className="stat-label">Estimated Margin</div>
+                <div
+                  className="stat-tile-icon"
+                  style={
+                    report.totals.estimatedMargin >= 0
+                      ? { background: '#ecfdf5', color: 'var(--jv-success-text)' }
+                      : { background: 'var(--jv-error-soft)', color: 'var(--jv-error-text)' }
+                  }
+                >
+                  <PiggyBank className="w-5 h-5" />
+                </div>
+              </div>
+              <div>
+                <div className="stat-value" style={{ color: report.totals.estimatedMargin >= 0 ? 'var(--jv-success-text)' : 'var(--jv-error-text)' }}>
+                  {formatRupees(report.totals.estimatedMargin)}
+                </div>
+                <div className="stat-sub">MRR minus assumed cost</div>
               </div>
             </Card>
           </div>
