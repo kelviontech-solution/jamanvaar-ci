@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { db, unprotectRecovery } from '@jamanvaar/database';
+import { HelpCircle } from 'lucide-react';
 
 /** Local device recovery is separate from a restaurant's cloud business snapshot. */
 export function DeviceRecoveryPanel() {
@@ -35,6 +36,16 @@ export function DeviceRecoveryPanel() {
   return <section className="rounded-2xl border border-jaman-border bg-white p-5 space-y-4">
     <div><h3 className="text-lg font-bold text-jaman-navy">Device recovery backup</h3>
       <p className="text-sm text-slate-600 mt-1">Protect this terminal's SQLite data, replay history and local keys in one encrypted file. This covers this device's local store; cloud files and other devices need their own backups.</p></div>
+    <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 flex gap-2.5">
+      <HelpCircle className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+      <p className="text-xs text-blue-900 leading-relaxed">
+        <strong>What this is for:</strong> if this terminal's computer breaks, gets reset, or the app needs reinstalling, anything stored only on
+        this device (today's not-yet-synced orders, local settings) could be lost. This saves everything currently on this device into one
+        password-protected file, so it can be restored onto a replacement instead of starting over. Download it, save the file somewhere
+        other than this device (a pen drive, email to the owner), and write the passphrase down somewhere safe &mdash; it is never saved and
+        cannot be recovered if lost. Most restaurants only need to do this occasionally, not every day.
+      </p>
+    </div>
     <fieldset disabled={busy} className="space-y-3 min-w-0">
       <label className="block text-sm font-semibold">Recovery passphrase
         <input type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={passphrase} onChange={event => setPassphrase(event.target.value)} className="mt-1 block w-full min-h-11 rounded-xl border border-jaman-border px-3"/>
