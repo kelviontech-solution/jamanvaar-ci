@@ -22,7 +22,12 @@ import { z } from 'zod';
 // carried `modifierGroupIds`, referencing this collection, which nothing ever synced. Needed so a device that
 // never had the local menu (e.g. the cloud pricing a QR order) can still resolve what a dish's own options and
 // their prices actually are, not just its base price.
-export const SYNCABLE_ENTITY_TYPES = ['CUSTOMER', 'LOYALTY_TIER', 'LOYALTY_REWARD', 'LOYALTY_PROGRAM_SETTINGS', 'INVENTORY_ITEM', 'RECIPE', 'SUPPLIER', 'PAYMENT_TRANSACTION', 'MENU_ITEM', 'MENU_CATEGORY', 'MODIFIER_GROUP', 'TAX_GROUP', 'STAFF_USER', 'DINING_TABLE', 'SERVICE_MESSAGE', 'COMBO', 'COUPON', 'CUSTOMER_FEEDBACK', 'SHIFT', 'CASH_MOVEMENT', 'RESERVATION', 'KIOSK_CONFIGURATION'] as const;
+// CUSTOMER_COMPLAINT: a dining guest's complaint, raised and worked (assigned, resolved) from
+// whichever device a staff member is on at the time -- the newest change wins, same shape as
+// COMBO/COUPON above (see LAST_CHANGE_WINS_TYPES in the service).
+// CUSTOMER_SEGMENT: a named, reusable audience filter (SegmentRepository) -- console-authored,
+// same authority shape as LOYALTY_TIER/LOYALTY_REWARD above.
+export const SYNCABLE_ENTITY_TYPES = ['CUSTOMER', 'LOYALTY_TIER', 'LOYALTY_REWARD', 'LOYALTY_PROGRAM_SETTINGS', 'INVENTORY_ITEM', 'RECIPE', 'SUPPLIER', 'WAREHOUSE', 'INVENTORY_SETTINGS', 'PAYMENT_TRANSACTION', 'MENU_ITEM', 'MENU_CATEGORY', 'MODIFIER_GROUP', 'TAX_GROUP', 'STAFF_USER', 'DINING_TABLE', 'SERVICE_MESSAGE', 'COMBO', 'COUPON', 'CUSTOMER_FEEDBACK', 'CUSTOMER_COMPLAINT', 'CUSTOMER_SEGMENT', 'SHIFT', 'CASH_MOVEMENT', 'RESERVATION', 'KIOSK_CONFIGURATION'] as const;
 export type SyncableEntityType = (typeof SYNCABLE_ENTITY_TYPES)[number];
 
 export const entitySyncEventSchema = z.object({

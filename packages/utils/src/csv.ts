@@ -60,3 +60,43 @@ export function escapeCsvField(value: string | number | null | undefined): strin
   const guarded = [...FORMULA_TRIGGER_CHARS].some((c) => str.startsWith(c)) ? `'${str}` : str;
   return `"${guarded.replace(/"/g, '""')}"`;
 }
+
+/**
+ * Parses a CSV document (as exported by toCsv/toCsvRow, or from Excel/Sheets/Google Sheets) back
+ * into rows of raw string cells — RFC4180-ish: handles quoted fields, embedded commas, embedded
+ * newlines inside a quoted field, and doubled `""` as an escaped quote. Does not interpret the
+ * leading `'` formula-injection guard those functions write; callers that round-trip a field
+ * sanitized by sanitizeCsvCell should strip one leading `'` themselves if they re-import it.
+ */
+export function parseCsv(content: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const text = content.replace(/^\uFEFF/, ''); // strip a UTF-8 BOM, which Excel adds on save
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else {
+        field += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === ',') {
+      row.push(field); field = '';
+    } else if (c === '\r') {
+      // swallow; \n (bare or following \r) ends the row
+    } else if (c === '\n') {
+      row.push(field); field = '';
+      rows.push(row); row = [];
+    } else {
+      field += c;
+    }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+  return rows.filter((r) => !(r.length === 1 && r[0] === ''));
+}

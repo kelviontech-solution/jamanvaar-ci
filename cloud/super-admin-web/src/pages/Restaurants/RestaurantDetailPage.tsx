@@ -6,7 +6,7 @@ import { RefreshButton } from '../../components/RefreshButton';
 import { CopyButton } from '../../components/CopyButton';
 import { RestaurantSalesPanel } from './RestaurantSalesPanel';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import type {
   AuditLogPage,
@@ -20,7 +20,7 @@ import type {
   PlatformPaymentPage
 } from '../../api/types';
 import { ENTITLEMENT_LABELS, type EntitlementKey } from '../../api/types';
-import { APP_CODES, APP_CODE_LABELS, type AppCode, type ApplicationEntitlement, type FeatureCatalog } from '../../api/types';
+import { APP_CODES, APP_CODE_LABELS, type AppCode, type ApplicationEntitlement, type FeatureCatalog, type RestaurantModulePricing } from '../../api/types';
 import {
   Badge,
   Button,
@@ -212,6 +212,7 @@ function paymentStatusTone(status: PlatformPayment['status']): 'success' | 'warn
 
 export function RestaurantDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { can } = useAuth();
   // B2-052 item 2: these gate every write-triggering button on this page (disabled, not
   // hidden — the label still explains what the action is, same as the rest of this app's
@@ -290,6 +291,7 @@ export function RestaurantDetailPage() {
   const [reportsData, setReportsData] = useState<RestaurantReport | null>(null);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [appEntitlements, setAppEntitlements] = useState<ApplicationEntitlement[] | null>(null);
+  const [modulesPricing, setModulesPricing] = useState<RestaurantModulePricing | null>(null);
   const [savingAppCode, setSavingAppCode] = useState<AppCode | null>(null);
   const [impactPrompt, setImpactPrompt] = useState<{ appCode: AppCode; message: string } | null>(null);
   const [featureCatalog, setFeatureCatalog] = useState<FeatureCatalog | null>(null);
@@ -403,6 +405,14 @@ export function RestaurantDetailPage() {
   const [impersonateModalOpen, setImpersonateModalOpen] = useState(false);
   const [impersonateReason, setImpersonateReason] = useState('');
   const [impersonating, setImpersonating] = useState(false);
+
+  // Delete restaurant: a dedicated reason-prompting modal, same shape as impersonate above --
+  // this is a soft delete (sets deletedAt; nothing is destroyed, see RestaurantsService.softDelete)
+  // but it immediately hides the restaurant from every normal screen, so it still deserves its
+  // own confirmation with a recorded reason, not the one-line suspend/reactivate confirm.
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [impersonationResult, setImpersonationResult] = useState<{
     accessToken: string;
     expiresAt: string;
@@ -428,6 +438,7 @@ export function RestaurantDetailPage() {
         // ApplicationEntitlement rows server-side (see subscriptions.service.ts
         // changePlan), so a stale cached read here would show the old set.
         setAppEntitlements(null);
+        setModulesPricing(null);
       })
       .catch((err) =>
         setError(err instanceof ApiError && err.status === 404 ? 'Restaurant not found' : 'Failed to load restaurant')
@@ -481,13 +492,19 @@ export function RestaurantDetailPage() {
       // omitted — the enable/disable toggles below read from appEntitlements alone and keep working.
       api.get<FeatureCatalog>('/api/v1/application-entitlements/catalog').then(setFeatureCatalog).catch(() => {});
     }
+    if (tab === 'applications' && !modulesPricing) {
+      // Read-only, informational: what the catalog says this restaurant's current applications
+      // add up to, at today's prices. Never drives real billing (InvoicesService still bills off
+      // Subscription/Plan) — degrades to nothing shown if it fails.
+      api.get<RestaurantModulePricing>(`/api/v1/product-modules/restaurants/${id}/pricing`).then(setModulesPricing).catch(() => {});
+    }
     if (tab === 'menu' && !menu) {
       loadMenu();
     }
     if (tab === 'owner' && !staffUsers) {
       api.get<StaffUser[]>(`/api/v1/restaurants/${id}/staff`).then(setStaffUsers).catch(() => setStaffUsers([]));
     }
-  }, [tab, id, activity, invoices, diagnostics, backups, reportsData, appEntitlements, featureCatalog, menu, loadMenu, paymentsStatusFilter, paymentsPage, staffUsers]);
+  }, [tab, id, activity, invoices, diagnostics, backups, reportsData, appEntitlements, featureCatalog, modulesPricing, menu, loadMenu, paymentsStatusFilter, paymentsPage, staffUsers]);
 
   async function executeConfirmedAction() {
     if (!confirmAction) return;
@@ -522,6 +539,21 @@ export function RestaurantDetailPage() {
         load();
       }
     });
+  }
+
+  async function handleDeleteRestaurant(e: React.FormEvent) {
+    e.preventDefault();
+    if (!restaurant) return;
+    setDeleting(true);
+    try {
+      await api.patch(`/api/v1/restaurants/${restaurant.id}/delete`, { reason: deleteReason.trim() || undefined });
+      setDeleteModalOpen(false);
+      navigate('/restaurants');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Failed to delete restaurant');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   // Activation key actions (BUG-128): revoke, activate again, delete - each says what will happen.
@@ -807,6 +839,7 @@ export function RestaurantDetailPage() {
       // until the next full reload.
       const refreshed = await api.get<ApplicationEntitlement[]>(`/api/v1/restaurants/${id}/applications`);
       setAppEntitlements(refreshed);setWorkflowRevision(n=>n+1);
+      setModulesPricing(null);
       showToast(`${APP_CODE_LABELS[appCode]} ${nextEnabled ? 'enabled' : 'disabled'} for this restaurant.`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.message.includes('acknowledgeDeviceImpact')) {
@@ -882,6 +915,9 @@ export function RestaurantDetailPage() {
             disabled={actionPending || !canWriteRestaurants}
           >
             {restaurant.status === 'ACTIVE' ? 'Suspend Restaurant' : 'Reactivate Restaurant'}
+          </Button>
+          <Button variant="danger" onClick={() => { setDeleteReason(''); setDeleteModalOpen(true); }} disabled={!canWriteRestaurants}>
+            Delete Restaurant
           </Button>
         </div>
       </div>
@@ -1469,6 +1505,24 @@ export function RestaurantDetailPage() {
             </div>
             {activeSub && <Badge tone={isPro ? 'gold' : 'neutral'}>Plan: {activeSub.plan.name}</Badge>}
           </div>
+
+          {modulesPricing && modulesPricing.modules.length > 0 && (
+            <div style={{ margin: '14px 0', padding: '14px 16px', borderRadius: 12, background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)' }}>
+              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: 'var(--jv-text-muted)', marginBottom: 8 }}>
+                Product Modules &amp; Pricing — what these applications add up to today
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {modulesPricing.modules.map((m) => (
+                  <span key={m.id} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 999, background: '#fff', border: '1px solid var(--jv-border)' }}>
+                    {m.name} · ₹{(m.priceMonthly / 100).toLocaleString('en-IN')}/mo
+                  </span>
+                ))}
+                <span style={{ fontSize: 13, fontWeight: 900, marginLeft: 'auto' }}>
+                  Total: ₹{(modulesPricing.totalMonthly / 100).toLocaleString('en-IN')}/mo
+                </span>
+              </div>
+            </div>
+          )}
 
           {!activeSub ? (
             <EmptyState
@@ -2459,6 +2513,37 @@ export function RestaurantDetailPage() {
               </Button>
               <Button type="submit" variant="accent" disabled={impersonating || !impersonateReason.trim() || !canWriteRestaurants}>
                 {impersonating ? 'Minting…' : 'Mint Impersonation Token'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {deleteModalOpen && restaurant && (
+        <Modal title={`Delete "${restaurant.name}"?`} onClose={() => setDeleteModalOpen(false)}>
+          <form onSubmit={handleDeleteRestaurant} className="modal-form">
+            <p className="muted" style={{ fontSize: 13, margin: '0 0 12px 0' }}>
+              This immediately blocks every terminal login, cloud backup and order sync for this restaurant, the same
+              as suspending, and removes it from every normal list and search. Nothing is erased — branches, orders,
+              invoices and staff all stay exactly as they are, and a Platform Owner or Super Admin can restore it in
+              full at any time from Restaurants &gt; Deleted.
+            </p>
+            <div className="field">
+              <label>Reason (optional)</label>
+              <input
+                type="text"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="e.g. Owner requested closure — restaurant shut down"
+                autoFocus
+              />
+            </div>
+            <div className="modal-actions" style={{ marginTop: 16 }}>
+              <Button type="button" variant="ghost" onClick={() => setDeleteModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" disabled={deleting || !canWriteRestaurants}>
+                {deleting ? 'Deleting…' : 'Delete Restaurant'}
               </Button>
             </div>
           </form>

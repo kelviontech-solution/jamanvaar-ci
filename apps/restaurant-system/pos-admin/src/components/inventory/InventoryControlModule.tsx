@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { InventoryControl, InventoryRepository, StaffRepository } from '@jamanvaar/database';
+import { InventoryControl, InventoryRepository, StaffRepository, DEFAULT_ADJUSTMENT_APPROVAL_LIMIT } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { ClipboardCheck, Truck, Users, TrendingDown, Calculator, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { ClipboardCheck, Truck, Users, TrendingDown, Calculator, AlertTriangle, Plus, Trash2, MapPin, ArrowRightLeft, Settings as SettingsIcon, FileText, X } from 'lucide-react';
 
-type Tab = 'RECEIVE' | 'SUPPLIERS' | 'COUNT' | 'REORDER' | 'REPORTS';
+type Tab = 'ORDERS' | 'RECEIVE' | 'SUPPLIERS' | 'LOCATIONS' | 'COUNT' | 'REORDER' | 'REPORTS' | 'SETTINGS';
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'ORDERS', label: 'Purchase orders', icon: FileText },
   { id: 'RECEIVE', label: 'Receive goods', icon: Truck },
   { id: 'SUPPLIERS', label: 'Suppliers', icon: Users },
+  { id: 'LOCATIONS', label: 'Stock locations', icon: MapPin },
   { id: 'COUNT', label: 'Stock count', icon: ClipboardCheck },
   { id: 'REORDER', label: 'Reorder & expiry', icon: AlertTriangle },
-  { id: 'REPORTS', label: 'Costing & reports', icon: Calculator }
+  { id: 'REPORTS', label: 'Costing & reports', icon: Calculator },
+  { id: 'SETTINGS', label: 'Settings', icon: SettingsIcon }
 ];
 
 const WASTE_LABEL: Record<string, string> = {
@@ -27,6 +30,13 @@ const card = 'rounded-2xl border border-jaman-border bg-white p-4 sm:p-5 shadow-
 const primary = 'rounded-xl bg-jaman-navy px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60';
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong.');
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+/** An item's name, with its stock location appended when it has one -- the one place two
+ *  identically-named items at different locations (e.g. "Paneer" at both Main Kitchen and Bar)
+ *  can actually be told apart in a plain text list or <option>. */
+const itemLabel = (item: { name: string; warehouseId?: string }, warehouses: { id: string; name: string }[]) => {
+  const w = item.warehouseId ? warehouses.find((x) => x.id === item.warehouseId) : undefined;
+  return w ? `${item.name} — ${w.name}` : item.name;
+};
 
 interface Props {
   showToast: (msg: string) => void;
@@ -55,25 +65,177 @@ export const InventoryControlModule: React.FC<Props> = ({ showToast }) => {
           </button>
         ))}
       </div>
+      {tab === 'ORDERS' && <PurchaseOrders showToast={showToast} />}
       {tab === 'RECEIVE' && <ReceiveGoods showToast={showToast} />}
       {tab === 'SUPPLIERS' && <Suppliers showToast={showToast} />}
+      {tab === 'LOCATIONS' && <StockLocations showToast={showToast} />}
       {tab === 'COUNT' && <StockCountPanel showToast={showToast} />}
-      {tab === 'REORDER' && <ReorderAndExpiry />}
+      {tab === 'REORDER' && <ReorderAndExpiry showToast={showToast} />}
       {tab === 'REPORTS' && <CostingAndReports />}
+      {tab === 'SETTINGS' && <InventorySettingsPanel showToast={showToast} />}
     </div>
   );
 };
 
+function PurchaseOrders({ showToast }: Props) {
+  const items = InventoryRepository.getAllItems();
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
+  const suppliers = InventoryControl.getSuppliers();
+  const orders = InventoryControl.getPurchaseOrders();
+  const [supplierId, setSupplierId] = useState('');
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState([{ itemId: '', quantity: '', expectedUnitCost: '' }]);
+  const [error, setError] = useState<string | null>(null);
+  const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const order = InventoryControl.createPurchaseOrder({
+        supplierId,
+        orderedBy: 'Restaurant Admin',
+        notes: notes.trim() || undefined,
+        lines: lines.map((l) => ({ itemId: l.itemId, quantity: Number(l.quantity), expectedUnitCost: Number(l.expectedUnitCost) }))
+      });
+      showToast(`${order.number} placed with ${order.supplierName}`);
+      setLines([{ itemId: '', quantity: '', expectedUnitCost: '' }]);
+      setNotes('');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function cancel(id: string) {
+    try {
+      InventoryControl.cancelPurchaseOrder(id, 'Restaurant Admin');
+      showToast('Purchase order cancelled');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  if (items.length === 0) return <div className={card}>Add your stock items first, then place orders here.</div>;
+  if (suppliers.length === 0) return <div className={card}>Add a supplier first (Suppliers tab), then order from them.</div>;
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={submit} className={`${card} space-y-4`} noValidate>
+        <h2 className="text-sm font-bold text-jaman-navy">New purchase order</h2>
+        <p className="text-xs text-slate-500">Records that stock was ordered, so Reorder Suggestions won't suggest it twice -- and makes receiving the delivery faster once it arrives.</p>
+        {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+        <label className="text-xs font-bold text-slate-700 block">Supplier
+          <select className={`${field} mt-1`} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">Choose…</option>
+            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+        <div className="space-y-2">
+          {lines.map((l, i) => {
+            const item = items.find((x) => x.id === l.itemId);
+            return (
+              <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto] items-end">
+                <label className="text-[11px] font-bold text-slate-600">Item
+                  <select className={`${field} mt-1`} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })}>
+                    <option value="">Choose…</option>
+                    {items.map((it) => <option key={it.id} value={it.id}>{itemLabel(it, warehouses)}</option>)}
+                  </select>
+                </label>
+                <label className="text-[11px] font-bold text-slate-600">Quantity {item ? `(${item.unit})` : ''}
+                  <input className={`${field} mt-1`} type="number" min="0" step="any" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                </label>
+                <label className="text-[11px] font-bold text-slate-600">Expected cost per {item?.unit ?? 'unit'} (₹)
+                  <input className={`${field} mt-1`} type="number" min="0" step="any" value={l.expectedUnitCost} onChange={(e) => setLine(i, { expectedUnitCost: e.target.value || String(item?.costPerUnit ?? '') })} placeholder={item ? String(item.costPerUnit) : ''} />
+                </label>
+                <button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))} className="rounded-xl border border-jaman-border p-2.5 text-slate-500 disabled:opacity-40">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => setLines((prev) => [...prev, { itemId: '', quantity: '', expectedUnitCost: '' }])} className="inline-flex items-center gap-1 text-xs font-bold text-jaman-navy">
+          <Plus className="w-3.5 h-3.5" /> Add another item
+        </button>
+        <label className="text-xs font-bold text-slate-700 block">Notes (optional)
+          <input className={`${field} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </label>
+        <div className="flex justify-end">
+          <button type="submit" className={primary}>Place order</button>
+        </div>
+      </form>
+
+      <div className={card}>
+        <h2 className="text-sm font-bold text-jaman-navy mb-3">Orders</h2>
+        {orders.length === 0 ? <p className="text-xs text-slate-500">No purchase orders yet.</p> : (
+          <ul className="space-y-2">
+            {orders.map((o) => (
+              <li key={o.id} className="border border-jaman-border rounded-xl p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-bold text-jaman-navy text-xs">{o.number}</span>
+                    <span className="text-xs text-slate-600 ml-2">{o.supplierName} · {day(o.orderedAt)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      o.status === 'RECEIVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : o.status === 'PARTIALLY_RECEIVED' ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : o.status === 'CANCELLED' ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                        : 'bg-blue-50 text-blue-700 border border-blue-200'
+                    }`}>{o.status.replace('_', ' ')}</span>
+                    {(o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED') && (
+                      <button type="button" onClick={() => cancel(o.id)} className="text-slate-500 hover:text-rose-600" title="Cancel order"><X className="w-4 h-4" /></button>
+                    )}
+                  </div>
+                </div>
+                <table className="w-full text-left text-xs mt-2">
+                  <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">Ordered</th><th className="text-right">Received</th><th className="text-right">Expected cost</th></tr></thead>
+                  <tbody>
+                    {o.lines.map((l) => (
+                      <tr key={l.itemId} className="border-t border-slate-100">
+                        <td className="py-1">{l.itemName}</td>
+                        <td className="text-right">{l.quantityOrdered} {l.unit}</td>
+                        <td className="text-right">{l.quantityReceived} {l.unit}</td>
+                        <td className="text-right">{formatINR(l.expectedUnitCost)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {o.notes && <p className="text-[11px] text-slate-500 mt-1.5">{o.notes}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ReceiveGoods({ showToast }: Props) {
   const items = InventoryRepository.getAllItems();
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
   const suppliers = InventoryControl.getSuppliers();
+  const receivableOrders = InventoryControl.getPurchaseOrders().filter((o) => o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED');
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [lines, setLines] = useState([{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
   const [error, setError] = useState<string | null>(null);
+  const [purchaseOrderId, setPurchaseOrderId] = useState('');
 
   const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
   const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+
+  function applyPurchaseOrder(id: string) {
+    setPurchaseOrderId(id);
+    if (!id) return;
+    const order = receivableOrders.find((o) => o.id === id);
+    if (!order) return;
+    setSupplierId(order.supplierId);
+    const outstanding = order.lines.filter((l) => l.quantityReceived < l.quantityOrdered);
+    setLines(outstanding.length > 0
+      ? outstanding.map((l) => ({ itemId: l.itemId, quantity: String(l.quantityOrdered - l.quantityReceived), unitCost: String(l.expectedUnitCost), expiryDate: '' }))
+      : [{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -83,11 +245,13 @@ function ReceiveGoods({ showToast }: Props) {
         supplierId,
         invoiceNumber: invoiceNumber.trim() || undefined,
         receivedBy: 'Restaurant Admin',
+        purchaseOrderId: purchaseOrderId || undefined,
         lines: lines.map((l) => ({ itemId: l.itemId, quantity: Number(l.quantity), unitCost: Number(l.unitCost), expiryDate: l.expiryDate ? new Date(`${l.expiryDate}T23:59:59`).toISOString() : undefined }))
       });
       showToast(`${grn.number} booked: ${grn.lines.length} item(s), ${formatINR(grn.totalCost)}`);
       setLines([{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
       setInvoiceNumber('');
+      setPurchaseOrderId('');
     } catch (err) {
       setError(errorText(err));
     }
@@ -101,9 +265,17 @@ function ReceiveGoods({ showToast }: Props) {
       <form onSubmit={submit} className={`${card} space-y-4`} noValidate>
         <h2 className="text-sm font-bold text-jaman-navy">New delivery</h2>
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+        {receivableOrders.length > 0 && (
+          <label className="text-xs font-bold text-slate-700 block">Receiving against a purchase order? (optional)
+            <select className={`${field} mt-1`} value={purchaseOrderId} onChange={(e) => applyPurchaseOrder(e.target.value)}>
+              <option value="">No -- enter manually</option>
+              {receivableOrders.map((o) => <option key={o.id} value={o.id}>{o.number} — {o.supplierName}</option>)}
+            </select>
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-bold text-slate-700">Supplier
-            <select className={`${field} mt-1`} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <select className={`${field} mt-1`} value={supplierId} onChange={(e) => setSupplierId(e.target.value)} disabled={!!purchaseOrderId}>
               <option value="">Choose…</option>
               {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
@@ -120,7 +292,7 @@ function ReceiveGoods({ showToast }: Props) {
                 <label className="text-[11px] font-bold text-slate-600">Item
                   <select className={`${field} mt-1`} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })}>
                     <option value="">Choose…</option>
-                    {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
+                    {items.map((it) => <option key={it.id} value={it.id}>{itemLabel(it, warehouses)}</option>)}
                   </select>
                 </label>
                 <label className="text-[11px] font-bold text-slate-600">Quantity {item ? `(${item.unit})` : ''}
@@ -175,6 +347,7 @@ function Suppliers({ showToast }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [historyItem, setHistoryItem] = useState('');
   const items = InventoryRepository.getAllItems();
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
   const history = historyItem ? InventoryControl.getSupplierPriceHistory(historyItem) : [];
 
   function add(e: React.FormEvent) {
@@ -220,7 +393,7 @@ function Suppliers({ showToast }: Props) {
         <h2 className="text-sm font-bold text-jaman-navy">Price history</h2>
         <select aria-label="Item" className={field} value={historyItem} onChange={(e) => setHistoryItem(e.target.value)}>
           <option value="">Choose an item…</option>
-          {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
+          {items.map((it) => <option key={it.id} value={it.id}>{itemLabel(it, warehouses)}</option>)}
         </select>
         {historyItem && history.length === 0 && <p className="text-xs text-slate-500">No purchases recorded for this item yet.</p>}
         {history.length > 0 && (
@@ -243,6 +416,7 @@ function Suppliers({ showToast }: Props) {
 
 function StockCountPanel({ showToast }: Props) {
   const items = InventoryRepository.getAllItems();
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
   const [counted, setCounted] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [pin, setPin] = useState('');
@@ -295,9 +469,9 @@ function StockCountPanel({ showToast }: Props) {
             const row = rows.find((r) => r.item.id === i.id);
             return (
               <tr key={i.id} className="border-t border-slate-100">
-                <td className="py-1.5 font-bold text-jaman-navy">{i.name}</td>
+                <td className="py-1.5 font-bold text-jaman-navy">{itemLabel(i, warehouses)}</td>
                 <td className="text-right">{i.currentStock} {i.unit}</td>
-                <td className="text-right"><input aria-label={`Counted ${i.name}`} className={`${field} !py-1 text-right`} type="number" min="0" step="any" value={counted[i.id] ?? ''} onChange={(e) => setCounted({ ...counted, [i.id]: e.target.value })} /></td>
+                <td className="text-right"><input aria-label={`Counted ${itemLabel(i, warehouses)}`} className={`${field} !py-1 text-right`} type="number" min="0" step="any" value={counted[i.id] ?? ''} onChange={(e) => setCounted({ ...counted, [i.id]: e.target.value })} /></td>
                 <td className={`text-right font-bold ${row ? (row.variance < 0 ? 'text-rose-600' : row.variance > 0 ? 'text-emerald-700' : '') : ''}`}>{row ? `${row.variance > 0 ? '+' : ''}${row.variance} ${i.unit} (${formatINR(row.value)})` : ''}</td>
               </tr>
             );
@@ -331,7 +505,7 @@ function StockCountHistory() {
   );
 }
 
-function ReorderAndExpiry() {
+function ReorderAndExpiry({ showToast }: Props) {
   const suggestions = InventoryControl.getReorderSuggestions();
   const expiring = InventoryControl.getExpiringBatches(7);
   return (
@@ -340,14 +514,38 @@ function ReorderAndExpiry() {
         <h2 className="text-sm font-bold text-jaman-navy mb-3">What to buy</h2>
         {suggestions.length === 0 ? <p className="text-xs text-slate-500">Everything is comfortably stocked.</p> : (
           <table className="w-full text-left text-xs">
-            <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">In stock</th><th className="text-right">Lasts</th><th className="text-right">Buy about</th></tr></thead>
+            <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">In stock</th><th className="text-right">Lasts</th><th className="text-right">Buy about</th><th className="text-right">Ordered?</th></tr></thead>
             <tbody>
               {suggestions.map((s) => (
                 <tr key={s.itemId} className="border-t border-slate-100">
-                  <td className="py-1.5"><strong className="text-jaman-navy">{s.itemName}</strong><span className="block text-slate-500">{s.lastSupplierName ? `Last from ${s.lastSupplierName} at ${formatINR(s.lastUnitCost)}` : ''}</span></td>
+                  <td className="py-1.5">
+                    <strong className="text-jaman-navy">{s.itemName}</strong>
+                    {s.warehouseName && <span className="ml-1.5 px-1.5 py-0.5 bg-violet-50 text-violet-700 border border-violet-200 rounded text-[10px] font-bold">{s.warehouseName}</span>}
+                    <span className="block text-slate-500">{s.lastSupplierName ? `Last from ${s.lastSupplierName} at ${formatINR(s.lastUnitCost)}` : ''}</span>
+                  </td>
                   <td className="text-right">{s.currentStock} {s.unit}</td>
                   <td className="text-right">{s.daysOfStockLeft === null ? '—' : `${s.daysOfStockLeft} days`}</td>
                   <td className="text-right font-bold">{s.suggestedQuantity} {s.unit}</td>
+                  <td className="text-right">
+                    {s.alreadyOrderedAt ? (
+                      <button
+                        type="button"
+                        onClick={() => { InventoryRepository.unmarkReorderOrdered(s.itemId); showToast('Unmarked -- showing as not yet ordered'); }}
+                        className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        title={`Marked ordered ${day(s.alreadyOrderedAt)}`}
+                      >
+                        Already ordered
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => { InventoryRepository.markReorderOrdered(s.itemId); showToast(`Marked ${s.itemName} as already ordered`); }}
+                        className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200"
+                      >
+                        Mark ordered
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -394,7 +592,15 @@ function CostingAndReports() {
           <ul className="mt-2 text-xs divide-y divide-slate-100">
             {valuation.byCategory.map((c) => <li key={c.category} className="flex justify-between py-1"><span>{c.category}</span><strong>{formatINR(c.value)}</strong></li>)}
           </ul>
-          {valuation.negativeItems.length > 0 && <p className="mt-2 text-xs text-rose-700">Below zero: {valuation.negativeItems.map((n) => `${n.itemName} (${n.currentStock} ${n.unit})`).join(', ')}. Count these shelves.</p>}
+          {valuation.byWarehouse.length > 0 && (
+            <>
+              <h3 className="text-[11px] font-bold text-slate-500 uppercase mt-3 mb-1">By stock location</h3>
+              <ul className="text-xs divide-y divide-slate-100">
+                {valuation.byWarehouse.map((w) => <li key={w.warehouseName} className="flex justify-between py-1"><span>{w.warehouseName}</span><strong>{formatINR(w.value)}</strong></li>)}
+              </ul>
+            </>
+          )}
+          {valuation.negativeItems.length > 0 && <p className="mt-2 text-xs text-rose-700">Below zero: {valuation.negativeItems.map((n) => `${n.itemName}${n.warehouseName ? ` (${n.warehouseName})` : ''} (${n.currentStock} ${n.unit})`).join(', ')}. Count these shelves.</p>}
         </div>
         <div className={card}>
           <h2 className="text-sm font-bold text-jaman-navy mb-1">Wastage</h2>
@@ -403,6 +609,14 @@ function CostingAndReports() {
             {wastage.byReason.length === 0 && <li className="py-1 text-slate-500">No wastage recorded in this period.</li>}
             {wastage.byReason.map((r) => <li key={r.reason} className="flex justify-between py-1"><span>{WASTE_LABEL[r.reason] ?? r.reason}</span><strong>{formatINR(r.cost)}</strong></li>)}
           </ul>
+          {wastage.byWarehouse.length > 0 && (
+            <>
+              <h3 className="text-[11px] font-bold text-slate-500 uppercase mt-3 mb-1">By stock location</h3>
+              <ul className="text-xs divide-y divide-slate-100">
+                {wastage.byWarehouse.map((w) => <li key={w.warehouseName} className="flex justify-between py-1"><span>{w.warehouseName}</span><strong>{formatINR(w.cost)}</strong></li>)}
+              </ul>
+            </>
+          )}
         </div>
       </div>
       <div className={card}>
@@ -429,9 +643,186 @@ function CostingAndReports() {
           <table className="w-full text-left text-xs">
             <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">Sold</th><th className="text-right">Wasted</th><th className="text-right">Count adj.</th><th className="text-right">Value used</th></tr></thead>
             <tbody>
-              {consumption.map((c) => <tr key={c.itemId} className="border-t border-slate-100"><td className="py-1.5 font-bold text-jaman-navy">{c.itemName}</td><td className="text-right">{c.sold} {c.unit}</td><td className="text-right">{c.wasted} {c.unit}</td><td className="text-right">{c.adjusted} {c.unit}</td><td className="text-right font-bold">{formatINR(c.valueConsumed)}</td></tr>)}
+              {consumption.map((c) => (
+                <tr key={c.itemId} className="border-t border-slate-100">
+                  <td className="py-1.5 font-bold text-jaman-navy">
+                    {c.itemName}
+                    {c.warehouseName && <span className="ml-1.5 px-1.5 py-0.5 bg-violet-50 text-violet-700 border border-violet-200 rounded text-[10px] font-bold">{c.warehouseName}</span>}
+                  </td>
+                  <td className="text-right">{c.sold} {c.unit}</td><td className="text-right">{c.wasted} {c.unit}</td><td className="text-right">{c.adjusted} {c.unit}</td><td className="text-right font-bold">{formatINR(c.valueConsumed)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Named stock locations (Main Kitchen, Bar, Bakery...) and transfers between item rows -- one
+ *  extra, optional scoping level under the outlet, built on the existing stock-item ledger rather
+ *  than a second per-(item, location) balance model. */
+function StockLocations({ showToast }: Props) {
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
+  const items = InventoryRepository.getAllItems();
+  const [newName, setNewName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState({ fromItemId: '', toItemId: '', quantity: '', reason: '' });
+  const [transferError, setTransferError] = useState<string | null>(null);
+
+  function addWarehouse(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      InventoryRepository.createWarehouse(newName);
+      setNewName('');
+      showToast('Stock location added');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function submitTransfer(e: React.FormEvent) {
+    e.preventDefault();
+    setTransferError(null);
+    try {
+      InventoryControl.transferStock({
+        fromItemId: transfer.fromItemId,
+        toItemId: transfer.toItemId,
+        quantity: Number(transfer.quantity),
+        reason: transfer.reason.trim() || undefined,
+        performedBy: 'Restaurant Admin'
+      });
+      showToast('Stock transferred');
+      setTransfer({ fromItemId: '', toItemId: '', quantity: '', reason: '' });
+    } catch (err) {
+      setTransferError(errorText(err));
+    }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-jaman-navy">Stock locations</h2>
+        <p className="text-xs text-slate-500">Optional named places stock is kept (Main Kitchen, Bar, Bakery). Assign a location to a stock item from its edit screen.</p>
+        <form onSubmit={addWarehouse} className="flex gap-2" noValidate>
+          <input aria-label="Location name" placeholder="e.g. Bar" className={field} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <button type="submit" className={primary}>Add</button>
+        </form>
+        {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
+        <ul className="divide-y divide-slate-100">
+          {warehouses.length === 0 && <li className="py-2 text-xs text-slate-500">No locations yet — every item uses the restaurant's single default location.</li>}
+          {warehouses.map((w) => (
+            <li key={w.id} className="flex items-center justify-between gap-2 py-2 text-xs">
+              <span className={w.isActive ? 'font-bold text-jaman-navy' : 'text-slate-500 line-through'}>{w.name}</span>
+              <button type="button" className="font-bold text-jaman-navy underline" onClick={() => InventoryRepository.updateWarehouse(w.id, { isActive: !w.isActive })}>
+                {w.isActive ? 'Deactivate' : 'Reactivate'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-jaman-navy flex items-center gap-1.5"><ArrowRightLeft className="w-4 h-4" /> Transfer stock</h2>
+        <p className="text-xs text-slate-500">Moves quantity (and its cost) from one stock item to another — typically the same ingredient kept separately at two locations.</p>
+        {items.length < 2 ? <p className="text-xs text-slate-500">Add at least two stock items first.</p> : (
+          <form onSubmit={submitTransfer} className="space-y-2" noValidate>
+            <label className="text-[11px] font-bold text-slate-600">From
+              <select className={`${field} mt-1`} value={transfer.fromItemId} onChange={(e) => setTransfer((t) => ({ ...t, fromItemId: e.target.value }))}>
+                <option value="">Choose…</option>
+                {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.currentStock} {i.unit})</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-slate-600">To
+              <select className={`${field} mt-1`} value={transfer.toItemId} onChange={(e) => setTransfer((t) => ({ ...t, toItemId: e.target.value }))}>
+                <option value="">Choose…</option>
+                {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.currentStock} {i.unit})</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-slate-600">Quantity
+              <input className={`${field} mt-1`} type="number" min="0" step="any" value={transfer.quantity} onChange={(e) => setTransfer((t) => ({ ...t, quantity: e.target.value }))} />
+            </label>
+            <label className="text-[11px] font-bold text-slate-600">Reason (optional)
+              <input className={`${field} mt-1`} value={transfer.reason} onChange={(e) => setTransfer((t) => ({ ...t, reason: e.target.value }))} />
+            </label>
+            {transferError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{transferError}</div>}
+            <button type="submit" className={primary}>Transfer</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Owner-editable categories/units and the stock-count approval limit (InventorySettings) --
+ *  replaces what used to be a hardcoded dropdown baked into the Add-Ingredient form. */
+function InventorySettingsPanel({ showToast }: Props) {
+  const [settings, setSettings] = useState(() => InventoryRepository.getSettings());
+  const refresh = () => setSettings(InventoryRepository.getSettings());
+  const [newCategory, setNewCategory] = useState('');
+  const [limitDraft, setLimitDraft] = useState(String(settings.stockAdjustmentApprovalLimit ?? DEFAULT_ADJUSTMENT_APPROVAL_LIMIT));
+  const [error, setError] = useState<string | null>(null);
+
+  function addCategory(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      InventoryRepository.addCategory(newCategory);
+      refresh();
+      setNewCategory('');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function saveLimit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      InventoryRepository.updateSettings({ stockAdjustmentApprovalLimit: Number(limitDraft) });
+      refresh();
+      showToast('Approval limit saved');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-jaman-navy">Stock count approval limit</h2>
+        <p className="text-xs text-slate-500">A stock count (or other adjustment) worth more than this, in rupees, needs a manager's approval.</p>
+        <form onSubmit={saveLimit} className="flex items-center gap-2" noValidate>
+          <span className="text-sm font-bold text-jaman-navy">₹</span>
+          <input className={`${field} max-w-[140px]`} type="number" min="0" step="1" value={limitDraft} onChange={(e) => setLimitDraft(e.target.value)} />
+          <button type="submit" className={primary}>Save</button>
+        </form>
+        {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
+      </div>
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-jaman-navy">Ingredient categories</h2>
+        <p className="text-xs text-slate-500">Shown in the Add-Ingredient form's category picker. A new category can also be added inline from there.</p>
+        <form onSubmit={addCategory} className="flex gap-2" noValidate>
+          <input aria-label="New category" placeholder="e.g. Condiments" className={field} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+          <button type="submit" className={primary}>Add</button>
+        </form>
+        <ul className="flex flex-wrap gap-1.5">
+          {settings.categories.map((c) => (
+            <li key={c} className="px-2.5 py-1 bg-jaman-cream border border-jaman-border rounded-lg text-xs font-bold text-jaman-navy">{c}</li>
+          ))}
+        </ul>
+        {settings.units.length > 0 && (
+          <>
+            <h3 className="text-xs font-bold text-jaman-navy pt-2">Custom units</h3>
+            <ul className="flex flex-wrap gap-1.5">
+              {settings.units.map((u) => (
+                <li key={u.name} className="px-2.5 py-1 bg-jaman-cream border border-jaman-border rounded-lg text-xs font-bold text-jaman-navy">
+                  {u.name}{u.baseUnit ? ` (= ${u.factor} × ${u.baseUnit})` : ''}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </div>

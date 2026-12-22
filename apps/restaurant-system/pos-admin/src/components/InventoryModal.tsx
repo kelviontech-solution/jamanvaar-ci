@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { InventoryItem } from '@jamanvaar/types';
 import { Modal, Button, FormInput, FormSelect } from '@jamanvaar/ui';
-import { InventoryRepository } from '@jamanvaar/database';
+import { InventoryRepository, InventoryControl, RecipeRepository } from '@jamanvaar/database';
 
 const MAX_STOCK_QUANTITY = 1_000_000;
+
+const BUILTIN_UNITS: Array<{ name: string; label: string }> = [
+  { name: 'kg', label: 'kg (Kilograms)' },
+  { name: 'g', label: 'g (Grams)' },
+  { name: 'l', label: 'l (Litres)' },
+  { name: 'ml', label: 'ml (Millilitres)' },
+  { name: 'pcs', label: 'pcs (Pieces / Units)' }
+];
 
 /**
  * B2-044: the form auto-filled `RAW-` + a random 3-digit number (900 possible values —
@@ -38,8 +46,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
-  const [category, setCategory] = useState('Dairy');
+  const [category, setCategory] = useState('');
   const [unit, setUnit] = useState('kg');
+  const [warehouseId, setWarehouseId] = useState('');
   const [currentStock, setCurrentStock] = useState('10');
   const [minStockLevel, setMinStockLevel] = useState('3');
   const [reorderLevel, setReorderLevel] = useState('5');
@@ -47,12 +56,23 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   const [supplierName, setSupplierName] = useState('');
   const [formError, setFormError] = useState('');
 
+  const [settings, setSettings] = useState(() => InventoryRepository.getSettings());
+  const refreshSettings = () => setSettings(InventoryRepository.getSettings());
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+  const [showAddUnit, setShowAddUnit] = useState(false);
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitLinked, setNewUnitLinked] = useState(false);
+  const [newUnitBase, setNewUnitBase] = useState('pcs');
+  const [newUnitFactor, setNewUnitFactor] = useState('');
+
   useEffect(() => {
     if (itemToEdit) {
       setName(itemToEdit.name);
       setSku(itemToEdit.sku);
       setCategory(itemToEdit.category);
       setUnit(itemToEdit.unit);
+      setWarehouseId(itemToEdit.warehouseId || '');
       setCurrentStock(itemToEdit.currentStock.toString());
       setMinStockLevel(itemToEdit.minStockLevel.toString());
       setReorderLevel(itemToEdit.reorderLevel.toString());
@@ -61,15 +81,61 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     } else {
       setName('');
       setSku(generateUniqueSku());
-      setCategory('Dairy');
+      setCategory(InventoryRepository.getSettings().categories[0] || 'General');
       setUnit('kg');
+      setWarehouseId('');
       setCurrentStock('10');
       setMinStockLevel('3');
       setReorderLevel('5');
       setCostPerUnit('100');
       setSupplierName('');
     }
+    setShowAddCategory(false);
+    setShowAddUnit(false);
+    refreshSettings();
   }, [itemToEdit, isOpen]);
+
+  // An item's existing category/unit always renders, even if it predates the owner's configured
+  // lists (an old hardcoded value, or one edited out) -- never silently falls back to blank.
+  const categoryOptions = settings.categories.includes(category) || !category ? settings.categories : [category, ...settings.categories];
+  const unitOptions = [
+    ...BUILTIN_UNITS,
+    ...settings.units.map((u) => ({ name: u.name, label: u.baseUnit ? `${u.name} (= ${u.factor} × ${u.baseUnit})` : u.name }))
+  ];
+  const resolvedUnitOptions = unitOptions.some((u) => u.name === unit) ? unitOptions : [{ name: unit, label: unit }, ...unitOptions];
+  const warehouses = InventoryRepository.getWarehouses();
+  const usedInRecipes = itemToEdit
+    ? RecipeRepository.getAllRecipes()
+        .filter((r) => r.isActive)
+        .flatMap((r) => r.ingredients.filter((ing) => ing.inventoryItemId === itemToEdit.id).map((ing) => ({ menuItemId: r.menuItemId, menuItemName: r.menuItemName, quantityPerPortion: ing.quantityPerPortion, unit: ing.unit })))
+    : [];
+
+  const handleAddCategory = () => {
+    if (!newCategory.trim()) return;
+    try {
+      InventoryRepository.addCategory(newCategory.trim());
+      refreshSettings();
+      setCategory(newCategory.trim());
+      setNewCategory('');
+      setShowAddCategory(false);
+    } catch (err) {
+      setFormError((err as Error).message);
+    }
+  };
+
+  const handleAddUnit = () => {
+    try {
+      InventoryRepository.addUnit({ name: newUnitName.trim(), baseUnit: newUnitLinked ? newUnitBase : undefined, factor: newUnitLinked ? Number(newUnitFactor) : undefined });
+      refreshSettings();
+      setUnit(newUnitName.trim());
+      setNewUnitName('');
+      setNewUnitFactor('');
+      setNewUnitLinked(false);
+      setShowAddUnit(false);
+    } catch (err) {
+      setFormError((err as Error).message);
+    }
+  };
 
   // B2-044: none of these seven inputs (name, cost, stock, threshold) had any validation at all
   // — negative stock, negative cost, a 1,000,000,000,000-unit quantity and a duplicate item name
@@ -126,6 +192,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       sku,
       category,
       unit,
+      warehouseId: warehouseId || undefined,
       currentStock: stockNum,
       minStockLevel: minNum,
       reorderLevel: reorderNum,
@@ -181,35 +248,66 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">Category</label>
-            <FormSelect
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-
-            >
-              <option value="Dairy">Dairy & Cheese</option>
-              <option value="Grains & Pulses">Grains & Pulses</option>
-              <option value="Vegetables">Fresh Vegetables</option>
-              <option value="Spices & Oils">Spices & Cooking Oils</option>
-              <option value="Beverage Raw">Beverage Raw Materials</option>
-              <option value="Packaging">Packaging & Disposables</option>
-            </FormSelect>
+            {showAddCategory ? (
+              <div className="flex items-center gap-1.5">
+                <FormInput autoFocus type="text" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" />
+                <button type="button" onClick={handleAddCategory} className="px-2.5 py-2 bg-jaman-navy text-white font-bold text-xs rounded-xl shrink-0">Add</button>
+                <button type="button" onClick={() => setShowAddCategory(false)} className="px-2.5 py-2 text-slate-500 font-bold text-xs shrink-0">Cancel</button>
+              </div>
+            ) : (
+              <FormSelect
+                value={category}
+                onChange={(e) => (e.target.value === '__add__' ? setShowAddCategory(true) : setCategory(e.target.value))}
+              >
+                {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="__add__">+ Add new category…</option>
+              </FormSelect>
+            )}
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">Stock Unit of Measurement</label>
-            <FormSelect
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-
-            >
-              <option value="kg">kg (Kilograms)</option>
-              <option value="g">g (Grams)</option>
-              <option value="L">L (Litres)</option>
-              <option value="ml">ml (Millilitres)</option>
-              <option value="pcs">pcs (Pieces / Units)</option>
-              <option value="packets">packets (Packets)</option>
-            </FormSelect>
+            {showAddUnit ? (
+              <div className="space-y-1.5 p-2.5 bg-jaman-cream border border-jaman-border rounded-xl">
+                <FormInput autoFocus type="text" value={newUnitName} onChange={(e) => setNewUnitName(e.target.value)} placeholder="e.g. Dozen, Tray, Packet" />
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                  <input type="checkbox" checked={newUnitLinked} onChange={(e) => setNewUnitLinked(e.target.checked)} />
+                  <span>Equals a fixed amount of an existing unit (so a recipe can convert it)</span>
+                </label>
+                {newUnitLinked && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-600">1 {newUnitName || 'unit'} =</span>
+                    <input type="number" min="0.0001" step="any" value={newUnitFactor} onChange={(e) => setNewUnitFactor(e.target.value)} className="w-20 bg-white border border-jaman-border rounded-lg px-2 py-1 text-xs font-mono" />
+                    <select value={newUnitBase} onChange={(e) => setNewUnitBase(e.target.value)} className="bg-white border border-jaman-border rounded-lg px-2 py-1 text-xs">
+                      {BUILTIN_UNITS.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <button type="button" onClick={handleAddUnit} className="px-2.5 py-1.5 bg-jaman-navy text-white font-bold text-xs rounded-lg">Add Unit</button>
+                  <button type="button" onClick={() => setShowAddUnit(false)} className="px-2.5 py-1.5 text-slate-500 font-bold text-xs">Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <FormSelect
+                value={unit}
+                onChange={(e) => (e.target.value === '__add__' ? setShowAddUnit(true) : setUnit(e.target.value))}
+              >
+                {resolvedUnitOptions.map((u) => <option key={u.name} value={u.name}>{u.label}</option>)}
+                <option value="__add__">+ Add custom unit…</option>
+              </FormSelect>
+            )}
           </div>
         </div>
+
+        {warehouses.length > 0 && (
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">Stock Location (optional)</label>
+            <FormSelect value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+              <option value="">No specific location</option>
+              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </FormSelect>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
@@ -271,12 +369,31 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           <label className="block text-xs font-bold text-slate-600 mb-1">Supplier Name / Vendor (Optional)</label>
           <FormInput
             type="text"
+            list="inventory-supplier-list"
             value={supplierName}
             onChange={(e) => setSupplierName(e.target.value)}
             placeholder="e.g. Amul Dairy Direct / Metro Wholesale"
 
           />
+          <datalist id="inventory-supplier-list">
+            {InventoryControl.getSuppliers().map((s) => <option key={s.id} value={s.name} />)}
+          </datalist>
         </div>
+
+        {itemToEdit && usedInRecipes.length > 0 && (
+          <div className="p-3 bg-jaman-cream border border-jaman-border rounded-xl">
+            <p className="text-xs font-bold text-jaman-navy">
+              Used in {usedInRecipes.length} recipe{usedInRecipes.length === 1 ? '' : 's'} — changing this item's cost or unit affects {usedInRecipes.length === 1 ? 'its' : 'their'} margin:
+            </p>
+            <ul className="mt-1 flex flex-wrap gap-1.5">
+              {usedInRecipes.map((r) => (
+                <li key={r.menuItemId} className="px-2 py-0.5 bg-white border border-jaman-border rounded-lg text-[11px] font-bold text-slate-700">
+                  {r.menuItemName} ({r.quantityPerPortion}{r.unit})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {formError && (
           <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">

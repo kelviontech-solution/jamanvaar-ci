@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Card } from '../../components/ui';
 import {
   Package,
+  Boxes,
   ListChecks,
   QrCode,
   MessageCircle,
@@ -30,6 +31,12 @@ const FEATURES: SaaSFeature[] = [
     title: 'Plans & Entitlements',
     description: 'Pricing tiers and what each subscription plan unlocks for a restaurant.',
     icon: Package
+  },
+  {
+    to: '/product-modules',
+    title: 'Product Modules & Pricing',
+    description: 'The priced catalog of what restaurants are sold — POS + Admin, Captain App, Kiosk, WhatsApp, QR Ordering — each its own price.',
+    icon: Boxes
   },
   {
     to: '/feature-catalog',

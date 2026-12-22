@@ -4,10 +4,10 @@ import { KIOSK_ADMIN_URL, ownerPortal } from '../../lib/appUrls';
 // Deep import, not the '@jamanvaar/ui' barrel (see layout/ProtectedLayout.tsx).
 import { printElement } from '../../../../../packages/ui/src/printElement';
 import { CopyButton } from '../../components/CopyButton';
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
-import type { Plan, AppCode } from '../../api/types';
+import type { Plan, AppCode, ProductModule } from '../../api/types';
 import { APP_CODES, APP_CODE_LABELS } from '../../api/types';
 import { Button, Card, Badge } from '../../components/ui';
 // See ProtectedLayout.tsx for why this bypasses the '@jamanvaar/ui' barrel.
@@ -252,6 +252,7 @@ export function OnboardRestaurantPage() {
   const [modulesForm, setModulesForm] = useState<ModulesForm>(EMPTY_MODULES);
   const [activationForm, setActivationForm] = useState<ActivationForm>(EMPTY_ACTIVATION);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [productModules, setProductModules] = useState<ProductModule[]>([]);
 
   // Execution state & outputs
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
@@ -414,7 +415,16 @@ export function OnboardRestaurantPage() {
         }
       })
       .catch(() => setPlans([]));
+    api.get<ProductModule[]>('/api/v1/product-modules').then((all) => setProductModules(all.filter((m) => m.status === 'ACTIVE'))).catch(() => setProductModules([]));
   }, []);
+
+  // Whichever catalog modules this restaurant's checked applications turn on, so onboarding
+  // shows the real brochure price for the combination being built here, not just a plan name.
+  const includedModules = useMemo(
+    () => productModules.filter((m) => m.appCodes.some((code) => modulesForm.applications.includes(code))),
+    [productModules, modulesForm.applications]
+  );
+  const modulesTotalMonthly = useMemo(() => includedModules.reduce((sum, m) => sum + m.priceMonthly, 0), [includedModules]);
 
   // The Restaurant ID is "JM" + the mobile number and must be unique, so say on step 1 that a number is taken
   // instead of letting the server refuse it five steps later. If this list cannot load, the server still refuses.
@@ -1342,6 +1352,29 @@ export function OnboardRestaurantPage() {
                 })}
               </div>
             </div>
+
+            {includedModules.length > 0 && (
+              <div style={{ marginTop: 12, padding: '16px', borderRadius: 12, backgroundColor: '#fff', border: '1px solid var(--jv-line)' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-slate-600)', marginBottom: 8, textTransform: 'uppercase' }}>
+                  What this restaurant will be billed (Product Modules &amp; Pricing)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {includedModules.map((m) => (
+                    <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                      <span>{m.name}{m.isRequired && <Badge tone="gold">Required</Badge>}</span>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>₹{(m.priceMonthly / 100).toLocaleString('en-IN')}/mo</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--jv-line)', fontSize: 14, fontWeight: 800 }}>
+                  <span>Total</span>
+                  <span style={{ fontFamily: 'monospace' }}>₹{(modulesTotalMonthly / 100).toLocaleString('en-IN')}/mo</span>
+                </div>
+                <p style={{ fontSize: 11, color: 'var(--jv-slate-500)', marginTop: 8, marginBottom: 0 }}>
+                  Computed live from the checked applications above against Product Modules &amp; Pricing — not sent to the server, for your reference while choosing a combination.
+                </p>
+              </div>
+            )}
 
             <div className="form-field" style={{ marginTop: 12, maxWidth: 460 }}>
               <label htmlFor="onboard-ai">JAMAN AI assistant</label>

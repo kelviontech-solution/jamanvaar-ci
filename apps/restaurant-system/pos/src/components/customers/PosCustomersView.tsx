@@ -11,6 +11,8 @@ export const PosCustomersView: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newReferredBy, setNewReferredBy] = useState('');
+  const [createError, setCreateError] = useState('');
 
   const accounts = db.customerAccounts;
 
@@ -24,7 +26,14 @@ export const PosCustomersView: React.FC = () => {
 
   const handleCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateError('');
     if (!newPhone.trim()) return;
+
+    const referredByCode = newReferredBy.trim().toUpperCase();
+    if (referredByCode && !CustomerRepository.isValidReferralCode(referredByCode)) {
+      setCreateError(`"${newReferredBy.trim()}" isn't a referral code on file for any guest.`);
+      return;
+    }
 
     // security-audit MEDIUM pos-loyalty-01: this used to take an arbitrary cashier-entered
     // points value with no cap or approval, and that value became real, server-accepted
@@ -32,14 +41,18 @@ export const PosCustomersView: React.FC = () => {
     // own standard welcome bonus (CustomerRepository.createCustomer's default), the same as
     // every other creation path -- a cashier can no longer fabricate a balance here.
     const existing = CustomerRepository.getByPhone(newPhone.trim());
-    const acc = existing ?? CustomerRepository.createCustomer({ phone: newPhone.trim(), name: newName.trim() || 'Valued Guest' });
+    if (!existing) CustomerRepository.createCustomer({ phone: newPhone.trim(), name: newName.trim() || 'Valued Guest', ...(referredByCode ? { referredByCode } : {}) });
     db.notify();
 
-    setSelectedCustomer(acc);
+    // This directory isn't always opened mid-billing -- a manager registering a regular guest in
+    // a quiet moment has no "current order" to jump into. Every other customer card on this page
+    // already treats attaching to an order as its own deliberate action (the "Attach to Current
+    // Order" button below); a fresh registration now follows the same pattern instead of forcing
+    // a surprise navigation to the menu that existing (not just new) customers never triggered.
     setShowCreateModal(false);
     setNewName('');
     setNewPhone('');
-    setActiveTab('MENU');
+    setNewReferredBy('');
   };
 
   const handleAttachToCart = (customer: CustomerAccount) => {
@@ -173,12 +186,27 @@ export const PosCustomersView: React.FC = () => {
                 />
               </div>
 
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Referred by (code, optional)</label>
+                <input
+                  type="text"
+                  value={newReferredBy}
+                  onChange={(e) => setNewReferredBy(e.target.value)}
+                  placeholder="e.g. RAME1234"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono uppercase text-jaman-navy focus:outline-none focus:border-jaman-saffron"
+                />
+              </div>
+
+              {createError && (
+                <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{createError}</p>
+              )}
+
               <div className="pt-2 flex gap-2">
                 <button
                   type="submit"
                   className="flex-1 py-2.5 rounded-xl bg-jaman-saffron hover:bg-jaman-orange text-white font-bold text-xs"
                 >
-                  Save & Attach to Order
+                  Save Customer
                 </button>
                 <button
                   type="button"

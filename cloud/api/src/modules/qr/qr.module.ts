@@ -9,6 +9,7 @@ import { QrWorkflowsService } from './qr-workflows.service';
 import { QrWorkflowsController } from './qr-workflows.controller';
 import {QrCrmService} from './qr-crm.service';
 import {QrCrmController} from './qr-crm.controller';
+import {CrmController} from './crm.controller';
 import {QrOperationsService} from './qr-operations.service';
 import {QrOperationsController,QrOperationsPublicController} from './qr-operations.controller';
 import { QrLoyaltyService } from './qr-loyalty.service';
@@ -48,7 +49,7 @@ import { PlatformNotificationsModule } from '../platform-notifications/platform-
  */
 @Module({
   imports: [TenantAuthModule, PrismaModule, AuditModule, ApplicationEntitlementsModule, OrderSyncModule, MenuPublicationsModule, PlatformAuthModule, PaymentsModule, PlatformNotificationsModule],
-  controllers: [QrReceiptController,QrSiteLoyaltyController,QrRestaurantPageController,QrWorkflowsController,QrCrmController,QrOperationsController,QrOperationsPublicController,QrPublicController, QrRestaurantController, QrLegacyGuestController, QrRuntimeController, QrAdvancedController, QrAdvancedPublicController, QrGroupController],
+  controllers: [QrReceiptController,QrSiteLoyaltyController,QrRestaurantPageController,QrWorkflowsController,QrCrmController,CrmController,QrOperationsController,QrOperationsPublicController,QrPublicController, QrRestaurantController, QrLegacyGuestController, QrRuntimeController, QrAdvancedController, QrAdvancedPublicController, QrGroupController],
   providers: [QrMenuStatusService,QrAttentionService,QrReceiptService,QrRestaurantPageService,QrWorkflowsService,QrCrmService,QrOperationsService,QrLoyaltyService, QrPromotionsService, QrGroupService, QrAdvancedService, QrPublicService, QrAdminService, QrMenuService, QrSettingsService, QrReservationsService, DeviceAuthGuard, QrRateLimiter, QrRateLimitInterceptor, QrSessions, QrAdmission, QrResolutionCache, QrMetrics, { provide: APP_INTERCEPTOR, useClass: QrCacheFlushInterceptor }],
   exports: [QrPublicService, QrAdminService, QrSettingsService, QrMenuService, QrAdmission]
 })

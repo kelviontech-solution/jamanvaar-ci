@@ -22,6 +22,7 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
   const [rewards, setRewards] = useState<LoyaltyReward[]>(() => CustomerRepository.getRewards());
   const [rate, setRate] = useState(() => CustomerRepository.getProgramSettings());
   const [rateDraft, setRateDraft] = useState({ earnPoints: String(rate.earnPoints), perRupeesSpent: String(rate.perRupeesSpent) });
+  const [referralDraft, setReferralDraft] = useState({ referrerBonusPoints: String(rate.referrerBonusPoints ?? 100), refereeBonusPoints: String(rate.refereeBonusPoints ?? 50) });
   const [editingTierId, setEditingTierId] = useState<string | null>(null);
   const [tierDraft, setTierDraft] = useState<{ name: string; minLifetimeSpend: string; pointsMultiplier: string; perks: string }>({
     name: '', minLifetimeSpend: '0', pointsMultiplier: '1', perks: ''
@@ -109,6 +110,25 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
     showToast(`Saved: ${earnPoints} point(s) per ₹${perRupeesSpent} spent`);
   };
 
+  const toggleReferral = () => {
+    const saved = CustomerRepository.updateProgramSettings({ ...rate, referralEnabled: rate.referralEnabled === false });
+    setRate(saved);
+    syncProgram();
+  };
+
+  const saveReferralBonuses = () => {
+    const referrerBonusPoints = Number(referralDraft.referrerBonusPoints);
+    const refereeBonusPoints = Number(referralDraft.refereeBonusPoints);
+    if (!Number.isFinite(referrerBonusPoints) || referrerBonusPoints < 0 || !Number.isFinite(refereeBonusPoints) || refereeBonusPoints < 0) {
+      showToast('Enter zero or a positive number for both referral bonuses');
+      return;
+    }
+    const saved = CustomerRepository.updateProgramSettings({ ...rate, referrerBonusPoints, refereeBonusPoints });
+    setRate(saved);
+    syncProgram();
+    showToast(`Saved: ${referrerBonusPoints} pt(s) to the referrer, ${refereeBonusPoints} pt(s) to the new customer`);
+  };
+
   return (
     <>
     <Modal isOpen={isOpen} onClose={onClose} title="Loyalty Program Settings" maxWidth="lg">
@@ -142,6 +162,38 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
           </div>
           <p className="text-[11px] text-slate-500">
             Applies to every dine-in and takeaway sale, on top of which each tier below multiplies the result. Currently: {rate.earnPoints} point(s) per ₹{rate.perRupeesSpent} spent.
+          </p>
+        </div>
+
+        {/* Referral Program — a one-time bonus paid to both sides on a referred customer's first
+            completed order, built on the same loyalty ledger as everything else here. */}
+        <div className="space-y-2">
+          <h4 className="font-bold text-xs text-jaman-navy uppercase tracking-wide">Referral Program</h4>
+          <button type="button" onClick={toggleReferral} className="w-full rounded-xl border border-violet-200 bg-violet-50 p-3 font-bold text-violet-800 text-left">
+            Referral bonuses: {rate.referralEnabled === false ? 'Off' : 'On'} - click to {rate.referralEnabled === false ? 'enable' : 'turn off'}
+          </button>
+          <div className="p-3 bg-jaman-cream border border-jaman-border rounded-xl flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-jaman-navy">Give the referrer</span>
+            <input
+              type="number" min={0} step={1}
+              value={referralDraft.referrerBonusPoints}
+              onChange={(e) => setReferralDraft((d) => ({ ...d, referrerBonusPoints: e.target.value }))}
+              className="w-20 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono"
+              aria-label="Referrer bonus points"
+            />
+            <span className="font-semibold text-jaman-navy">pts, and the new customer</span>
+            <input
+              type="number" min={0} step={1}
+              value={referralDraft.refereeBonusPoints}
+              onChange={(e) => setReferralDraft((d) => ({ ...d, refereeBonusPoints: e.target.value }))}
+              className="w-20 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono"
+              aria-label="New customer bonus points"
+            />
+            <span className="font-semibold text-jaman-navy">pts</span>
+            <Button variant="accent" onClick={saveReferralBonuses}>Save</Button>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Paid once, automatically, the first time a referred customer completes a paid order — never on signup, and never twice for the same customer.
           </p>
         </div>
 

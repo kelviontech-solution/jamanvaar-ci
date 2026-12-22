@@ -1334,7 +1334,7 @@ export default function PosAdminApp() {
           isOpen={isCustomerModalOpen}
           onClose={() => setIsCustomerModalOpen(false)}
           customerToEdit={customerToEdit}
-          onSaved={() => showToast(customerToEdit ? 'Customer profile updated!' : 'Customer registered!')}
+          onSaved={(message) => showToast(message ?? (customerToEdit ? 'Customer profile updated!' : 'Customer registered!'))}
         />
 
         <InventoryModal

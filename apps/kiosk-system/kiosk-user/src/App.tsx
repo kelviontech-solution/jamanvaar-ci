@@ -19,7 +19,7 @@ import { KioskReceiptDeliveryDialog, type ReceiptDeliveryChannel, type ReceiptDe
 import { useKioskConfirmationReturn } from './useKioskConfirmationReturn';
 import { cancelAbandonedKioskDraft } from './kioskOrderLifecycle';
 import { commitKioskDraft, commitKioskAdmission, commitKioskQuote } from './kioskAdmission';
-import { activateKioskDevice, resolveRestaurantByCode, syncRestaurantIdentity, RESTAURANT_CODE_RE, isKioskDeviceConnected, getKioskDeviceId, getKioskRestaurantId, createPaymentOrder, createPaymentQr, markPaymentFulfilled, claimKitchenTicket, savePendingPayment, loadPendingPayment, clearPendingPayment, getPaymentOrderStatus, emailReceipt, whatsappReceipt, pushOrderSync, pullOrderSync, reportHeartbeat, reportCustomerAiQuery, pushEntitySync, pullEntitySync, CloudApiError, type CartLinePayload, leaseNumberBlock, verifyManagerPin } from './cloud/cloudClient';
+import { activateKioskDevice, resolveRestaurantByCode, syncRestaurantIdentity, RESTAURANT_CODE_RE, isKioskDeviceConnected, getKioskDeviceId, getKioskRestaurantId, createPaymentOrder, createPaymentQr, markPaymentFulfilled, savePendingPayment, loadPendingPayment, clearPendingPayment, getPaymentOrderStatus, emailReceipt, whatsappReceipt, pushOrderSync, pullOrderSync, reportHeartbeat, reportCustomerAiQuery, pushEntitySync, pullEntitySync, CloudApiError, type CartLinePayload, leaseNumberBlock, verifyManagerPin } from './cloud/cloudClient';
 import { kioskOwnerLogin, releaseKioskTerminal } from './cloud/cloudClient';
 import { AuditRepository, ComboRepository, CouponRepository, CustomerRepository, db, KeyValueStore, FeedbackRepository, KioskDisplaySettingsRepository, KioskRepository, KOTRepository, MenuRepository, OrderRepository, ReceiptRepository, ServiceMessages, ServiceRequestRepository, TableRepository, WelcomeScreenSettingsRepository, RestaurantIdentityRepository, KioskLocalPrinterRepository } from '@jamanvaar/database';
 import { KioskPrinterSettingsModal } from './KioskPrinterSettingsModal';
@@ -1576,11 +1576,11 @@ export default function KioskUserApp() {
     const confirmationSync = SyncOutboxEngine.processOutbox();
     const kots = admitted.outcome === 'COMMITTED' && admitted.result.firstAdmission
       ? admitted.result.kotIds.map(id => db.kots.find(kot => kot.id === id)).filter((kot): kot is NonNullable<typeof kot> => !!kot) : [];
-    let printTickets = kots.length > 0;
-    if (printTickets && paymentId && isCurrentlyOnline) {
-      try { printTickets = (await claimKitchenTicket(paymentId)).claimed; }
-      catch { printTickets = false; showToast('Your order is saved. Kitchen printing needs staff review.'); }
-    }
+    // Cash at counter: a physical KOT prints right now, same moment as the receipt below -- the
+    // kitchen gets a paper ticket. Online/UPI: no local print at all -- the order is already on its
+    // way to KDS the instant it syncs, and KDS itself hides a kiosk cash-at-counter ticket (see
+    // kds/src/App.tsx's visibleKots), so the same order is never shown as both a slip and a screen ticket.
+    const printTickets = order.paymentMethod !== 'UPI' && kots.length > 0;
     if (printTickets) for (const kot of kots) void Promise.resolve().then(() => PrinterService.printKOT(kot)).catch(() => console.warn('Saved kitchen ticket needs reprint.'));
     if (paymentId) void confirmationSync.then(() => acknowledgeFulfilled(paymentId)).catch(() => console.warn('Saved order delivery is waiting for reconnection.'));
     SoundService.playSuccess();
@@ -3454,8 +3454,12 @@ export default function KioskUserApp() {
           liveOrder.syncStatus === 'SYNCED' || !liveOrder.syncStatus ? 'delivered' : liveOrder.syncStatus === 'FAILED' ? 'failed' : 'pending';
         const kitchenTickets = db.kots.filter((k) => k.orderId === placedOrder.id);
         const ticketJobs = db.printJobs.filter((j) => j.type === 'KOT_TICKET' && j.orderId === placedOrder.id);
-        // The latest print job for a ticket decides what the guest is told about it.
-        const ticketStatus = (kotId: string): 'printed' | 'failed' | 'pending' => {
+        // An online/UPI order never gets a print job at all -- it goes straight to the kitchen
+        // screen instead (see proceedToConfirmation) -- so "pending forever" here would be wrong,
+        // not a real in-progress print. Only a cash-at-counter order's tickets are judged by the
+        // latest print job.
+        const ticketStatus = (kotId: string): 'printed' | 'failed' | 'pending' | 'kds' => {
+          if (liveOrder.paymentMethod === 'UPI') return 'kds';
           const job = ticketJobs.filter((j) => j.kotId === kotId).slice(-1)[0];
           if (!job) return 'pending';
           if (job.status === 'PRINTED' || job.status === 'SUCCESS') return 'printed';
@@ -3469,14 +3473,14 @@ export default function KioskUserApp() {
           showToast('Kitchen ticket sent to the printer again.');
         };
         const stationNames = [...new Set(kitchenTickets.map((k) => k.station || 'Main Kitchen'))];
-        const pill = (state: 'delivered' | 'failed' | 'pending' | 'printed' | 'printing') =>
-          state === 'delivered' || state === 'printed'
+        const pill = (state: 'delivered' | 'failed' | 'pending' | 'printed' | 'printing' | 'kds') =>
+          state === 'delivered' || state === 'printed' || state === 'kds'
             ? 'bg-emerald-400/15 text-emerald-100 border-emerald-300/40'
             : state === 'failed'
             ? 'bg-rose-400/15 text-rose-100 border-rose-300/40'
             : 'bg-amber-400/15 text-amber-100 border-amber-300/40';
-        const pillLabel = (state: 'delivered' | 'failed' | 'pending' | 'printed' | 'printing') =>
-          state === 'delivered' ? 'Sent to the kitchen' : state === 'printed' ? 'Printed' : state === 'failed' ? 'Not printed' : 'Sending…';
+        const pillLabel = (state: 'delivered' | 'failed' | 'pending' | 'printed' | 'printing' | 'kds') =>
+          state === 'kds' ? 'On the kitchen screen' : state === 'delivered' ? 'Sent to the kitchen' : state === 'printed' ? 'Printed' : state === 'failed' ? 'Not printed' : 'Sending…';
 
         return (
           <div className="flex-1 flex flex-col w-full max-w-[1080px] mx-auto gap-4 sm:gap-6 p-4 sm:p-6 xl:p-8 pb-56">
@@ -3551,7 +3555,7 @@ export default function KioskUserApp() {
                             <p className="text-xs font-black uppercase tracking-wider text-jaman-saffronText">{kot.station || 'Main Kitchen'}</p>
                             <p className="text-sm font-bold font-mono text-jaman-navy">KOT {kot.kotNumber}</p>
                           </div>
-                          <span className={`px-3 py-1 rounded-full text-xs font-bold border ${pill(status === 'printed' ? 'printed' : status === 'failed' ? 'failed' : 'printing')}`}>
+                          <span className={`px-3 py-1 rounded-full text-xs font-bold border ${pill(status === 'pending' ? 'printing' : status)}`}>
                             {status === 'pending' ? 'Printing…' : pillLabel(status)}
                           </span>
                         </div>

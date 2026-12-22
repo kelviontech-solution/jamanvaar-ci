@@ -235,7 +235,7 @@ export interface InventoryReportRow {
 }
 
 export interface InventoryMovementSummary {
-  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT';
+  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
   count: number;
   quantityTotal: number;
   costImpactTotal: number;

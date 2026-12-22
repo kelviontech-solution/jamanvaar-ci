@@ -8,6 +8,7 @@ export * from './admin_chatbot';
 export * from './report_generator';
 export * from './menu_builder';
 export * from './menu_csv';
+export * from './customer_csv';
 export * from './menu_template_import';
 export * from './pos_assistant';
 export * from './license_entitlements';

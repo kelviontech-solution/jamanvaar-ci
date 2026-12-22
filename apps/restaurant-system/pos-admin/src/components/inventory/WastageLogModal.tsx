@@ -105,6 +105,12 @@ export const WastageLogModal: React.FC<WastageLogModalProps> = ({
       photoUrl: photoUrl || undefined,
       performedBy: 'Manager'
     });
+    // "Other" is the one reason with no structured taxonomy of its own; remembering what an
+    // owner has typed here before (e.g. "Power cut", "Delivery truck accident") lets the next
+    // entry reuse the same wording via the notes field's suggestions instead of retyping it.
+    if (reasonCode === 'OTHER' && notes.trim()) {
+      InventoryRepository.addCustomWastageReason(notes.trim());
+    }
     reset();
     onSaved();
     onClose();
@@ -120,6 +126,10 @@ export const WastageLogModal: React.FC<WastageLogModalProps> = ({
     }
     if (qty > item.currentStock) {
       setFormError(`Cannot waste more than the ${item.currentStock} ${item.unit} currently in stock.`);
+      return;
+    }
+    if (reasonCode === 'OTHER' && !notes.trim()) {
+      setFormError('Describe the reason in Notes when logging wastage as "Other".');
       return;
     }
 
@@ -194,14 +204,22 @@ export const WastageLogModal: React.FC<WastageLogModalProps> = ({
         )}
 
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Notes (optional)</label>
+          <label className="block text-xs font-bold text-slate-600 mb-1">
+            Notes {reasonCode === 'OTHER' ? '*' : '(optional)'}
+          </label>
           <input
             type="text"
+            list="wastage-other-reasons"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Tray slipped during plating"
+            placeholder={reasonCode === 'OTHER' ? 'e.g. Power cut, delivery truck accident' : 'e.g. Tray slipped during plating'}
             className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-brand"
           />
+          {reasonCode === 'OTHER' && (
+            <datalist id="wastage-other-reasons">
+              {(InventoryRepository.getSettings().customWastageReasons ?? []).map((r) => <option key={r} value={r} />)}
+            </datalist>
+          )}
         </div>
 
         <div>

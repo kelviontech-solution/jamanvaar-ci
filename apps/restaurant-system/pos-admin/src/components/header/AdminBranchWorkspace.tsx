@@ -19,17 +19,25 @@ export function AdminBranchWorkspace({onReady}:{onReady:()=>void}) {
     } catch {setError('Could not save the workspace. Try again.');setBusy(false);}
   }
   useEffect(()=>{let stopped=false;setError('');void Promise.all([fetchCloudBranches(),fetchTenantDashboard()]).then(async([list,overview])=>{
-    if(stopped)return;setBranches(list);setAllowAll(overview.scope.branchId===null);
+    if(stopped)return;setBranches(list);
     const accessible=list.filter(branch => branch.status==='ACTIVE');
+    // A single-branch restaurant has nothing to aggregate -- offering "All restaurant · overview"
+    // next to its one real branch was a confusing, pointless extra choice, so it only ever shows
+    // (and is only ever a valid destination) once there are two or more accessible branches.
+    const onlyBranch=accessible.length===1?accessible[0].id:null;
+    setAllowAll(overview.scope.branchId===null&&accessible.length>1);
     const requestedBranch=new URLSearchParams(location.search).get('branchId');
     if(requestedBranch){
       if(!accessible.some(b=>b.id===requestedBranch)){setError('The linked branch is unavailable to this account. Choose an accessible branch.');return;}
       const clean=new URL(location.href);clean.searchParams.delete('branchId');history.replaceState(null,'',clean);
       if(requestedBranch!==activeAdminBranch){await change(requestedBranch);return;}
     }
-    const preferred=activeAdminBranch??overview.scope.branchId??(accessible.length===1?accessible[0].id:'all');
-    const valid=preferred==='all'?overview.scope.branchId===null:accessible.some(b=>b.id===preferred);
+    const preferred=onlyBranch??activeAdminBranch??overview.scope.branchId??(accessible.length===1?accessible[0].id:'all');
+    const valid=preferred==='all'?(overview.scope.branchId===null&&accessible.length>1):accessible.some(b=>b.id===preferred);
     if(!valid){setError('The saved branch is no longer available. Choose an accessible branch.');return;}
+    // Self-heals a restaurant already stuck on "all" (or a now-inactive branch) from before this
+    // fix, or from a moment it briefly had no accessible branch -- not just new logins.
+    if(onlyBranch&&activeAdminBranch!==onlyBranch){await change(onlyBranch);return;}
     if(!activeAdminBranch){await change(preferred);return;}
     const branch = list.find(b => b.id === preferred);
     if (branch && (db.outlet.id !== branch.id || db.outlet.name !== branch.name)) { db.outlet = {...db.outlet, id: branch.id, name: branch.name, code: branch.code, restaurantId: db.restaurant.id, address: branch.address || db.restaurant.address || ''}; db.notify(); }

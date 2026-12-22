@@ -127,6 +127,27 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
     expect((rows[0].payload as any).loyaltyPoints).toBe(150);
   });
 
+  it('CUSTOMER_COMPLAINT: a complaint raised on one device (POS) is visible, and later editable, from another (POS Admin) of the same restaurant', async () => {
+    const complaintId = 'cmp-e2e-1';
+    const pushRes = await authed('post', '/api/v1/entity-sync/CUSTOMER_COMPLAINT', posToken).send({
+      events: [{ externalId: complaintId, payload: { number: 1, category: 'FOOD_QUALITY', description: 'Cold food', priority: 'MEDIUM', status: 'NEW', createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T10:00:00.000Z' } }]
+    });
+    expect(pushRes.status).toBe(201);
+
+    const pullFromAdmin = await authed('get', '/api/v1/entity-sync/CUSTOMER_COMPLAINT', posAdminToken);
+    expect(pullFromAdmin.body.entities).toHaveLength(1);
+    expect(pullFromAdmin.body.entities[0]).toMatchObject({ externalId: complaintId, payload: { status: 'NEW', description: 'Cold food' } });
+
+    // Resolved from Restaurant Admin -- the newer change (a later updatedAt) must win on the next pull from POS.
+    const resolveRes = await authed('post', '/api/v1/entity-sync/CUSTOMER_COMPLAINT', posAdminToken).send({
+      events: [{ externalId: complaintId, payload: { number: 1, category: 'FOOD_QUALITY', description: 'Cold food', priority: 'MEDIUM', status: 'RESOLVED', resolutionNotes: 'Reheated and comped', createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T11:00:00.000Z' } }]
+    });
+    expect(resolveRes.status).toBe(201);
+
+    const pullFromPos = await authed('get', '/api/v1/entity-sync/CUSTOMER_COMPLAINT', posToken);
+    expect(pullFromPos.body.entities[0]).toMatchObject({ payload: { status: 'RESOLVED', resolutionNotes: 'Reheated and comped' } });
+  });
+
   it('keeps CUSTOMER and INVENTORY_ITEM rows fully separate even with the same externalId', async () => {
     await authed('post', '/api/v1/entity-sync/INVENTORY_ITEM', posAdminToken).send({
       events: [{ externalId: '9876543210', payload: { name: 'Basmati Rice', currentStock: 40, unit: 'kg' } }]
@@ -502,17 +523,18 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
         tx.device.update({ where: { id: admin.id }, data: { branchId: branches[0].id } }),
         tx.device.update({ where: { id: pos.id }, data: { branchId: branches[1].id } })
       ]));
-      for (const type of ['INVENTORY_ITEM', 'RECIPE', 'SUPPLIER']) {
+      const RESTAURANT_WIDE_TYPES = ['SUPPLIER', 'INVENTORY_SETTINGS'];
+      for (const type of ['INVENTORY_ITEM', 'RECIPE', 'SUPPLIER', 'WAREHOUSE', 'INVENTORY_SETTINGS']) {
         const id = `master-fix-${type}`;
-        const event = { externalId: id, payload: { id, name: 'Master fixture', menuItemId: 'dish', ingredients: [], unit: 'kg', openingStock: 10, currentStock: 10, updatedAt: new Date().toISOString() } };
+        const event = { externalId: id, payload: { id, name: 'Master fixture', menuItemId: 'dish', ingredients: [], unit: 'kg', openingStock: 10, currentStock: 10, categories: ['General'], units: [], updatedAt: new Date().toISOString() } };
         const denied = await authed('post', `/api/v1/entity-sync/${type}`, posToken).send({ events: [event] });
         expect(denied.status).toBe(403);
         const saved = await authed('post', `/api/v1/entity-sync/${type}`, posAdminToken).send({ events: [event] });
         expect(saved.status).toBe(201); expect(saved.body.results[0].status).toBe('ok');
         const otherBranch = await authed('get', `/api/v1/entity-sync/${type}`, posToken);
         expect(otherBranch.status).toBe(200);
-        expect(otherBranch.body.entities.some((row: any) => row.externalId === id)).toBe(type === 'SUPPLIER');
-        if (type !== 'SUPPLIER') {
+        expect(otherBranch.body.entities.some((row: any) => row.externalId === id)).toBe(RESTAURANT_WIDE_TYPES.includes(type));
+        if (!RESTAURANT_WIDE_TYPES.includes(type)) {
           const spoof = await authed('post', `/api/v1/entity-sync/${type}`, posAdminToken).send({ events: [{ ...event, payload: { ...event.payload, branchId: branches[1].id } }] });
           expect(spoof.body.results[0].status).toBe('error');
         }
@@ -520,7 +542,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
         expect(removed.body.results[0].status).toBe('ok');
         const tombstone = (await authed('get', `/api/v1/entity-sync/${type}`, posAdminToken)).body.entities.find((row: any) => row.externalId === id);
         expect(tombstone.payload.deleted).toBe(true);
-        if (type !== 'SUPPLIER') expect(tombstone.payload.branchId).toBe(branches[0].id);
+        if (!RESTAURANT_WIDE_TYPES.includes(type)) expect(tombstone.payload.branchId).toBe(branches[0].id);
       }
     } finally {
       await prisma.runAsTenant(restaurantId, tx => Promise.all([

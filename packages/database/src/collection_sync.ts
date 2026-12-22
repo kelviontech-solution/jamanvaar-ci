@@ -1,6 +1,6 @@
 import { mergeCustomerLoyalty } from '@jamanvaar/types';
 import { KeyValueStore } from './key_value_store';
-import type { CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, MenuItem, ModifierGroup, Reservation, ShiftRecord, TaxGroup } from '@jamanvaar/types';
+import type { CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, SavedCustomerSegment, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, MenuItem, ModifierGroup, Reservation, ShiftRecord, TaxGroup } from '@jamanvaar/types';
 import { db } from './db';
 
 /**
@@ -369,6 +369,22 @@ export const FeedbackSync = new CollectionSync<CustomerFeedback>(
   'jamanvaar_feedback_sync_v1',
   () => db.feedbacks,
   (r) => typeof r.rating === 'number'
+);
+
+// A complaint is edited after creation (status, assignment, resolution notes) from whichever
+// device a staff member next opens it on, so the newest change must win (LAST_CHANGE_WINS_TYPES
+// in the cloud service) rather than whichever device happens to sync first.
+export const ComplaintSync = new CollectionSync<CustomerComplaint>(
+  'jamanvaar_complaint_sync_v1',
+  () => db.complaints,
+  (r) => typeof r.description === 'string' && typeof r.category === 'string' && typeof r.status === 'string'
+);
+
+// Console-authored (owner/manager build these), same authority shape as LoyaltyTierSync/CouponSync.
+export const SavedSegmentSync = new CollectionSync<SavedCustomerSegment>(
+  'jamanvaar_saved_segment_sync_v1',
+  () => db.savedSegments,
+  (r) => typeof r.name === 'string' && r.name.length > 0 && typeof r.filter === 'object'
 );
 
 // Restaurant Admin configures these (tier point multipliers, the rewards catalog), but POS and Captain

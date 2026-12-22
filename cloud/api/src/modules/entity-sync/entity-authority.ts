@@ -27,11 +27,17 @@ export const ENTITY_WRITE_AUTHORITY: Record<SyncableEntityType, readonly DeviceT
   LOYALTY_TIER: CONSOLES,
   LOYALTY_REWARD: CONSOLES,
   LOYALTY_PROGRAM_SETTINGS: CONSOLES,
+  CUSTOMER_SEGMENT: CONSOLES,
   CUSTOMER_FEEDBACK: ['KIOSK', 'KIOSK_ADMIN', 'POS_ADMIN'],
+  // Raised from the counter, a phone call, or following up on a bad kiosk review; worked
+  // (assigned, resolved) from Restaurant Admin or the counter.
+  CUSTOMER_COMPLAINT: ['POS', 'POS_ADMIN', 'CAPTAIN'],
   STAFF_USER: ['POS', 'POS_ADMIN'],
   INVENTORY_ITEM: CONSOLES,
   RECIPE: CONSOLES,
   SUPPLIER: CONSOLES,
+  WAREHOUSE: CONSOLES,
+  INVENTORY_SETTINGS: CONSOLES,
   PAYMENT_TRANSACTION: ['POS', 'POS_ADMIN'],
   SHIFT: ['POS', 'POS_ADMIN'],
   CASH_MOVEMENT: ['POS', 'POS_ADMIN'],
@@ -50,7 +56,9 @@ export const ENTITY_READ_AUTHORITY: Partial<Record<SyncableEntityType, readonly 
   PAYMENT_TRANSACTION: ['POS', 'POS_ADMIN'],
   INVENTORY_ITEM: ['POS', 'POS_ADMIN'],
   RECIPE: ['POS', 'POS_ADMIN'],
-  SUPPLIER: ['POS', 'POS_ADMIN']
+  SUPPLIER: ['POS', 'POS_ADMIN'],
+  WAREHOUSE: ['POS', 'POS_ADMIN'],
+  INVENTORY_SETTINGS: ['POS', 'POS_ADMIN']
 };
 
 /** Which staff roles may sign in on which terminal. Mirrors `StaffRepository.TERMINAL_ROLES`; a role not listed is not restricted. */

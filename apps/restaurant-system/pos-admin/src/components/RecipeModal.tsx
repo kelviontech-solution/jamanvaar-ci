@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { MenuItem, InventoryItem, Recipe, RecipeIngredient } from '@jamanvaar/types';
 import { Modal, Button, useConfirm } from '@jamanvaar/ui';
-import { RecipeRepository, convertQuantity } from '@jamanvaar/database';
-import { Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { RecipeRepository, InventoryRepository, convertQuantity } from '@jamanvaar/database';
+import { formatDate, formatTime } from '@jamanvaar/utils';
+import { getCurrentAdminName } from '../currentAdminIdentity';
+import { Plus, Trash2, AlertTriangle, History } from 'lucide-react';
+
+/** An inventory item's name with its stock location appended when it has one -- the only way two
+ *  identically-named items kept at different locations (e.g. "Paneer" at Main Kitchen and at Bar)
+ *  can be told apart in this picker. */
+function inventoryItemLabel(item: InventoryItem, warehouses: ReturnType<typeof InventoryRepository.getWarehouses>): string {
+  const w = item.warehouseId ? warehouses.find((x) => x.id === item.warehouseId) : undefined;
+  return w ? `${item.name} (₹${item.costPerUnit}/${item.unit}) — ${w.name}` : `${item.name} (₹${item.costPerUnit}/${item.unit})`;
+}
 
 /**
  * #5: ing.unit always mirrors the chosen inventory item's own unit here (handleIngredientChange
@@ -51,7 +61,9 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
   const [menuItemId, setMenuItemId] = useState('');
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>([]);
   const [formError, setFormError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
+  const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
 
   useEffect(() => {
     if (recipeToEdit) {
@@ -152,7 +164,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
       menuItemName: dish.name,
       ingredients,
       isActive: true
-    });
+    }, getCurrentAdminName());
 
     onSaved();
     onClose();
@@ -167,6 +179,30 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
+        {recipeToEdit && (recipeToEdit.history?.length ?? 0) > 0 && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowHistory((s) => !s)}
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-brand"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>{showHistory ? 'Hide' : 'View'} change history ({recipeToEdit.history!.length})</span>
+            </button>
+            {showHistory && (
+              <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto bg-jaman-cream border border-jaman-border rounded-xl p-2.5">
+                {recipeToEdit.history!.map((h, i) => (
+                  <div key={i} className="text-[11px] text-slate-600 border-b border-slate-200 last:border-0 pb-1.5 last:pb-0">
+                    <span className="font-bold text-jaman-navy">{formatDate(h.at)} {formatTime(h.at)}</span>
+                    {h.changedBy && <span> — {h.changedBy}</span>}
+                    <span className="block">{h.ingredients.map((ing) => `${ing.inventoryItemName} (${ing.quantityPerPortion}${ing.unit})`).join(', ')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Target Menu Dish *</label>
           <select
@@ -214,7 +250,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
                       >
                         {inventoryItems.map((inv) => (
                           <option key={inv.id} value={inv.id}>
-                            {inv.name} (₹{inv.costPerUnit}/{inv.unit})
+                            {inventoryItemLabel(inv, warehouses)}
                           </option>
                         ))}
                       </select>

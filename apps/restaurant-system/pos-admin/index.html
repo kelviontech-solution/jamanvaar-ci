@@ -2,11 +2,20 @@
 <html lang="en">
   <head>
     <script>
-      // The same deployed bundle serves both product roots. Relative build assets must resolve
-      // from the application root when opening a deep link, not from the nested page directory.
+      // The same deployed bundle serves both product roots on the web, reverse-proxied under
+      // /pos-admin/, /restaurant-admin/ and /kiosk-admin/, so relative build assets there must
+      // resolve from that root rather than the nested page directory. The desktop app has no
+      // such proxy -- Tauri serves every asset flat from http://tauri.localhost/assets/... no
+      // matter what the in-app router's URL looks like -- so this rewrite must never run there.
+      // It used to: the in-app router pushes real URLs like /restaurant-admin/operations for
+      // deep-linking even on desktop, so refreshing on one made this script point the module
+      // scripts at a /restaurant-admin/assets/... path that doesn't exist, Tauri's SPA fallback
+      // answered with index.html's own HTML instead of JS, module load failed, and the app never
+      // mounted -- a blank white window that a fresh launch (always starting at "/") never hit.
+      const isTauri = '__TAURI_INTERNALS__' in window;
       const adminRoot = location.pathname.split('/')[1];
       const adminBase = document.createElement('base');
-      adminBase.href = ['pos-admin', 'restaurant-admin', 'kiosk-admin'].includes(adminRoot) ? '/' + adminRoot + '/' : '/';
+      adminBase.href = !isTauri && ['pos-admin', 'restaurant-admin', 'kiosk-admin'].includes(adminRoot) ? '/' + adminRoot + '/' : '/';
       document.head.appendChild(adminBase);
     </script>
     <link rel="manifest" href="./manifest.webmanifest?v=a967a1e97fb5" />

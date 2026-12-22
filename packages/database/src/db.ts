@@ -11,6 +11,8 @@ import {
   Coupon,
   CustomerAccount,
   CustomerFeedback,
+  CustomerComplaint,
+  SavedCustomerSegment,
   DeviceHealth,
   DeviceRecord,
   DiningTable,
@@ -56,7 +58,10 @@ import {
   Supplier,
   GoodsReceipt,
   InventoryBatch,
-  StockCount
+  StockCount,
+  Warehouse,
+  InventorySettings,
+  PurchaseOrder
 } from '@jamanvaar/types';
 
 
@@ -90,7 +95,7 @@ const FINANCIAL_STATE_FIELDS = [
   'receipts', 'printJobs', 'orders', 'tables', 'floorPlanStartedEmpty', 'coupons', 'kiosks',
   'serviceRequests', 'auditLogs', 'shifts', 'cashMovements', 'kots', 'heldOrders', 'reservations',
   'waitlist', 'inventoryItems', 'stockMovements', 'suppliers', 'goodsReceipts', 'inventoryBatches',
-  'stockCounts', 'recipes', 'customerAccounts', 'users', 'roles', 'configuredPrinters', 'license',
+  'stockCounts', 'warehouses', 'inventorySettings', 'purchaseOrders', 'recipes', 'customerAccounts', 'users', 'roles', 'configuredPrinters', 'license',
   'taxGroups', 'businessDays', 'eodReports', 'notifications', 'syncEvents', 'kioskDisplaySettings',
   'welcomeScreenSettings', 'tokenSequenceResets', 'qrSettings'
 ] as const;
@@ -206,6 +211,13 @@ export class JamanvaarDatabase {
   // Was one fabricated 5-star review referencing a fake order id — real
   // feedback is created by CustomerFeedback submission at the Kiosk.
   public feedbacks: CustomerFeedback[] = [];
+  // A dining guest's complaint -- distinct from the feedback/rating array above; see
+  // ComplaintRepository. Durably persisted and synced (CUSTOMER_COMPLAINT), unlike feedbacks
+  // (kiosk-submitted, read-only here, refreshed by its own pull every sync tick).
+  public complaints: CustomerComplaint[] = [];
+  // Named, reusable audience filters (SegmentRepository), console-authored like Loyalty
+  // Tiers/Rewards -- POS and Captain only ever read them for targeting.
+  public savedSegments: SavedCustomerSegment[] = [];
 
   // Was 8 fabricated guest profiles with invented visit counts, loyalty
   // balances and lifetime-spend totals, none of it backed by any real order
@@ -414,6 +426,9 @@ export class JamanvaarDatabase {
   public goodsReceipts: GoodsReceipt[] = [];
   public inventoryBatches: InventoryBatch[] = [];
   public stockCounts: StockCount[] = [];
+  public warehouses: Warehouse[] = [];
+  public inventorySettings: InventorySettings[] = [];
+  public purchaseOrders: PurchaseOrder[] = [];
 
   public recipes: Recipe[] = [
     {
@@ -1227,6 +1242,8 @@ export class JamanvaarDatabase {
       put('tables', this.tables);
       put('floor_plan_started_empty', this.floorPlanStartedEmpty);
       put('coupons', this.coupons);
+      put('complaints', this.complaints);
+      put('saved_segments', this.savedSegments);
       put('kiosks', this.kiosks);
       put('service_requests', this.serviceRequests);
       put('audit_logs', this.auditLogs);
@@ -1242,6 +1259,9 @@ export class JamanvaarDatabase {
       put('goods_receipts', this.goodsReceipts);
       put('inventory_batches', this.inventoryBatches);
       put('stock_counts', this.stockCounts);
+      put('warehouses', this.warehouses);
+      put('inventory_settings', this.inventorySettings);
+      put('purchase_orders', this.purchaseOrders);
       put('recipes', this.recipes);
       // security-audit LOW-pos-admin-02: customer PII is encrypted at rest -- see pii_encryption.ts.
       // AES-GCM's nonce must differ every call, so re-encrypting on every save would make
@@ -1455,6 +1475,12 @@ export class JamanvaarDatabase {
       const storedCoupons = localStorage.getItem(`${p}coupons`);
       if (storedCoupons) this.coupons = JSON.parse(storedCoupons);
 
+      const storedComplaints = localStorage.getItem(`${p}complaints`);
+      if (storedComplaints) this.complaints = JSON.parse(storedComplaints);
+
+      const storedSegments = localStorage.getItem(`${p}saved_segments`);
+      if (storedSegments) this.savedSegments = JSON.parse(storedSegments);
+
       const storedKiosks = localStorage.getItem(`${p}kiosks`);
       if (storedKiosks) this.kiosks = JSON.parse(storedKiosks);
 
@@ -1527,6 +1553,12 @@ export class JamanvaarDatabase {
       if (storedBatches) this.inventoryBatches = JSON.parse(storedBatches);
       const storedCounts = localStorage.getItem(`${p}stock_counts`);
       if (storedCounts) this.stockCounts = JSON.parse(storedCounts);
+      const storedWarehouses = localStorage.getItem(`${p}warehouses`);
+      if (storedWarehouses) this.warehouses = JSON.parse(storedWarehouses);
+      const storedInventorySettings = localStorage.getItem(`${p}inventory_settings`);
+      if (storedInventorySettings) this.inventorySettings = JSON.parse(storedInventorySettings);
+      const storedPurchaseOrders = localStorage.getItem(`${p}purchase_orders`);
+      if (storedPurchaseOrders) this.purchaseOrders = JSON.parse(storedPurchaseOrders);
 
       const storedRecipes = localStorage.getItem(`${p}recipes`);
       if (storedRecipes) this.recipes = JSON.parse(storedRecipes);

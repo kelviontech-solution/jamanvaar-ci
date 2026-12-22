@@ -329,6 +329,9 @@ export function RestaurantsListPage() {
             <Download className="w-4 h-4" />
             <span>Export CSV</span>
           </Button>
+          <Button variant="ghost" onClick={() => navigate('/restaurants/deleted')}>
+            Deleted
+          </Button>
           <Button variant="ghost" onClick={() => setShowCreate(true)} disabled={!canWrite}>
             + Quick create
           </Button>

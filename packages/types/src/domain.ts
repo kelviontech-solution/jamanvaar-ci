@@ -188,8 +188,31 @@ export interface CustomerSegmentFilter {
   tags?: string[]; // customer must have at least one of these tags
   minTierId?: string; // customer's computed LoyaltyTier must be at or above this tier's rank
   minLifetimeSpend?: number;
+  maxLifetimeSpend?: number;
+  minVisits?: number;
+  maxVisits?: number;
+  minLoyaltyPoints?: number;
   inactiveForDays?: number; // customer's lastVisitAt is at least this many days ago (or never visited)
   birthdayThisMonth?: boolean;
+  anniversaryThisMonth?: boolean;
+  hasEmail?: boolean;
+  whatsappConsent?: boolean;
+}
+
+/**
+ * A named, reusable version of CustomerSegmentFilter -- "VIP High Spenders", "At-Risk Regulars" --
+ * created once in the CRM, then reused both as a directory filter and as campaign targeting,
+ * instead of re-building the same filter by hand every time. Always dynamic: never a frozen
+ * member list, re-evaluated against live customer data on every read (see evaluateSegment).
+ */
+export interface SavedCustomerSegment {
+  id: string;
+  name: string;
+  description?: string;
+  filter: CustomerSegmentFilter;
+  createdAt: string;
+  updatedAt?: string;
+  deleted?: boolean;
 }
 
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED';
@@ -951,9 +974,44 @@ export interface CustomerFeedback {
   updatedAt?: string;
 }
 
+export type ComplaintStatus = 'NEW' | 'OPEN' | 'IN_PROGRESS' | 'WAITING_FOR_CUSTOMER' | 'RESOLVED' | 'CLOSED';
+export type ComplaintPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type ComplaintCategory = 'FOOD_QUALITY' | 'SERVICE' | 'CLEANLINESS' | 'BILLING' | 'STAFF_BEHAVIOR' | 'OTHER';
+
+/** A dining guest's complaint -- distinct from CustomerFeedback (a kiosk star rating) and from
+ * SupportTicket (a restaurant's own issue with the JAMANVAAR platform, not its diners). */
+export interface CustomerComplaint {
+  id: string;
+  /** Human-quotable number shown as CMP-000123, same convention as SupportTicket. */
+  number: number;
+  customerPhone?: string;
+  customerName?: string;
+  orderId?: string;
+  branchId?: string | null;
+  category: ComplaintCategory;
+  description: string;
+  priority: ComplaintPriority;
+  status: ComplaintStatus;
+  assignedToUserId?: string;
+  assignedToName?: string;
+  resolutionNotes?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt?: string;
+  resolvedAt?: string;
+  deleted?: boolean;
+}
+
 export interface CustomerAccount {
   marketingConsent?: {email:boolean;whatsapp:boolean;source:string;at:string;actorId?:string};
   followups?: Array<{id:string;note:string;at:string;actorId:string;branchId:string|null}>;
+  /** This customer's own code to hand out to friends -- generated once, stable, never reused. */
+  referralCode?: string;
+  /** The referralCode this customer used at registration, if any -- set once, never changed. */
+  referredByCode?: string;
+  /** Set once this customer's referral bonus has actually been paid out (their first paid order
+   * completed), so a cancelled/refunded first order, or a second completed order, never pays it twice. */
+  referralBonusPaidAt?: string;
   phone: string;
   name?: string;
   email?: string;
@@ -1017,6 +1075,11 @@ export interface LoyaltyProgramSettings {
   earnPoints: number;
   perRupeesSpent: number;
   enabled?: boolean;
+  /** Referral program: points each side gets once the referred guest's first paid order completes.
+   * 0 on either side disables that side's bonus (the referral link itself always still works). */
+  referralEnabled?: boolean;
+  referrerBonusPoints?: number;
+  refereeBonusPoints?: number;
   updatedAt?: string;
 }
 
@@ -1463,7 +1526,9 @@ export interface InventoryItem {
   name: string;
   sku: string;
   category: string;
-  unit: string; // 'kg', 'ltr', 'pcs', 'grams', 'boxes'
+  unit: string; // 'kg', 'ltr', 'pcs', 'grams', 'boxes', or a tenant-defined unit from InventorySettings.units
+  /** Which named stock location (InventorySettings.warehouses, formerly none) this item's stock lives in. Undefined means the restaurant's single default location — fully backward compatible with every item created before locations existed. */
+  warehouseId?: string;
   currentStock: number;
   /** Immutable stock before ledger movements; synced masters never overwrite the live balance. */
   openingStock?: number;
@@ -1473,7 +1538,48 @@ export interface InventoryItem {
   supplierName?: string;
   status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
   lastRestockedAt?: string;
+  /** Set when a manager marks this item "already ordered" from the Reorder Suggestions list, so it
+   *  doesn't get ordered twice; cleared automatically the next time a goods receipt books new stock
+   *  for it (the order has arrived) or when a manager un-marks it. Never hides the suggestion itself
+   *  -- only annotates it, since the underlying shortage is still real data. */
+  reorderMarkedAt?: string;
   updatedAt: string;
+}
+
+/** A named place stock is kept (Main Kitchen, Bar, Bakery) -- one extra, optional scoping level under
+ *  the outlet, not a generic hierarchy. An item with no warehouseId is simply unassigned, not broken. */
+export interface Warehouse {
+  id: string;
+  outletId: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** A tenant-defined unit beyond the built-in kg/g/l/ml/pcs family (e.g. "dozen", "tray", "packet").
+ *  baseUnit+factor, when given, register a real conversion (1 of this unit = factor × baseUnit) so a
+ *  recipe written in this unit still deducts correctly from stock kept in the base unit. Without
+ *  them, the unit is just a label -- usable for stock-keeping, not convertible in a recipe. */
+export interface InventoryUnitDefinition {
+  name: string;
+  baseUnit?: string;
+  factor?: number;
+}
+
+/** Tenant-wide inventory configuration: the owner's own categories/units/wastage reasons and the
+ *  rupee threshold above which a stock count needs manager approval. One record per restaurant,
+ *  synced like LoyaltyProgramSettings -- every device sees the same lists and limit. */
+export interface InventorySettings {
+  id: 'default';
+  /** A stock count (or other adjustment) worth more than this, in rupees, needs a manager's approval.
+   *  Falls back to Restaurant.stockAdjustmentApprovalLimit, then DEFAULT_ADJUSTMENT_APPROVAL_LIMIT. */
+  stockAdjustmentApprovalLimit?: number;
+  categories: string[];
+  units: InventoryUnitDefinition[];
+  /** Free-text reasons the restaurant has added beyond the built-in WastageReasonCode taxonomy, filed as OTHER with this label kept in the movement's own reason text. */
+  customWastageReasons?: string[];
+  updatedAt?: string;
 }
 
 export type WastageReasonCode =
@@ -1488,11 +1594,14 @@ export interface StockMovement {
   id: string;
   itemId: string;
   itemName: string;
-  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT';
+  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
   quantityDelta: number;
   unit: string;
   costImpact?: number;
   orderId?: string;
+  /** Set only on TRANSFER_OUT/TRANSFER_IN: the other item row this transfer moved stock to/from, and a shared id linking the pair. */
+  transferId?: string;
+  transferPeerItemId?: string;
   reason: string;
   // Structured reason taxonomy + optional photo evidence — only ever set for
   // WASTE/SPOILAGE movements logged through the dedicated wastage workflow,
@@ -1544,6 +1653,37 @@ export interface GoodsReceipt {
   lines: GoodsReceiptLine[];
   totalCost: number;
   notes?: string;
+  /** Set when this delivery was received against a Purchase Order, linking the two records. */
+  purchaseOrderId?: string;
+}
+
+export type PurchaseOrderStatus = 'DRAFT' | 'ORDERED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+
+export interface PurchaseOrderLine {
+  itemId: string;
+  itemName: string;
+  unit: string;
+  quantityOrdered: number;
+  /** What's actually arrived so far across every GRN booked against this PO; starts at 0. */
+  quantityReceived: number;
+  expectedUnitCost: number;
+}
+
+/** The lightweight bridge between "what to buy" (Reorder Suggestions) and "what arrived" (GoodsReceipt):
+ *  a record that stock was actually ordered from a supplier, so it isn't ordered twice, and so a
+ *  delivery can be received against what was expected rather than typed in from scratch. Deliberately
+ *  simple -- one order, one supplier, no approval workflow -- matching the rest of this module's scale. */
+export interface PurchaseOrder {
+  id: string;
+  number: string;
+  supplierId: string;
+  supplierName: string;
+  status: PurchaseOrderStatus;
+  lines: PurchaseOrderLine[];
+  orderedBy: string;
+  orderedAt: string;
+  notes?: string;
+  cancelledAt?: string;
 }
 
 /** Stock from one delivery line, tracked so what expires first is used first. */
@@ -1556,6 +1696,8 @@ export interface InventoryBatch {
   quantityReceived: number;
   quantityRemaining: number;
   unitCost: number;
+  /** Set once an expiry alert has been raised for this batch, so the same batch never alerts twice. */
+  notifiedExpiringAt?: string;
 }
 
 export interface StockCountLine {
@@ -1586,6 +1728,15 @@ export interface RecipeIngredient {
   unit: string;
 }
 
+/** A prior version of a recipe's ingredient list, kept so an owner can see what changed and when --
+ *  not consulted by stock deduction or costing, which always correctly use the live recipe (a sale
+ *  already records its own point-in-time cost on the StockMovement itself). Audit trail only. */
+export interface RecipeHistoryEntry {
+  at: string;
+  ingredients: RecipeIngredient[];
+  changedBy?: string;
+}
+
 export interface Recipe {
   id: string;
   menuItemId: string;
@@ -1593,6 +1744,10 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
   preparationNotes?: string;
   isActive: boolean;
+  /** The ingredient list immediately before each save, newest first, capped at 20 entries. */
+  history?: RecipeHistoryEntry[];
+  /** Who saved the current ingredients (distinct from whoever saves the *next* change, which is who a new history entry credits for this version). */
+  lastChangedBy?: string;
 }
 
 export interface DraftCartSession {
@@ -1671,6 +1826,8 @@ export type NotificationType =
   | 'TABLE_OPENED'
   | 'TABLE_CLEARED'
   | 'LOW_STOCK'
+  | 'EXPIRING_STOCK'
+  | 'NEGATIVE_STOCK'
   | 'SHIFT_OPENED'
   | 'SHIFT_CLOSED'
   | 'MANAGER_ALERT'

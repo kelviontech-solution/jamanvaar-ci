@@ -1,4 +1,4 @@
-import { MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, CustomerSync, FeedbackSync, LoyaltyTierSync, LoyaltyRewardSync, LoyaltyProgramSettingsSync, ShiftSync, CashMovementSync, ReservationSync, type CollectionSync } from '@jamanvaar/database';
+import { MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, CustomerSync, FeedbackSync, ComplaintSync, SavedSegmentSync, LoyaltyTierSync, LoyaltyRewardSync, LoyaltyProgramSettingsSync, ShiftSync, CashMovementSync, ReservationSync, type CollectionSync } from '@jamanvaar/database';
 import { EntitySyncEngine } from './entity_sync';
 import { EndpointResolver } from './endpoint_resolver';
 
@@ -103,6 +103,23 @@ let feedbackInFlight: Promise<void> | null = null;
 export function syncFeedback(opts: { push: boolean }): Promise<void> {
   if (!feedbackInFlight) feedbackInFlight = syncCollection('CUSTOMER_FEEDBACK', FeedbackSync, opts.push).finally(() => { feedbackInFlight = null; });
   return feedbackInFlight;
+}
+
+/** Complaints: raised from whichever device a staff member is on (POS, Captain, Restaurant Admin),
+ * worked (assigned, resolved) from whichever device next opens it -- always push and pull. */
+let complaintInFlight: Promise<void> | null = null;
+
+export function syncComplaints(opts: { push: boolean }): Promise<void> {
+  if (!complaintInFlight) complaintInFlight = syncCollection('CUSTOMER_COMPLAINT', ComplaintSync, opts.push).finally(() => { complaintInFlight = null; });
+  return complaintInFlight;
+}
+
+/** Saved segments: built in Restaurant Admin, read by POS/Captain for targeting. */
+let savedSegmentInFlight: Promise<void> | null = null;
+
+export function syncSavedSegments(opts: { push: boolean }): Promise<void> {
+  if (!savedSegmentInFlight) savedSegmentInFlight = syncCollection('CUSTOMER_SEGMENT', SavedSegmentSync, opts.push).finally(() => { savedSegmentInFlight = null; });
+  return savedSegmentInFlight;
 }
 
 /** Restaurant Admin configures these; POS and Captain only ever read them (see LoyaltyTierSync/LoyaltyRewardSync). */

@@ -120,6 +120,40 @@ export interface FeatureCatalogEntry {
 /** GET /api/v1/application-entitlements/catalog — one entry per AppCode. */
 export type FeatureCatalog = Record<AppCode, FeatureCatalogEntry>;
 
+export const MODULE_CATEGORIES = ['CORE', 'ADDON', 'DIGITAL'] as const;
+export type ModuleCategory = (typeof MODULE_CATEGORIES)[number];
+export const MODULE_CATEGORY_LABELS: Record<ModuleCategory, string> = {
+  CORE: 'Core restaurant system',
+  ADDON: 'Add-on',
+  DIGITAL: 'Digital solution'
+};
+
+/** The brochure-facing pricing catalog: independently priced, named products a restaurant is
+ * sold. Deliberate separate from Plan/entitlements — a restaurant's bill is the sum of whichever
+ * of these it has; `appCodes` is just which real applications switch on together as one unit. */
+export interface ProductModule {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  category: ModuleCategory;
+  priceMonthly: number;
+  priceYearly: number | null;
+  appCodes: AppCode[];
+  isRequired: boolean;
+  sortOrder: number;
+  status: 'ACTIVE' | 'INACTIVE';
+  features: Pick<FeatureRecord, 'id' | 'code' | 'name' | 'description' | 'appCode'>[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RestaurantModulePricing {
+  modules: ProductModule[];
+  totalMonthly: number;
+  enabledAppCodes: AppCode[];
+}
+
 export interface FeatureCategoryRecord {
   id: string;
   code: string;
@@ -176,6 +210,10 @@ export interface RestaurantCore {
   fssaiNumber?: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
   createdAt: string;
+  // Soft-delete marker: set once a Super Admin deletes this restaurant (see RestaurantsService.softDelete),
+  // null otherwise. Every normal list/detail endpoint already excludes a restaurant once this is set —
+  // only GET /api/v1/restaurants/deleted and /deleted/:id ever return one with this non-null.
+  deletedAt?: string | null;
   brandingProfile?: { logoUrl?: string | null; primaryColor?: string | null; accentColor?: string | null; displayName?: string | null } | null;
 }
 

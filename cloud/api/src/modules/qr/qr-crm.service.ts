@@ -78,9 +78,17 @@ export class QrCrmService {
   private where(restaurantId: string, entityType: string, externalId: string) {
     return { restaurantId_entityType_externalId: { restaurantId, entityType, externalId } };
   }
+  /**
+   * Managing a customer's profile and loyalty is core CRM, not a QR feature -- this used to require
+   * the QR_LOYALTY capability even for a restaurant with no QR ordering at all, an accident of this
+   * service having first been built for QR Console's own Customers tab. The underlying data (this
+   * same CUSTOMER SyncedEntity row) is exactly what the main, non-QR Customers CRM screen reads and
+   * writes too, so gating it behind QR would block that screen for most restaurants. Earning or
+   * redeeming points *through* a QR order is a separate, still-gated QR capability, enforced where
+   * that actually happens (qr-public.service.ts), not here.
+   */
   private async authorize(tx: Prisma.TransactionClient, device: Device, global = false) {
     const actor = this.actor(device);
-    await this.entitlements.assertQrCapability(tx, device.restaurantId, 'QR_LOYALTY', device.branchId);
     const user = await tx.user.findFirst({ where: { id: actor, restaurantId: device.restaurantId, status: 'ACTIVE' } });
     if (
       !user ||

@@ -12,6 +12,8 @@ import {
   syncShifts,
   syncReservations,
   syncFeedback,
+  syncComplaints,
+  syncSavedSegments,
   syncLoyaltyTiers,
   syncLoyaltyRewards,
   syncLoyaltyProgramSettings,
@@ -84,10 +86,12 @@ export function usePosAdminDeviceSync(
     // still applies whatever it pulls back in case another admin device edited a record first.
     const syncStaff = () => syncStaffUsers({ push: true });
 
-    const stopLocalChanges = startLocalChangeSync({ customers: true, menu: true, tables: true, staff: true, promotions: true, inventory: restaurantAccess });
+    const stopLocalChanges = startLocalChangeSync({ customers: true, menu: true, tables: true, staff: true, promotions: true, inventory: restaurantAccess, complaints: restaurantAccess, segments: restaurantAccess });
     void syncMenuCatalog({ push: true });
     void syncPromotions({ pushCombos: true, pushCoupons: true });
     if (restaurantAccess) void syncCustomers({ push: true }); // BUG-159: guests registered at the counter show up in the CRM
+    // Complaints: raised and worked from any device, this one included -- always push and pull.
+    if (restaurantAccess) void syncComplaints({ push: true });
     void syncStaff();
     // B2-056: POS's own cash-drawer shift and its cash movements, so the Shift & Cash Drawer
     // Ledger, Reconciliation and EOD Z-Report pages here actually see them. Restaurant Admin never
@@ -100,6 +104,7 @@ export function usePosAdminDeviceSync(
     if (restaurantAccess) void syncLoyaltyTiers({ push: true });
     if (restaurantAccess) void syncLoyaltyRewards({ push: true });
     if (restaurantAccess) void syncLoyaltyProgramSettings({ push: true });
+    if (restaurantAccess) void syncSavedSegments({ push: true });
     if (restaurantAccess) void syncReservations({ push: true });
     // B2-055: keeps LicenseRepository (plan tier, sidebar badges, JAMAN AI button) in step with a
     // Super Admin plan change regardless of which screen is open — was only ever refreshed when
@@ -112,12 +117,14 @@ export function usePosAdminDeviceSync(
       void syncMenuCatalog({ push: true });
       void syncPromotions({ pushCombos: true, pushCoupons: true });
     if (restaurantAccess) void syncCustomers({ push: true });
+      if (restaurantAccess) void syncComplaints({ push: true });
       void syncStaff();
       if (restaurantAccess) void syncShifts({ push: false });
       if (restaurantAccess) void syncFeedback({ push: false });
       if (restaurantAccess) void syncLoyaltyTiers({ push: true });
       if (restaurantAccess) void syncLoyaltyRewards({ push: true });
       if (restaurantAccess) void syncLoyaltyProgramSettings({ push: true });
+      if (restaurantAccess) void syncSavedSegments({ push: true });
       // Guests who did not come free their table, then the change goes out with the rest.
       ReservationRepository.releaseOverdue();
       if (restaurantAccess) void syncReservations({ push: true });

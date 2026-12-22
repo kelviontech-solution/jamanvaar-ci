@@ -529,6 +529,98 @@ export class RestaurantsService {
   }
 
   /**
+   * Soft delete only -- sets `deletedAt`, which every real code path already treats as "this
+   * restaurant is gone" (login, billing, device auth, sync, dashboards: see the many
+   * `deletedAt: null` filters throughout this codebase, all written long before this method
+   * existed). Nothing is removed and nothing cascades: branches, orders, subscriptions, invoices
+   * and users all stay exactly as they were, so `restore` below is a complete, lossless undo --
+   * the "full history" a deleted restaurant keeps is simply all of that, still there, once restored
+   * or viewed through `listDeleted`/`getDeletedRestaurantById`.
+   */
+  async softDelete(id: string, reason: string | undefined, actor: PlatformUser) {
+    return this.prisma.runAsPlatform(async (tx) => {
+      const existing = await tx.restaurant.findFirst({ where: { id, deletedAt: null } });
+      if (!existing) throw new NotFoundException('Restaurant not found');
+
+      const updated = await tx.restaurant.update({ where: { id }, data: { deletedAt: new Date() } });
+
+      await this.audit.log(
+        {
+          actorType: 'PLATFORM',
+          actorId: actor.id,
+          restaurantId: id,
+          action: 'RESTAURANT_DELETED',
+          category: 'RESTAURANT',
+          details: { name: existing.name, restaurantCode: existing.restaurantCode, previousStatus: existing.status, reason: reason || undefined }
+        },
+        tx
+      );
+
+      return updated;
+    });
+  }
+
+  async restore(id: string, actor: PlatformUser) {
+    return this.prisma.runAsPlatform(async (tx) => {
+      const existing = await tx.restaurant.findFirst({ where: { id, deletedAt: { not: null } } });
+      if (!existing) throw new NotFoundException('Deleted restaurant not found');
+
+      const updated = await tx.restaurant.update({ where: { id }, data: { deletedAt: null } });
+
+      await this.audit.log(
+        {
+          actorType: 'PLATFORM',
+          actorId: actor.id,
+          restaurantId: id,
+          action: 'RESTAURANT_RESTORED',
+          category: 'RESTAURANT',
+          details: { name: existing.name, restaurantCode: existing.restaurantCode, deletedForMs: Date.now() - existing.deletedAt!.getTime() }
+        },
+        tx
+      );
+
+      return updated;
+    });
+  }
+
+  /** The history page: every soft-deleted restaurant, most recently deleted first. */
+  async listDeleted() {
+    return this.prisma.runAsPlatform((tx) =>
+      tx.restaurant.findMany({
+        where: { deletedAt: { not: null } },
+        orderBy: { deletedAt: 'desc' },
+        include: {
+          _count: { select: { branches: true, devices: true } },
+          users: { where: { role: 'OWNER' }, take: 1, select: { id: true, fullName: true, email: true, phone: true } },
+          subscriptions: { orderBy: { createdAt: 'desc' }, take: 1, include: { plan: true } }
+        }
+      })
+    );
+  }
+
+  /**
+   * Same shape as `getRestaurantById`, for a restaurant's full detail while it's in the deleted
+   * list -- deliberately not that method with a flag threaded through it: this endpoint is only
+   * ever reached from the deleted-restaurants history page, so it is simpler and safer to keep
+   * its own small, read-only query than to add a rarely-used branch to the heavily-audited,
+   * permission-sensitive device/activation-key redaction logic above.
+   */
+  async getDeletedRestaurantById(id: string) {
+    const restaurant = await this.prisma.runAsPlatform((tx) =>
+      tx.restaurant.findFirst({
+        where: { id, deletedAt: { not: null } },
+        include: {
+          branches: true,
+          users: { orderBy: { createdAt: 'asc' }, select: { id: true, email: true, phone: true, fullName: true, role: true, status: true, createdAt: true } },
+          subscriptions: { orderBy: { createdAt: 'desc' }, include: { plan: true } }
+        }
+      })
+    );
+    if (!restaurant) throw new NotFoundException('Deleted restaurant not found');
+    return restaurant;
+  }
+
+  /**
    * BUG-015: the restaurant's real menu — the same SyncedEntity rows a device's own
    * MENU_ITEM/MENU_CATEGORY entity-sync push/pull already reads and writes.
    */

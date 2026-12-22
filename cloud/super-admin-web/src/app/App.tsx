@@ -6,6 +6,8 @@ import { LoginPage } from '../pages/Login/LoginPage';
 import { DashboardPage } from '../pages/Dashboard/DashboardPage';
 import { RestaurantsListPage } from '../pages/Restaurants/RestaurantsListPage';
 import { RestaurantDetailPage } from '../pages/Restaurants/RestaurantDetailPage';
+import { DeletedRestaurantsPage } from '../pages/Restaurants/DeletedRestaurantsPage';
+import { DeletedRestaurantDetailPage } from '../pages/Restaurants/DeletedRestaurantDetailPage';
 import { OnboardRestaurantPage } from '../pages/Onboarding/OnboardRestaurantPage';
 import { OwnersListPage } from '../pages/Owners/OwnersListPage';
 import { OwnerDetailPage } from '../pages/Owners/OwnerDetailPage';
@@ -13,6 +15,7 @@ import { BranchesListPage } from '../pages/Branches/BranchesListPage';
 import { BranchDetailPage } from '../pages/Branches/BranchDetailPage';
 import { PlansListPage } from '../pages/Plans/PlansListPage';
 import { PlanDetailPage } from '../pages/Plans/PlanDetailPage';
+import { ProductModulesPage } from '../pages/ProductModules/ProductModulesPage';
 import { SubscriptionsListPage } from '../pages/Subscriptions/SubscriptionsListPage';
 import { BillingPage } from '../pages/Billing/BillingPage';
 import { EntitlementsPage } from '../pages/Entitlements/EntitlementsPage';
@@ -76,6 +79,8 @@ export function App() {
               <Route path="/margins" element={page('Margins', <MarginsPage />)} />
               <Route path="/restaurants" element={page('RestaurantsList', <RestaurantsListPage />)} />
               <Route path="/restaurants/onboard" element={page('OnboardRestaurant', <OnboardRestaurantPage />)} />
+              <Route path="/restaurants/deleted" element={page('DeletedRestaurants', <DeletedRestaurantsPage />)} />
+              <Route path="/restaurants/deleted/:id" element={page('DeletedRestaurantDetail', <DeletedRestaurantDetailPage />)} />
               <Route path="/restaurants/:id" element={page('RestaurantDetail', <RestaurantDetailPage />)} />
               <Route path="/owners" element={page('OwnersList', <OwnersListPage />)} />
               <Route path="/owners/:id" element={page('OwnerDetail', <OwnerDetailPage />)} />
@@ -84,6 +89,7 @@ export function App() {
               <Route path="/saas-management" element={page('SaaSManagement', <SaaSManagementPage />)} />
               <Route path="/plans" element={page('PlansList', <PlansListPage />)} />
               <Route path="/plans/:id" element={page('PlanDetail', <PlanDetailPage />)} />
+              <Route path="/product-modules" element={page('ProductModules', <ProductModulesPage />)} />
               <Route path="/qr-ordering" element={page('QrOrdering', <QrOrderingPage />)} />
               <Route path="/whatsapp-ordering" element={page('WhatsAppOrdering', <WhatsAppOrderingPage />)} />
               <Route path="/ai-assistant" element={page('AiAssistant', <AiAssistantPage />)} />

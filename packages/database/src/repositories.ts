@@ -10,7 +10,7 @@ import { KeyValueStore } from './key_value_store';
 import { PaymentPolicy } from './payment_policy';
 import { getTerminalId } from './terminal_identity';
 import { NumberAllocator } from './number_allocator';
-import { Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem } from '@jamanvaar/types';
+import { Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, SavedCustomerSegment, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem, Warehouse, InventorySettings, InventoryUnitDefinition } from '@jamanvaar/types';
 import { getOrderTenders, splitsMatchTotal } from './tender';
 import { generateOrderNumber, generateUUID, normalizeIndianPhone, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage } from '@jamanvaar/utils';
 import { db } from './db';
@@ -1688,7 +1688,11 @@ export class CustomerRepository {
       loyaltyPoints: cust.loyaltyPoints ?? 50,
       favoriteItemIds: cust.favoriteItemIds || [],
       recentOrderIds: cust.recentOrderIds || [],
-      createdAt: cust.createdAt || new Date().toISOString()
+      createdAt: cust.createdAt || new Date().toISOString(),
+      // First-touch attribution only: a referral is who brought in a brand-new customer, so this
+      // is set once, here, on creation — never on the "existing" branch above, since an account
+      // that already exists wasn't referred by this call.
+      referredByCode: cust.referredByCode && this.isValidReferralCode(cust.referredByCode) ? cust.referredByCode : undefined
     };
     initializeLoyaltyLedger(newCust);
     db.customerAccounts.push(newCust);
@@ -1716,6 +1720,22 @@ export class CustomerRepository {
       details: `Updated customer profile ${db.customerAccounts[idx].name} (${phone})`,
       username: 'Manager'
     });
+    db.notify();
+    return db.customerAccounts[idx];
+  }
+
+  /**
+   * A dated, attributed note -- distinct from the single free-text `notes` field (which has no
+   * history: editing it overwrites whatever was there). Mirrors the cloud QR CRM's own
+   * `followup` endpoint (qr-crm.service.ts), capped at 200 entries there; kept uncapped locally
+   * since a restaurant's own device has no such storage pressure.
+   */
+  public static addFollowup(phone: string, note: string, actorId: string, branchId: string | null = null): CustomerAccount | null {
+    const idx = db.customerAccounts.findIndex((c) => c.phone === phone);
+    if (idx === -1) return null;
+    const entry = { id: generateUUID(), note, at: new Date().toISOString(), actorId, branchId };
+    const prior = db.customerAccounts[idx];
+    db.customerAccounts[idx] = { ...prior, followups: [...(prior.followups ?? []), entry], updatedAt: new Date().toISOString() };
     db.notify();
     return db.customerAccounts[idx];
   }
@@ -1755,9 +1775,27 @@ export class CustomerRepository {
     return db.loyaltyProgramSettings[0] ?? { id: 'default', earnPoints: 1, perRupeesSpent: 10 };
   }
 
-  public static updateProgramSettings(updates: { earnPoints: number; perRupeesSpent: number; enabled?: boolean }): LoyaltyProgramSettings {
+  public static updateProgramSettings(updates: {
+    earnPoints: number;
+    perRupeesSpent: number;
+    enabled?: boolean;
+    referralEnabled?: boolean;
+    referrerBonusPoints?: number;
+    refereeBonusPoints?: number;
+  }): LoyaltyProgramSettings {
     if (!Number.isFinite(updates.earnPoints) || updates.earnPoints < 0 || !Number.isFinite(updates.perRupeesSpent) || updates.perRupeesSpent <= 0) throw new Error('Invalid loyalty earn rate');
-    const updated: LoyaltyProgramSettings = { ...this.getProgramSettings(), enabled: updates.enabled ?? this.getProgramSettings().enabled, id: 'default', earnPoints: updates.earnPoints, perRupeesSpent: updates.perRupeesSpent, updatedAt: new Date().toISOString() };
+    const current = this.getProgramSettings();
+    const updated: LoyaltyProgramSettings = {
+      ...current,
+      enabled: updates.enabled ?? current.enabled,
+      id: 'default',
+      earnPoints: updates.earnPoints,
+      perRupeesSpent: updates.perRupeesSpent,
+      referralEnabled: updates.referralEnabled ?? current.referralEnabled,
+      referrerBonusPoints: updates.referrerBonusPoints ?? current.referrerBonusPoints,
+      refereeBonusPoints: updates.refereeBonusPoints ?? current.refereeBonusPoints,
+      updatedAt: new Date().toISOString()
+    };
     db.loyaltyProgramSettings = [updated];
     AuditRepository.log({
       action: 'LOYALTY_PROGRAM_RATE_CHANGED',
@@ -1767,6 +1805,87 @@ export class CustomerRepository {
     });
     db.notify();
     return updated;
+  }
+
+  // ── Referral Program ──────────────────────────────────────────────────
+  // Built on the existing loyalty ledger (CustomerAccount.referralCode/referredByCode,
+  // LoyaltyProgramSettings.referralEnabled/referrerBonusPoints/refereeBonusPoints) rather than a
+  // separate referral-ledger entity, since a referral is just a one-time bonus paid through the
+  // same earn mechanism everything else here already uses.
+
+  public static isValidReferralCode(code: string): boolean {
+    return db.customerAccounts.some((a) => a.referralCode === code);
+  }
+
+  /** Short, memorable, unique — not cryptographically significant, since nothing of value is gated by guessing it (it only attributes a signup, never authenticates one). */
+  private static generateUniqueReferralCode(account: CustomerAccount): string {
+    const base = (account.name || 'GUEST').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4) || 'JAMN';
+    let code: string;
+    do {
+      code = `${base}${Math.floor(1000 + Math.random() * 9000)}`;
+    } while (this.isValidReferralCode(code));
+    return code;
+  }
+
+  public static getOrCreateReferralCode(phone: string): string {
+    const account = this.getOrCreateAccount(phone);
+    if (!account.referralCode) {
+      account.referralCode = this.generateUniqueReferralCode(account);
+      account.updatedAt = new Date().toISOString();
+      db.notify();
+    }
+    return account.referralCode;
+  }
+
+  /** Everyone this customer's own referral code has successfully attributed a signup to. */
+  public static getReferrals(phone: string): CustomerAccount[] {
+    const account = this.getByPhone(phone);
+    if (!account?.referralCode) return [];
+    return db.customerAccounts.filter((a) => a.referredByCode === account.referralCode);
+  }
+
+  /** Who has brought in the most customers whose referral bonus has actually been paid out
+   *  (i.e. a real completed referral, not just a code someone was given but never used), newest
+   *  activity first within a tie. `since` (default: all time) lets a caller ask for "this month". */
+  public static getReferralLeaderboard(since?: string): Array<{ phone: string; name: string; referralCount: number; lastReferralAt: string }> {
+    const sinceMs = since ? Date.parse(since) : 0;
+    const byReferrer = new Map<string, { phone: string; name: string; referralCount: number; lastReferralAt: string }>();
+    for (const referee of db.customerAccounts) {
+      if (!referee.referredByCode || !referee.referralBonusPaidAt) continue;
+      if (Date.parse(referee.referralBonusPaidAt) < sinceMs) continue;
+      const referrer = db.customerAccounts.find((a) => a.referralCode === referee.referredByCode);
+      if (!referrer) continue;
+      const entry = byReferrer.get(referrer.phone) ?? { phone: referrer.phone, name: referrer.name || 'Valued Guest', referralCount: 0, lastReferralAt: referee.referralBonusPaidAt };
+      entry.referralCount += 1;
+      if (referee.referralBonusPaidAt > entry.lastReferralAt) entry.lastReferralAt = referee.referralBonusPaidAt;
+      byReferrer.set(referrer.phone, entry);
+    }
+    return [...byReferrer.values()].sort((a, b) => b.referralCount - a.referralCount || b.lastReferralAt.localeCompare(a.lastReferralAt));
+  }
+
+  /**
+   * Pays the one-time referral bonus to both sides, idempotently (referralBonusPaidAt gates it —
+   * so a cancelled/refunded first order, replayed through earnPointsForOrder again, or a second
+   * completed order, never pays it twice). Called only from earnPointsForOrder, on a referred
+   * customer's very first completed, paid order.
+   */
+  private static payReferralBonus(referee: CustomerAccount): void {
+    if (referee.referralBonusPaidAt || !referee.referredByCode) return;
+    const settings = this.getProgramSettings();
+    if (settings.referralEnabled === false) return;
+    const referrer = db.customerAccounts.find((a) => a.referralCode === referee.referredByCode);
+    if (!referrer || referrer.phone === referee.phone) return;
+    const refereeBonus = settings.refereeBonusPoints ?? 0;
+    const referrerBonus = settings.referrerBonusPoints ?? 0;
+    if (refereeBonus > 0) this.recordLoyaltyEvent(referee, 'referral-bonus:self', refereeBonus);
+    if (referrerBonus > 0) this.recordLoyaltyEvent(referrer, `referral-bonus:${referee.phone}`, referrerBonus);
+    referee.referralBonusPaidAt = new Date().toISOString();
+    AuditRepository.log({
+      action: 'REFERRAL_BONUS_PAID',
+      category: 'CUSTOMER',
+      details: `${referrer.name || referrer.phone} referred ${referee.name || referee.phone} — ${referrerBonus} pt(s) to referrer, ${refereeBonus} pt(s) to new customer`,
+      username: 'System'
+    });
   }
 
   public static getTiers(): LoyaltyTier[] {
@@ -1915,6 +2034,7 @@ export class CustomerRepository {
     const account = this.getOrCreateAccount(phone);
     const eventKey = orderId ? `earn:${orderId}` : `earn:${generateUUID()}`;
     if (account.loyaltyLedger?.[eventKey]) return account.loyaltyLedger[eventKey].points;
+    const isFirstOrder = !Object.keys(account.loyaltyLedger ?? {}).some((k) => k.startsWith('earn:'));
     const tierBefore = this.getTierForAccount(account);
     const tier = this.getTiers().filter(t => (account.totalSpend ?? 0) + orderTotal >= t.minLifetimeSpend).pop() ?? tierBefore;
     const rate = this.getProgramSettings();
@@ -1923,6 +2043,7 @@ export class CustomerRepository {
     this.recordLoyaltyEvent(account, eventKey, earned, orderTotal, 1);
     account.lastVisitAt = new Date().toISOString();
     if (orderId) account.recentOrderIds = [orderId, ...(account.recentOrderIds ?? []).filter(id => id !== orderId)].slice(0, 20);
+    if (isFirstOrder) this.payReferralBonus(account);
 
     if (tierBefore && tier && tier.id !== tierBefore.id) {
       AuditRepository.log({
@@ -2001,13 +2122,24 @@ export class MarketingRepository {
     const thisMonth = new Date().getMonth();
 
     return db.customerAccounts.filter((cust) => {
+      // A campaign-targeting read (the default) excludes only an explicit decline, same as before;
+      // a segment that specifically wants opted-in guests sets whatsappConsent: true for the
+      // stricter "must have said yes" rule the QR CRM already uses.
       if (cust.marketingConsent?.whatsapp === false) return false;
+      if (filter.whatsappConsent === true && cust.marketingConsent?.whatsapp !== true) return false;
       if (filter.tags && filter.tags.length > 0) {
         if (!cust.tags || !filter.tags.some((t) => cust.tags!.includes(t))) return false;
       }
       if (filter.minLifetimeSpend !== undefined && (cust.totalSpend || 0) < filter.minLifetimeSpend) {
         return false;
       }
+      if (filter.maxLifetimeSpend !== undefined && (cust.totalSpend || 0) > filter.maxLifetimeSpend) {
+        return false;
+      }
+      if (filter.minVisits !== undefined && (cust.totalVisits || 0) < filter.minVisits) return false;
+      if (filter.maxVisits !== undefined && (cust.totalVisits || 0) > filter.maxVisits) return false;
+      if (filter.minLoyaltyPoints !== undefined && (cust.loyaltyPoints || 0) < filter.minLoyaltyPoints) return false;
+      if (filter.hasEmail && !cust.email) return false;
       if (minTierRank >= 0) {
         const custTier = CustomerRepository.getTierForAccount(cust);
         const custRank = custTier ? tiers.findIndex((t) => t.id === custTier.id) : -1;
@@ -2021,8 +2153,30 @@ export class MarketingRepository {
       if (filter.birthdayThisMonth) {
         if (!cust.dob || new Date(cust.dob).getMonth() !== thisMonth) return false;
       }
+      if (filter.anniversaryThisMonth) {
+        if (!cust.anniversary || new Date(cust.anniversary).getMonth() !== thisMonth) return false;
+      }
       return true;
     });
+  }
+
+  /** Customers with a birthday or anniversary on exactly today's month+day -- a tighter match than
+   *  birthdayThisMonth/anniversaryThisMonth (built for campaign targeting across the whole month),
+   *  for a daily "who to greet today" list a staff member actually acts on right now. */
+  public static getTodaysCelebrations(now: Date = new Date()): Array<{ customer: CustomerAccount; occasion: 'BIRTHDAY' | 'ANNIVERSARY' }> {
+    const month = now.getMonth();
+    const date = now.getDate();
+    const isToday = (iso?: string) => {
+      if (!iso) return false;
+      const d = new Date(iso);
+      return d.getMonth() === month && d.getDate() === date;
+    };
+    const results: Array<{ customer: CustomerAccount; occasion: 'BIRTHDAY' | 'ANNIVERSARY' }> = [];
+    for (const customer of db.customerAccounts) {
+      if (isToday(customer.dob)) results.push({ customer, occasion: 'BIRTHDAY' });
+      if (isToday(customer.anniversary)) results.push({ customer, occasion: 'ANNIVERSARY' });
+    }
+    return results;
   }
 
   /** Renders {{name}} in the message template for one recipient. */
@@ -2059,6 +2213,135 @@ export class FeedbackRepository {
 
   public static getAll(): CustomerFeedback[] {
     return db.feedbacks;
+  }
+}
+
+/**
+ * A dining guest's complaint -- raised by staff on a customer's behalf (counter, phone call, a bad
+ * kiosk review followed up on), not submitted by the guest directly the way CustomerFeedback is.
+ * Durably persisted and synced (CUSTOMER_COMPLAINT, see collection_sync.ts), so a complaint raised
+ * at one branch's device is visible, and workable, from Restaurant Admin and every other branch.
+ */
+export class ComplaintRepository {
+  public static getAll(): CustomerComplaint[] {
+    return db.complaints.filter((c) => !c.deleted);
+  }
+
+  public static getById(id: string): CustomerComplaint | undefined {
+    return db.complaints.find((c) => c.id === id && !c.deleted);
+  }
+
+  public static create(input: {
+    customerPhone?: string;
+    customerName?: string;
+    orderId?: string;
+    branchId?: string | null;
+    category: ComplaintCategory;
+    description: string;
+    priority?: ComplaintPriority;
+    createdByName?: string;
+  }): CustomerComplaint {
+    const nextNumber = db.complaints.reduce((max, c) => Math.max(max, c.number || 0), 0) + 1;
+    const now = new Date().toISOString();
+    const complaint: CustomerComplaint = {
+      id: generateUUID(),
+      number: nextNumber,
+      customerPhone: input.customerPhone,
+      customerName: input.customerName,
+      orderId: input.orderId,
+      branchId: input.branchId ?? null,
+      category: input.category,
+      description: input.description,
+      priority: input.priority || 'MEDIUM',
+      status: 'NEW',
+      createdByName: input.createdByName,
+      createdAt: now,
+      updatedAt: now
+    };
+    db.complaints.unshift(complaint);
+    db.notify();
+    return complaint;
+  }
+
+  private static touch(id: string, patch: Partial<CustomerComplaint>): CustomerComplaint | null {
+    const complaint = db.complaints.find((c) => c.id === id && !c.deleted);
+    if (!complaint) return null;
+    Object.assign(complaint, patch, { updatedAt: new Date().toISOString() });
+    db.notify();
+    return complaint;
+  }
+
+  public static setStatus(id: string, status: ComplaintStatus): CustomerComplaint | null {
+    return this.touch(id, { status, ...(status === 'RESOLVED' || status === 'CLOSED' ? { resolvedAt: new Date().toISOString() } : {}) });
+  }
+
+  public static setPriority(id: string, priority: ComplaintPriority): CustomerComplaint | null {
+    return this.touch(id, { priority });
+  }
+
+  public static assign(id: string, userId: string, userName: string): CustomerComplaint | null {
+    return this.touch(id, { assignedToUserId: userId, assignedToName: userName, status: 'OPEN' });
+  }
+
+  public static resolve(id: string, resolutionNotes: string): CustomerComplaint | null {
+    return this.touch(id, { status: 'RESOLVED', resolutionNotes, resolvedAt: new Date().toISOString() });
+  }
+
+  public static update(id: string, patch: { category?: ComplaintCategory; description?: string; priority?: ComplaintPriority }): CustomerComplaint | null {
+    return this.touch(id, patch);
+  }
+
+  public static delete(id: string): void {
+    this.touch(id, { deleted: true });
+  }
+
+  public static forCustomer(phone: string): CustomerComplaint[] {
+    return db.complaints.filter((c) => c.customerPhone === phone && !c.deleted);
+  }
+}
+
+/**
+ * Named, reusable audience filters -- built on the same MarketingRepository.getMatchingCustomers
+ * evaluator a campaign already uses, so a saved segment and an ad-hoc campaign filter never
+ * disagree about who's in it. Always dynamic: matching() re-runs the filter against live customer
+ * data every call, never a frozen member list captured at creation time.
+ */
+export class SegmentRepository {
+  public static getAll(): SavedCustomerSegment[] {
+    return db.savedSegments.filter((s) => !s.deleted);
+  }
+
+  public static getById(id: string): SavedCustomerSegment | undefined {
+    return db.savedSegments.find((s) => s.id === id && !s.deleted);
+  }
+
+  public static create(name: string, filter: CustomerSegmentFilter, description?: string): SavedCustomerSegment {
+    const now = new Date().toISOString();
+    const segment: SavedCustomerSegment = { id: generateUUID(), name, description, filter, createdAt: now, updatedAt: now };
+    db.savedSegments.push(segment);
+    db.notify();
+    return segment;
+  }
+
+  public static update(id: string, patch: { name?: string; description?: string; filter?: CustomerSegmentFilter }): SavedCustomerSegment | null {
+    const idx = db.savedSegments.findIndex((s) => s.id === id && !s.deleted);
+    if (idx === -1) return null;
+    db.savedSegments[idx] = { ...db.savedSegments[idx], ...patch, updatedAt: new Date().toISOString() };
+    db.notify();
+    return db.savedSegments[idx];
+  }
+
+  public static delete(id: string): void {
+    const idx = db.savedSegments.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    db.savedSegments[idx] = { ...db.savedSegments[idx], deleted: true, updatedAt: new Date().toISOString() };
+    db.notify();
+  }
+
+  /** Who is actually in this segment right now -- re-evaluated live, every call. */
+  public static matching(segmentOrFilter: SavedCustomerSegment | CustomerSegmentFilter): CustomerAccount[] {
+    const filter = 'filter' in segmentOrFilter ? segmentOrFilter.filter : segmentOrFilter;
+    return MarketingRepository.getMatchingCustomers(filter);
   }
 }
 
@@ -3451,12 +3734,26 @@ const UNIT_FACTORS: Record<string, { family: 'mass' | 'volume' | 'count'; toBase
   ml: { family: 'volume', toBase: 1 },
   pcs: { family: 'count', toBase: 1 }, pc: { family: 'count', toBase: 1 }, piece: { family: 'count', toBase: 1 }, pieces: { family: 'count', toBase: 1 }, nos: { family: 'count', toBase: 1 }
 };
+/** A tenant-defined unit (InventorySettings.units) registers a real conversion only once it names an
+ *  existing base unit and a factor -- e.g. "dozen" with baseUnit "pcs", factor 12. Without those it is
+ *  a label only: usable for stock-keeping, but a recipe written in it can't be converted. */
+function unitFactor(unitName: string): { family: 'mass' | 'volume' | 'count'; toBase: number } | undefined {
+  const name = unitName.trim().toLowerCase();
+  const builtIn = UNIT_FACTORS[name];
+  if (builtIn) return builtIn;
+  const custom = db.inventorySettings[0]?.units.find((u) => u.name.trim().toLowerCase() === name);
+  if (!custom?.baseUnit || !custom.factor || custom.factor <= 0) return undefined;
+  const base = UNIT_FACTORS[custom.baseUnit.trim().toLowerCase()];
+  if (!base) return undefined;
+  return { family: base.family, toBase: base.toBase * custom.factor };
+}
+
 export function convertQuantity(quantity: number, fromUnit: string, toUnit: string): number | null {
   const from = fromUnit.trim().toLowerCase();
   const to = toUnit.trim().toLowerCase();
   if (from === to) return quantity;
-  const a = UNIT_FACTORS[from];
-  const b = UNIT_FACTORS[to];
+  const a = unitFactor(from);
+  const b = unitFactor(to);
   if (!a || !b || a.family !== b.family) return null;
   return (quantity * a.toBase) / b.toBase;
 }
@@ -3508,6 +3805,7 @@ export class InventoryRepository {
       sku: data.sku,
       category: data.category || 'General',
       unit: data.unit || 'kg',
+      warehouseId: data.warehouseId,
       currentStock: data.currentStock,
       openingStock: data.currentStock,
       minStockLevel: data.minStockLevel,
@@ -3590,6 +3888,8 @@ export class InventoryRepository {
       unit: data.unit,
       costImpact: data.costImpact,
       orderId: data.orderId,
+      transferId: data.transferId,
+      transferPeerItemId: data.transferPeerItemId,
       reason: data.reason,
       wastageReasonCode: data.wastageReasonCode,
       photoUrl: data.photoUrl,
@@ -3601,18 +3901,25 @@ export class InventoryRepository {
 
     const item = db.inventoryItems.find((i) => i.id === data.itemId);
     const statusBefore = item?.status;
+    const stockBefore = item?.currentStock ?? 0;
     if (item) {
       // BUG-045: no Math.max(0, ...) - overselling shows up as a NEGATIVE balance (the real
       // shortfall) instead of silently vanishing.
       item.currentStock = item.currentStock + data.quantityDelta;
       item.status = item.currentStock <= 0 ? 'OUT_OF_STOCK' : item.currentStock <= item.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK';
-      if (data.type === 'RESTOCK' || data.type === 'PURCHASE') {
+      if (data.type === 'RESTOCK' || data.type === 'PURCHASE' || data.type === 'TRANSFER_IN') {
         item.lastRestockedAt = movement.timestamp;
+      }
+      if (data.type === 'RESTOCK' || data.type === 'PURCHASE') {
+        // The order has now actually arrived -- a stale "already ordered" mark would misreport a
+        // future shortage of the same item as already handled when it is not.
+        item.reorderMarkedAt = undefined;
       }
       item.updatedAt = movement.timestamp;
       if (data.quantityDelta < 0) this.consumeBatches(item.id, -data.quantityDelta);
       this.syncDishAvailability(item.id);
       this.alertIfLow(item, statusBefore);
+      this.alertIfNegative(item, stockBefore);
     }
 
     AuditRepository.log({
@@ -3658,6 +3965,43 @@ export class InventoryRepository {
       targetRoles: ['POS_ADMIN'],
       meta: { itemId: item.id }
     });
+  }
+
+  /** A balance that goes below zero is a real shortfall being oversold, not a data error (BUG-045)
+   *  -- but unlike OUT_OF_STOCK (which just means "at or under zero"), nobody is told it actually
+   *  went negative unless this fires. Only once per crossing, same shape as alertIfLow. */
+  private static alertIfNegative(item: InventoryItem, stockBefore: number): void {
+    if (stockBefore >= 0 && item.currentStock < 0) {
+      NotificationRepository.createNotification({
+        type: 'NEGATIVE_STOCK',
+        title: `Negative stock: ${item.name}`,
+        message: `${item.name} is now ${Math.round(Math.abs(item.currentStock) * 100) / 100} ${item.unit} below zero -- count this shelf to find the real balance.`,
+        priority: 'HIGH',
+        targetRoles: ['POS_ADMIN'],
+        meta: { itemId: item.id }
+      });
+    }
+  }
+
+  // ── Reorder tracking ──────────────────────────────────────────────────────────────────────
+  // A lightweight "already ordered" flag on Reorder Suggestions, so a manager who ordered stock
+  // this morning doesn't order it again this afternoon just because it still shows up on the
+  // list (which it correctly does -- the shortage is still real until the delivery arrives).
+
+  public static markReorderOrdered(itemId: string): void {
+    const item = db.inventoryItems.find((i) => i.id === itemId);
+    if (!item) return;
+    item.reorderMarkedAt = new Date().toISOString();
+    item.updatedAt = item.reorderMarkedAt;
+    db.notify();
+  }
+
+  public static unmarkReorderOrdered(itemId: string): void {
+    const item = db.inventoryItems.find((i) => i.id === itemId);
+    if (!item) return;
+    item.reorderMarkedAt = undefined;
+    item.updatedAt = new Date().toISOString();
+    db.notify();
   }
 
   /**
@@ -3810,6 +4154,99 @@ export class InventoryRepository {
     return shortages;
   }
 
+  // ── Configurable categories, units & approval limit ───────────────────────────────────────
+  // A tenant-wide settings record (one per restaurant, synced like LoyaltyProgramSettings) so the
+  // Add-Ingredient form's category/unit pickers and the stock-count approval limit are the
+  // owner's own lists, not a hardcoded dropdown baked into the app.
+
+  private static readonly DEFAULT_INVENTORY_CATEGORIES = [
+    'Vegetables', 'Dairy & Cheese', 'Meat & Poultry', 'Seafood', 'Grains & Flour',
+    'Spices & Masalas', 'Oils & Fats', 'Beverages', 'Bakery', 'Packaging', 'General'
+  ];
+
+  public static getSettings(): InventorySettings {
+    const stored = db.inventorySettings[0];
+    return {
+      id: 'default',
+      stockAdjustmentApprovalLimit: stored?.stockAdjustmentApprovalLimit ?? db.restaurant.stockAdjustmentApprovalLimit,
+      categories: stored?.categories?.length ? stored.categories : this.DEFAULT_INVENTORY_CATEGORIES,
+      units: stored?.units ?? [],
+      customWastageReasons: stored?.customWastageReasons ?? []
+    };
+  }
+
+  public static updateSettings(updates: Partial<Omit<InventorySettings, 'id'>>): InventorySettings {
+    if (updates.stockAdjustmentApprovalLimit !== undefined && (!Number.isFinite(updates.stockAdjustmentApprovalLimit) || updates.stockAdjustmentApprovalLimit < 0)) {
+      throw new Error('The approval limit must be zero or a positive rupee amount.');
+    }
+    const current = this.getSettings();
+    const updated: InventorySettings = { ...current, ...updates, id: 'default', updatedAt: new Date().toISOString() };
+    db.inventorySettings = [updated];
+    AuditRepository.log({ action: 'INVENTORY_SETTINGS_UPDATED', category: 'INVENTORY', details: 'Updated inventory categories, units or the stock-count approval limit', username: 'Manager' });
+    db.notify();
+    return updated;
+  }
+
+  public static addCategory(name: string): InventorySettings {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Enter a category name.');
+    const current = this.getSettings();
+    if (current.categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) return current;
+    return this.updateSettings({ categories: [...current.categories, trimmed] });
+  }
+
+  /** Remembers a free-text "Other" wastage reason (capped at 30, oldest dropped) so a repeated
+   *  one-off cause (a power cut, a delivery accident) can be picked again instead of retyped. */
+  public static addCustomWastageReason(reason: string): InventorySettings {
+    const trimmed = reason.trim();
+    if (!trimmed) return this.getSettings();
+    const current = this.getSettings();
+    const existing = current.customWastageReasons ?? [];
+    if (existing.some((r) => r.toLowerCase() === trimmed.toLowerCase())) return current;
+    return this.updateSettings({ customWastageReasons: [trimmed, ...existing].slice(0, 30) });
+  }
+
+  public static addUnit(unit: InventoryUnitDefinition): InventorySettings {
+    const name = unit.name.trim();
+    if (!name) throw new Error('Enter a unit name.');
+    const current = this.getSettings();
+    if (current.units.some((u) => u.name.toLowerCase() === name.toLowerCase()) || UNIT_FACTORS[name.toLowerCase()]) {
+      throw new Error(`"${name}" already exists as a unit.`);
+    }
+    if (unit.baseUnit && (!unit.factor || unit.factor <= 0)) throw new Error('A unit linked to a base unit needs a positive conversion factor.');
+    return this.updateSettings({ units: [...current.units, { name, baseUnit: unit.baseUnit, factor: unit.factor }] });
+  }
+
+  // ── Warehouses (stock locations) ──────────────────────────────────────────────────────────
+  // One extra, optional scoping level under the outlet -- an item with no warehouseId is simply
+  // unassigned to the restaurant's single implicit location, never broken by this feature existing.
+
+  public static getWarehouses(options: { includeInactive?: boolean } = {}): Warehouse[] {
+    return db.warehouses.filter((w) => options.includeInactive || w.isActive).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  public static createWarehouse(name: string, outletId?: string): Warehouse {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Enter a location name.');
+    if (db.warehouses.some((w) => w.isActive && w.name.toLowerCase() === trimmed.toLowerCase())) {
+      throw new Error(`A location called "${trimmed}" already exists.`);
+    }
+    const now = new Date().toISOString();
+    const warehouse: Warehouse = { id: uniqueStockId('wh'), outletId: outletId ?? db.outlet.id, name: trimmed, isActive: true, createdAt: now, updatedAt: now };
+    db.warehouses.push(warehouse);
+    AuditRepository.log({ action: 'WAREHOUSE_CREATED', category: 'INVENTORY', details: `Added stock location "${trimmed}"`, username: 'Manager' });
+    db.notify();
+    return warehouse;
+  }
+
+  public static updateWarehouse(id: string, updates: Partial<Omit<Warehouse, 'id' | 'createdAt'>>): Warehouse {
+    const warehouse = db.warehouses.find((w) => w.id === id);
+    if (!warehouse) throw new Error('Stock location not found.');
+    Object.assign(warehouse, updates, { updatedAt: new Date().toISOString() });
+    db.notify();
+    return warehouse;
+  }
+
   /**
    * BUG-045: a fresh install shipped with seeded ingredients, prices and stock (e.g. Malai Paneer
    * 18.5 kg at Rs 340). A real restaurant starts with none and enters its own.
@@ -3822,6 +4259,7 @@ export class InventoryRepository {
     db.goodsReceipts = [];
     db.inventoryBatches = [];
     db.stockCounts = [];
+    db.purchaseOrders = [];
     InventoryItemSync.reset(); RecipeSync.reset(); SupplierSync.reset();
     AuditRepository.log({
       action: 'INVENTORY_CLEARED_ON_ACTIVATION',
@@ -3846,14 +4284,27 @@ export class RecipeRepository {
     return db.recipes.find((r) => r.menuItemId === itemId);
   }
 
-  public static createRecipe(recipe: Partial<Recipe> & { menuItemId: string; menuItemName: string; ingredients: Recipe['ingredients'] }): Recipe {
+  /** How many prior ingredient lists a recipe's own history keeps -- an audit trail, not a dataset; not consulted by stock deduction or costing, which always use the live recipe. */
+  private static readonly MAX_RECIPE_HISTORY = 20;
+
+  public static createRecipe(recipe: Partial<Recipe> & { menuItemId: string; menuItemName: string; ingredients: Recipe['ingredients'] }, changedBy = 'Manager'): Recipe {
     const existing = db.recipes.findIndex((r) => r.menuItemId === recipe.menuItemId);
+    const prior = existing !== -1 ? db.recipes[existing] : undefined;
+    // Only worth a history entry when the ingredient list actually changed -- re-saving the same
+    // recipe unedited (e.g. toggling isActive) shouldn't pad the history with identical copies.
+    const ingredientsChanged = prior && JSON.stringify(prior.ingredients) !== JSON.stringify(recipe.ingredients);
+    const history = prior && ingredientsChanged
+      ? [{ at: new Date().toISOString(), ingredients: prior.ingredients, changedBy: prior.lastChangedBy }, ...(prior.history ?? [])].slice(0, this.MAX_RECIPE_HISTORY)
+      : prior?.history;
     const newRecipe: Recipe = {
-      id: recipe.id || `rec-${Date.now()}`,
+      id: recipe.id || prior?.id || `rec-${Date.now()}`,
       menuItemId: recipe.menuItemId,
       menuItemName: recipe.menuItemName,
       ingredients: recipe.ingredients,
-      isActive: recipe.isActive ?? true
+      preparationNotes: recipe.preparationNotes ?? prior?.preparationNotes,
+      isActive: recipe.isActive ?? true,
+      history,
+      lastChangedBy: changedBy
     };
     if (existing !== -1) {
       db.recipes[existing] = newRecipe;
@@ -3864,7 +4315,7 @@ export class RecipeRepository {
       action: 'RECIPE_SAVED',
       category: 'INVENTORY',
       details: `Saved recipe for ${newRecipe.menuItemName} with ${newRecipe.ingredients.length} ingredients`,
-      username: 'Manager'
+      username: changedBy
     });
     db.notify();
     return newRecipe;

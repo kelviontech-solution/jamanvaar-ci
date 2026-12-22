@@ -401,6 +401,42 @@ model Plan {
   invoices      Invoice[]
 }
 
+enum ModuleCategory {
+  CORE
+  ADDON
+  DIGITAL
+}
+
+// ---------------------------------------------------------------------------
+// Product & Pricing catalog (brochure-facing): independently priced, named
+// products a restaurant is sold -- "POS + Admin", "Captain App", "Self-ordering
+// Kiosk", "WhatsApp Campaigns", "QR Ordering", "QR + Website". A restaurant's
+// bill is the sum of whichever of these it has. Deliberately additive and
+// decoupled from Plan/Subscription/ApplicationEntitlement: those remain the
+// real provisioning and billing mechanism (unchanged here), while this table
+// is Super Admin's editable pricing/marketing catalog, and provisioning maps
+// a module's appCodes onto ApplicationEntitlement rows the existing way. A
+// module's displayed features are Feature rows whose appCode is one of this
+// module's appCodes -- not a separate list to keep in sync by hand.
+// ---------------------------------------------------------------------------
+model ProductModule {
+  id           String         @id @default(uuid())
+  code         String         @unique
+  name         String
+  description  String?
+  category     ModuleCategory @default(ADDON)
+  priceMonthly Int // paise
+  priceYearly  Int?
+  appCodes     AppCode[]
+  // Every restaurant must have exactly one required (isRequired: true) module -- the core
+  // product -- but nothing in the schema enforces that; ProductModulesService does.
+  isRequired   Boolean        @default(false)
+  sortOrder    Int            @default(0)
+  status       PlanStatus     @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
 enum SubscriptionStatus {
   TRIAL
   ACTIVE

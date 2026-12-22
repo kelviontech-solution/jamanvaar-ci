@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { CustomerAccount } from '@jamanvaar/types';
-import { Modal, Button, FormInput } from '@jamanvaar/ui';
+import { Modal, Button, FormInput, useConfirm } from '@jamanvaar/ui';
 import { CustomerRepository, db } from '@jamanvaar/database';
 import { formatINR, isValidIndianPhone, normalizeIndianPhone } from '@jamanvaar/utils';
-import { Award, User, Phone, Mail, MapPin, Calendar, Tag, FileText, Sparkles } from 'lucide-react';
+import { Award, User, Phone, Mail, MapPin, Calendar, Tag, FileText, Sparkles, Trash2, Gift } from 'lucide-react';
 
 interface CustomerModalProps {
   isOpen: boolean;
   onClose: () => void;
   customerToEdit: CustomerAccount | null;
-  onSaved: () => void;
+  onSaved: (message?: string) => void;
 }
 
 const AVAILABLE_TAGS = ['VIP', 'REGULAR', 'CORPORATE', 'FAMILY', 'VEGAN', 'JAIN'];
@@ -30,7 +30,11 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>(['REGULAR']);
   const [loyaltyPoints, setLoyaltyPoints] = useState('50');
   const [whatsappConsent, setWhatsappConsent] = useState(true);
+  const [emailConsent, setEmailConsent] = useState(false);
+  const [referredByCode, setReferredByCode] = useState('');
   const [formError, setFormError] = useState('');
+  const { confirm, confirmDialog } = useConfirm();
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (customerToEdit) {
@@ -44,6 +48,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setSelectedTags(customerToEdit.tags && customerToEdit.tags.length > 0 ? customerToEdit.tags : ['REGULAR']);
       setLoyaltyPoints((customerToEdit.loyaltyPoints ?? 50).toString());
       setWhatsappConsent(customerToEdit.marketingConsent?.whatsapp ?? true);
+      setEmailConsent(customerToEdit.marketingConsent?.email ?? false);
     } else {
       setName('');
       setPhone('');
@@ -55,6 +60,8 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setSelectedTags(['REGULAR']);
       setLoyaltyPoints('50');
       setWhatsappConsent(true);
+      setEmailConsent(false);
+      setReferredByCode('');
     }
   }, [customerToEdit, isOpen]);
 
@@ -106,13 +113,20 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         setFormError(`This number already belongs to "${existing.name}" — open that guest's profile to edit it instead of registering a new one.`);
         return;
       }
+
+      if (referredByCode.trim() && !CustomerRepository.isValidReferralCode(referredByCode.trim().toUpperCase())) {
+        setFormError(`"${referredByCode.trim()}" isn't a referral code on file for any guest.`);
+        return;
+      }
     }
 
     // R09: Restaurant CRM campaigns had no channel-consent concept at all, unlike QR CRM's own
     // consent-aware segmentation — and this app had no way to even record a customer's preference
     // in the first place. Only recorded as changed when the checkbox is actually touched here, so
     // editing unrelated fields doesn't fabricate a new consent timestamp for a value nobody set.
-    const consentChanged = whatsappConsent !== (customerToEdit?.marketingConsent?.whatsapp ?? true);
+    const consentChanged =
+      whatsappConsent !== (customerToEdit?.marketingConsent?.whatsapp ?? true) ||
+      emailConsent !== (customerToEdit?.marketingConsent?.email ?? false);
     const payload: Partial<CustomerAccount> = {
       name,
       email,
@@ -123,7 +137,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       tags: selectedTags,
       loyaltyPoints: Number(loyaltyPoints) || 0,
       ...(consentChanged
-        ? { marketingConsent: { ...customerToEdit?.marketingConsent, whatsapp: whatsappConsent, email: customerToEdit?.marketingConsent?.email ?? false, source: 'RESTAURANT_ADMIN_STAFF_ENTRY', at: new Date().toISOString() } }
+        ? { marketingConsent: { ...customerToEdit?.marketingConsent, whatsapp: whatsappConsent, email: emailConsent, source: 'RESTAURANT_ADMIN_STAFF_ENTRY', at: new Date().toISOString() } }
         : {})
     };
 
@@ -133,11 +147,32 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       CustomerRepository.createCustomer({
         phone: normalizedPhone,
         name,
-        ...payload
+        ...payload,
+        ...(referredByCode.trim() ? { referredByCode: referredByCode.trim().toUpperCase() } : {})
       });
     }
 
-    onSaved();
+    onSaved(customerToEdit ? 'Customer profile updated!' : 'Customer registered!');
+    onClose();
+  };
+
+  const handleDelete = async () => {
+    if (!customerToEdit) return;
+    const orderCount = customerOrders.length;
+    const dependencyNote = orderCount || customerToEdit.loyaltyPoints
+      ? ` This profile has ${orderCount} order(s) on record${customerToEdit.loyaltyPoints ? ` and ${customerToEdit.loyaltyPoints} unredeemed loyalty point(s)` : ''}; their order history will remain but no longer link to a named customer, and any unredeemed points are lost.`
+      : '';
+    const ok = await confirm({
+      title: 'Delete Customer',
+      message: `Are you sure you want to delete customer record for ${customerToEdit.name || customerToEdit.phone}?${dependencyNote} This cannot be undone.`,
+      confirmLabel: 'Delete Customer',
+      tone: 'danger'
+    });
+    if (!ok) return;
+    setDeleting(true);
+    CustomerRepository.deleteCustomer(customerToEdit.phone);
+    setDeleting(false);
+    onSaved(`Customer ${customerToEdit.name || customerToEdit.phone} deleted.`);
     onClose();
   };
 
@@ -256,6 +291,33 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           </div>
         </div>
 
+        {/* Referral Program */}
+        {customerToEdit ? (
+          <div className="flex items-center gap-2 text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 rounded-xl px-3 py-2.5">
+            <Gift className="w-3.5 h-3.5 text-violet-600" />
+            <span>Referral code:</span>
+            {customerToEdit.referralCode ? (
+              <code className="px-2 py-0.5 bg-white border border-violet-200 rounded-lg font-mono">{customerToEdit.referralCode}</code>
+            ) : (
+              <span className="text-violet-600 font-normal">Generate one from the Customer 360 view</span>
+            )}
+          </div>
+        ) : (
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1">
+              <Gift className="w-3.5 h-3.5 text-violet-600" />
+              <span>Referred by (code, optional)</span>
+            </label>
+            <input
+              type="text"
+              value={referredByCode}
+              onChange={(e) => setReferredByCode(e.target.value)}
+              placeholder="e.g. RAME1234"
+              className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2 text-xs font-bold font-mono uppercase focus:outline-none focus:border-brand"
+            />
+          </div>
+        )}
+
         {/* Customer Tags / Segments */}
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1">
@@ -280,11 +342,17 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           </div>
         </div>
 
-        {/* WhatsApp Marketing Consent */}
-        <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 cursor-pointer">
-          <input type="checkbox" checked={whatsappConsent} onChange={(e) => setWhatsappConsent(e.target.checked)} />
-          <span>OK to send WhatsApp marketing campaigns (offers, announcements) to this guest</span>
-        </label>
+        {/* Marketing Consent */}
+        <div className="space-y-1.5">
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 cursor-pointer">
+            <input type="checkbox" checked={whatsappConsent} onChange={(e) => setWhatsappConsent(e.target.checked)} />
+            <span>OK to send WhatsApp marketing campaigns (offers, announcements) to this guest</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 cursor-pointer">
+            <input type="checkbox" checked={emailConsent} onChange={(e) => setEmailConsent(e.target.checked)} />
+            <span>OK to send email marketing campaigns to this guest</span>
+          </label>
+        </div>
 
         {/* Notes & Special Dietary Instructions */}
         <div>
@@ -337,18 +405,32 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-          <Button variant="outline" size="sm" onClick={onClose} type="button">
-            Cancel
-          </Button>
-          <button
-            type="submit"
-            className="min-h-11 px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-sm rounded-xl shadow-xs transition-all active:scale-95"
-          >
-            {customerToEdit ? 'Save Changes' : 'Register Customer'}
-          </button>
+        <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-200">
+          {customerToEdit ? (
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold text-xs rounded-xl transition-colors disabled:opacity-60"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Customer</span>
+            </button>
+          ) : <span />}
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={onClose} type="button">
+              Cancel
+            </Button>
+            <button
+              type="submit"
+              className="min-h-11 px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-sm rounded-xl shadow-xs transition-all active:scale-95"
+            >
+              {customerToEdit ? 'Save Changes' : 'Register Customer'}
+            </button>
+          </div>
         </div>
       </form>
+      {confirmDialog}
     </Modal>
   );
 };

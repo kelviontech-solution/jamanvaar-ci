@@ -1,13 +1,17 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CustomerAccount, Order } from '@jamanvaar/types';
-import { db, CustomerRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates } from '@jamanvaar/database';
+import { db, CustomerRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates, ComplaintRepository, MarketingRepository } from '@jamanvaar/database';
 import { LoyaltyProgramModal } from './LoyaltyProgramModal';
 import { MarketingCampaignsModal } from './MarketingCampaignsModal';
 import { CustomerDuplicateModal } from './CustomerDuplicateModal';
+import { ComplaintsModal } from './ComplaintsModal';
+import { SegmentBuilderModal } from './SegmentBuilderModal';
+import { CustomerImportModal } from './CustomerImportModal';
+import { CrmReportsModal } from './CrmReportsModal';
 import { formatINR, formatDate, formatTime, toCsvRow } from '@jamanvaar/utils';
 import { EmptyState, ModalBackdrop } from '@jamanvaar/ui';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
-import { Users, Search, Plus, Award, DollarSign, Edit2, Trash2, FileSpreadsheet, MessageSquare, ShoppingBag, Star, X, Megaphone, Copy } from 'lucide-react';
+import { Users, Search, Plus, Award, DollarSign, Edit2, Trash2, FileSpreadsheet, MessageSquare, ShoppingBag, Star, X, Megaphone, Copy, AlertTriangle, Layers, Upload, BarChart3, PartyPopper } from 'lucide-react';
 
 interface CustomersCrmModuleProps {
   customers: CustomerAccount[];
@@ -54,13 +58,22 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
   const [isLoyaltyModalOpen, setIsLoyaltyModalOpen] = useState(false);
   const [isMarketingModalOpen, setIsMarketingModalOpen] = useState(false);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
+  const [isComplaintsModalOpen, setIsComplaintsModalOpen] = useState(false);
+  const [isSegmentsModalOpen, setIsSegmentsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isReportsModalOpen, setIsReportsModalOpen] = useState(false);
   const duplicateGroupCount = useMemo(() => scanCustomerDuplicates().groups.length, [customers]);
+  const openComplaintCount = useMemo(
+    () => ComplaintRepository.getAll().filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length,
+    [customers]
+  );
   // R07: a reward "redeemed" here is a manual back-office adjustment (points deducted, nothing
   // else happens automatically) — not the same as a guest redeeming it as a bill discount at POS
   // checkout. A fulfilment note is required so there's a real record of what was actually handed
   // over in exchange for the points.
   const [pendingRedemption, setPendingRedemption] = useState<{ id: string; name: string; pointsCost: number } | null>(null);
   const [redemptionNote, setRedemptionNote] = useState('');
+  const [followupDraft, setFollowupDraft] = useState('');
 
   // Escape closes the Customer 360 drilldown like any other dialog in the app.
   useEffect(() => {
@@ -133,6 +146,12 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
       avgSpendPerGuest
     };
   }, [richCustomers]);
+
+  const todaysCelebrations = useMemo(() => MarketingRepository.getTodaysCelebrations(), [customers]);
+  const waPhone = (phone: string) => {
+    const digits = phone.replace(/[^0-9]/g, '');
+    return digits.length === 10 ? `91${digits}` : digits;
+  };
 
   // Segment & Search Filtering
   const filteredCustomers = useMemo(() => {
@@ -380,6 +399,22 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
           </button>
 
           <button
+            onClick={() => setIsImportModalOpen(true)}
+            className="min-h-11 px-3.5 py-2 rounded-xl bg-white border border-jaman-border hover:bg-jaman-cream text-jaman-navy text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+          >
+            <Upload className="w-4 h-4 text-emerald-600" />
+            <span>Import CSV</span>
+          </button>
+
+          <button
+            onClick={() => setIsReportsModalOpen(true)}
+            className="min-h-11 px-3.5 py-2 rounded-xl bg-white border border-jaman-navy/20 hover:bg-jaman-cream text-jaman-navy text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+          >
+            <BarChart3 className="w-4 h-4 text-jaman-navy" />
+            <span>Reports</span>
+          </button>
+
+          <button
             onClick={() => setIsLoyaltyModalOpen(true)}
             className="min-h-11 px-3.5 py-2 rounded-xl bg-white border border-amber-200 hover:bg-amber-50 text-amber-800 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
           >
@@ -393,6 +428,22 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
           >
             <Megaphone className="w-4 h-4 text-blue-600" />
             <span>Marketing Campaigns</span>
+          </button>
+
+          <button
+            onClick={() => setIsComplaintsModalOpen(true)}
+            className="min-h-11 px-3.5 py-2 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-800 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+          >
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <span>Complaints{openComplaintCount > 0 ? ` (${openComplaintCount})` : ''}</span>
+          </button>
+
+          <button
+            onClick={() => setIsSegmentsModalOpen(true)}
+            className="min-h-11 px-3.5 py-2 rounded-xl bg-white border border-violet-200 hover:bg-violet-50 text-violet-800 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+          >
+            <Layers className="w-4 h-4 text-violet-600" />
+            <span>Segments</span>
           </button>
 
           {duplicateGroupCount > 0 && (
@@ -414,6 +465,33 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Today's Celebrations: a daily "who to greet today" list, tighter than the existing
+          CELEBRATION segment (which matches the whole month) -- for a staff member acting on it
+          right now, not for monthly campaign targeting. */}
+      {todaysCelebrations.length > 0 && (
+        <div className="rounded-2xl border border-pink-200 bg-pink-50/60 p-4 space-y-2">
+          <h3 className="text-xs font-bold text-pink-900 uppercase tracking-wide flex items-center gap-1.5">
+            <PartyPopper className="w-4 h-4 text-pink-600" />
+            <span>Today's Celebrations ({todaysCelebrations.length})</span>
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {todaysCelebrations.map(({ customer, occasion }) => (
+              <div key={`${customer.phone}-${occasion}`} className="flex items-center gap-2 bg-white border border-pink-200 rounded-xl px-3 py-1.5">
+                <span className="text-xs font-bold text-jaman-navy">{customer.name || 'Valued Guest'}</span>
+                <span className="text-[10px] font-bold text-pink-700 bg-pink-100 px-1.5 py-0.5 rounded-full">{occasion === 'BIRTHDAY' ? 'Birthday' : 'Anniversary'}</span>
+                <button
+                  onClick={() => window.open(`https://wa.me/${waPhone(customer.phone)}?text=${encodeURIComponent(occasion === 'BIRTHDAY' ? `Happy Birthday, ${customer.name || 'there'}! 🎉 Wishing you a wonderful day from all of us.` : `Happy Anniversary, ${customer.name || 'there'}! 🎉 Thank you for celebrating with us.`)}`, '_blank')}
+                  className="text-emerald-700 hover:text-emerald-800"
+                  title="Send a WhatsApp greeting"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 2. EXECUTIVE CRM METRIC CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
@@ -848,6 +926,95 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                 </div>
               </div>
 
+              {/* Follow-up Log: a dated, attributed history (who said what, and when) -- distinct
+                  from the single Notes field above, which has no history at all. */}
+              <div className="space-y-2">
+                <h4 className="font-bold text-xs text-jaman-navy uppercase tracking-wide">Follow-up Log</h4>
+                <div className="flex gap-2">
+                  <input
+                    value={followupDraft}
+                    onChange={(e) => setFollowupDraft(e.target.value)}
+                    placeholder="e.g. Called about last week's refund — satisfied with resolution."
+                    className="flex-1 bg-jaman-cream border border-jaman-border rounded-xl px-3 py-2 text-xs"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!followupDraft.trim()) return;
+                      CustomerRepository.addFollowup(detailCustomer.phone, followupDraft.trim(), getCurrentAdminName(), db.outlet?.id ?? null);
+                      setFollowupDraft('');
+                      onCustomerUpdated();
+                      const updated = CustomerRepository.getByPhone(detailCustomer.phone);
+                      if (updated) setDetailCustomer(updated);
+                    }}
+                    className="px-3 py-2 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold text-xs rounded-xl shrink-0"
+                  >
+                    Add Note
+                  </button>
+                </div>
+                {(detailCustomer.followups?.length ?? 0) === 0 ? (
+                  <p className="text-[11px] text-slate-500">No follow-ups logged yet.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {[...(detailCustomer.followups ?? [])].reverse().map((f) => (
+                      <div key={f.id} className="bg-jaman-cream border border-jaman-border rounded-xl px-3 py-2 text-xs">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 font-bold">
+                          <span>{f.actorId}</span>
+                          <span>{formatDate(f.at)} {formatTime(f.at)}</span>
+                        </div>
+                        <p className="text-slate-700 mt-0.5">{f.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Referral Program: a stable code this customer can share, and who they've already
+                  brought in. Bonuses themselves are paid automatically (CustomerRepository.earnPointsForOrder
+                  → payReferralBonus) on the referred customer's first completed order — nothing to
+                  trigger from here. */}
+              <div className="p-4 rounded-2xl border border-violet-200 bg-violet-50/60 space-y-2">
+                <h4 className="font-bold text-xs text-violet-950 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-violet-600" />
+                  <span>Referral Program</span>
+                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-violet-800">Their referral code:</span>
+                  {detailCustomer.referralCode ? (
+                    <code className="px-2 py-1 bg-white border border-violet-200 rounded-lg font-mono font-bold text-violet-900 text-xs">{detailCustomer.referralCode}</code>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        CustomerRepository.getOrCreateReferralCode(detailCustomer.phone);
+                        onCustomerUpdated();
+                        const updated = CustomerRepository.getByPhone(detailCustomer.phone);
+                        if (updated) setDetailCustomer(updated);
+                      }}
+                      className="px-2.5 py-1 bg-violet-700 hover:bg-violet-800 text-white font-bold text-[11px] rounded-lg"
+                    >
+                      Generate code
+                    </button>
+                  )}
+                  {detailCustomer.referredByCode && (
+                    <span className="text-[11px] text-violet-800">· Referred by code <code className="font-mono font-bold">{detailCustomer.referredByCode}</code>{detailCustomer.referralBonusPaidAt ? ' (bonus paid)' : ' (bonus pending first order)'}</span>
+                  )}
+                </div>
+                {(() => {
+                  const referrals = CustomerRepository.getReferrals(detailCustomer.phone);
+                  if (referrals.length === 0) return <p className="text-[11px] text-violet-700">Hasn't referred anyone yet.</p>;
+                  return (
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-violet-800 font-bold">Referred {referrals.length} customer{referrals.length === 1 ? '' : 's'}:</span>
+                      {referrals.map((r) => (
+                        <div key={r.phone} className="text-[11px] text-violet-900 flex items-center justify-between bg-white/70 border border-violet-100 rounded-lg px-2 py-1">
+                          <span>{r.name} ({r.phone})</span>
+                          <span className="font-bold">{r.referralBonusPaidAt ? 'Bonus paid' : 'Awaiting first order'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
               {/* Loyalty Reward Points Ledger & Manager */}
               <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1006,6 +1173,30 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                 )}
               </div>
 
+              {/* Complaint History — reads from ComplaintRepository.forCustomer; full workflow
+                  (assign/resolve) lives in the Complaints panel, opened from the toolbar above. */}
+              {(() => {
+                const customerComplaints = ComplaintRepository.forCustomer(detailCustomer.phone);
+                if (customerComplaints.length === 0) return null;
+                const openCount = customerComplaints.filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
+                return (
+                  <div className="space-y-2">
+                    <h4 className="font-bold text-xs text-jaman-navy uppercase tracking-wide flex items-center gap-1.5">
+                      <span>Complaint History ({customerComplaints.length}{openCount > 0 ? `, ${openCount} open` : ''})</span>
+                    </h4>
+                    <div className="space-y-1.5">
+                      {customerComplaints.slice(0, 5).map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-2 bg-jaman-cream border border-jaman-border rounded-xl px-3 py-2">
+                          <span className="text-[11px] font-mono text-slate-500">CMP-{String(c.number).padStart(4, '0')}</span>
+                          <span className="text-xs text-slate-700 truncate flex-1 mx-2">{c.description}</span>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-jaman-border">{c.status.replace(/_/g, ' ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Automated WhatsApp Campaigns Strip */}
               <div className="bg-jaman-cream p-4 rounded-2xl border border-slate-200 space-y-2">
                 <span className="text-[11px] font-bold uppercase text-slate-500 block">
@@ -1048,16 +1239,25 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
 
             {/* Modal Actions Footer */}
             <div className="p-4 bg-jaman-cream border-t border-slate-200 flex justify-between items-center">
-              <button
-                onClick={() => {
-                  onOpenEditModal(detailCustomer);
-                  setDetailCustomer(null);
-                }}
-                className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-jaman-navy font-bold text-xs rounded-xl flex items-center gap-1.5"
-              >
-                <Edit2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>Edit Full Profile</span>
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    onOpenEditModal(detailCustomer);
+                    setDetailCustomer(null);
+                  }}
+                  className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-jaman-navy font-bold text-xs rounded-xl flex items-center gap-1.5"
+                >
+                  <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Edit Full Profile</span>
+                </button>
+                <button
+                  onClick={() => handleDeleteCustomer(detailCustomer)}
+                  className="px-4 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs rounded-xl flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Customer</span>
+                </button>
+              </div>
 
               <button
                 onClick={() => setDetailCustomer(null)}
@@ -1088,6 +1288,32 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
           onClose={() => { setIsDuplicateModalOpen(false); onCustomerUpdated(); }}
         />
       )}
+
+      <ComplaintsModal
+        isOpen={isComplaintsModalOpen}
+        onClose={() => setIsComplaintsModalOpen(false)}
+        showToast={showToast}
+      />
+
+      <SegmentBuilderModal
+        isOpen={isSegmentsModalOpen}
+        onClose={() => setIsSegmentsModalOpen(false)}
+        showToast={showToast}
+      />
+
+      <CustomerImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onImported={onCustomerUpdated}
+        showToast={showToast}
+      />
+
+      <CrmReportsModal
+        isOpen={isReportsModalOpen}
+        onClose={() => setIsReportsModalOpen(false)}
+        customers={customers}
+        orders={orders}
+      />
 
     </div>
   );

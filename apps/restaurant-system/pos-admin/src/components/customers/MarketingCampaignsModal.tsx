@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MarketingCampaign, CustomerSegmentFilter, LoyaltyTier } from '@jamanvaar/types';
 import { Modal, Button, useConfirm, FormInput } from '@jamanvaar/ui';
-import { MarketingRepository, CustomerRepository } from '@jamanvaar/database';
+import { MarketingRepository, CustomerRepository, SegmentRepository } from '@jamanvaar/database';
 import { Plus, Send, Trash2, Users as UsersIcon } from 'lucide-react';
 
 interface MarketingCampaignsModalProps {
@@ -152,6 +152,16 @@ export const MarketingCampaignsModal: React.FC<MarketingCampaignsModalProps> = (
 
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-600">Audience Segment</label>
+            {SegmentRepository.getAll().length > 0 && (
+              <select
+                value=""
+                onChange={(e) => { const seg = SegmentRepository.getById(e.target.value); if (seg) setFilter(seg.filter); }}
+                className="w-full bg-jaman-ivory border border-jaman-border rounded-lg px-2 py-1.5 text-xs font-bold mb-1"
+              >
+                <option value="">Start from a saved segment…</option>
+                {SegmentRepository.getAll().map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <span className="block text-[11px] text-slate-500 font-bold uppercase mb-1">Minimum Tier</span>

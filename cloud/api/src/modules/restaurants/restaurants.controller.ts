@@ -4,6 +4,7 @@ import { RestaurantsService } from './restaurants.service';
 import { createRestaurantSchema } from './dto/create-restaurant.dto';
 import { updateRestaurantSchema } from './dto/update-restaurant.dto';
 import { importMenuSchema, menuPermissionSchema } from './dto/import-menu.dto';
+import { deleteRestaurantSchema } from './dto/delete-restaurant.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
@@ -23,6 +24,17 @@ export class RestaurantsController {
   @Get()
   list() {
     return this.restaurants.listRestaurants();
+  }
+
+  // Ahead of the generic ":id" routes below, so "deleted" is never swallowed as an id.
+  @Get('deleted')
+  listDeleted() {
+    return this.restaurants.listDeleted();
+  }
+
+  @Get('deleted/:id')
+  deletedDetail(@Param('id') id: string) {
+    return this.restaurants.getDeletedRestaurantById(id);
   }
 
   @Get(':id')
@@ -48,6 +60,21 @@ export class RestaurantsController {
   @Patch(':id/reactivate')
   reactivate(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
     return this.restaurants.setStatus(id, 'ACTIVE', actor);
+  }
+
+  @Patch(':id/delete')
+  @UsePipes(new ZodValidationPipe(deleteRestaurantSchema))
+  softDelete(
+    @Param('id') id: string,
+    @Body() body: ReturnType<typeof deleteRestaurantSchema.parse>,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
+    return this.restaurants.softDelete(id, body.reason, actor);
+  }
+
+  @Patch(':id/restore')
+  restore(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
+    return this.restaurants.restore(id, actor);
   }
 
   @Get(':id/menu')

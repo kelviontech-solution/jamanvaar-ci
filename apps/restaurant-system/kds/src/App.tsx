@@ -63,17 +63,26 @@ export const App: React.FC = () => {
   useEffect(() => DeviceGate.subscribe(() => setCaptainServicePolicy(DeviceGate.getState().captainHandlesService)), []);
   const [kots, setKots] = useState<KOTRecord[]>(kdsDb.kots);
 
+  // A Kiosk order paid cash-at-counter never belongs on this screen: its ticket is a printed slip handed
+  // straight to the kitchen, not a digital one here (see kiosk-user's proceedToConfirmation, the only
+  // other place this split is made). Online/UPI kiosk orders, and every POS/Captain order, show here as
+  // before -- this only ever hides the one specific combination, nothing else.
+  const visibleKots = useMemo(
+    () => kots.filter((k) => !(k.orderType === 'KIOSK' && db.orders.find((o) => o.id === k.orderId)?.paymentMethod === 'CASH_AT_COUNTER')),
+    [kots, db.orders]
+  );
+
   // A new ticket needs an audible cue: cooks are not watching the screen. Tickets normally arrive from the cloud (a Captain
   // tablet or POS on another device), not over the same-browser mesh, so the cue follows the ticket list itself. One beep
   // per batch of tickets not seen before; what was already on screen at start-up stays quiet.
   const seenKotIds = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const ids = new Set(kots.map((k) => k.id));
+    const ids = new Set(visibleKots.map((k) => k.id));
     const seen = seenKotIds.current;
     seenKotIds.current = ids;
     if (seen === null) return;
-    if (kots.some((k) => !seen.has(k.id) && k.status !== 'READY' && k.status !== 'SERVED' && k.status !== 'CANCELLED')) sound.play('kot');
-  }, [kots]);
+    if (visibleKots.some((k) => !seen.has(k.id) && k.status !== 'READY' && k.status !== 'SERVED' && k.status !== 'CANCELLED')) sound.play('kot');
+  }, [visibleKots]);
 
   // A cancelled dish or ticket is an alarm, not a silent disappearance: it stays on screen in red until a cook dismisses it,
   // and it makes a different (warning) sound the moment it arrives.
@@ -99,7 +108,7 @@ export const App: React.FC = () => {
   const seenCancelled = useRef<Set<string> | null>(null);
   useEffect(() => {
     const now = new Set<string>();
-    kots.forEach((k) => {
+    visibleKots.forEach((k) => {
       if (k.status === 'CANCELLED') now.add(k.id);
       k.items?.forEach((i) => { if (i.status === 'CANCELLED') now.add(`${k.id}:${i.id}`); });
     });
@@ -107,7 +116,7 @@ export const App: React.FC = () => {
     seenCancelled.current = now;
     if (before === null) return;
     if ([...now].some((id) => !before.has(id))) sound.play('warning');
-  }, [kots]);
+  }, [visibleKots]);
 
   // Is this screen still hearing from the server? Shown in the header and, when it is not, as a bar across the top.
   const startedAt = useRef(Date.now());
@@ -229,8 +238,8 @@ export const App: React.FC = () => {
 
   // Station Filtering Logic
   const stationKots = useMemo(() => {
-    return ticketsForStation(kots, selectedStation);
-  }, [kots, selectedStation]);
+    return ticketsForStation(visibleKots, selectedStation);
+  }, [visibleKots, selectedStation]);
 
   // Derived KPI Counts (Station Aware)
   const activePreparingCount = useMemo(() => {
@@ -382,12 +391,12 @@ export const App: React.FC = () => {
   // The pass looks at every station, whichever one this screen is set to.
   const expoBoard = useMemo(
     () => {
-      const matching = new Set(kots.filter(k => matchesKitchenSearch(k, ticketSearch)).map(k => k.orderId));
-      return buildExpoBoard(kots.filter(k => matching.has(k.orderId)), Date.now(), prepTimeOf, id => sortMode === 'PRIORITY' ? db.orders.find(o => o.id === id)?.kitchenPriority : undefined);
+      const matching = new Set(visibleKots.filter(k => matchesKitchenSearch(k, ticketSearch)).map(k => k.orderId));
+      return buildExpoBoard(visibleKots.filter(k => matching.has(k.orderId)), Date.now(), prepTimeOf, id => sortMode === 'PRIORITY' ? db.orders.find(o => o.id === id)?.kitchenPriority : undefined);
     },
     // currentTime ticks every second, which keeps each order's age moving
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kots, currentTime, prepTimeOf, ticketSearch, sortMode]
+    [visibleKots, currentTime, prepTimeOf, ticketSearch, sortMode]
   );
 
   const serveOrder = (order: { orderId: string; tableNumber?: string; tokenNumber: string; ticketIds: string[] }) => {

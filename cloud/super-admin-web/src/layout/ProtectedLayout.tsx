@@ -98,6 +98,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   '/billing': 'invoice invoices receipt reciept receipts payment payments gst tax bill billing pdf',
   '/saas-management': 'saas management overview features productized cards',
   '/plans': 'plan plans tier pricing price entitlement entitlements',
+  '/product-modules': 'product products module modules pricing price catalog addon add-on combo brochure captain kiosk whatsapp qr core',
   '/feature-catalog': 'feature features module modules category',
   '/qr-ordering': 'qr code table ordering guest menu',
   '/whatsapp-ordering': 'whatsapp chat bot order connector jamanvaar channel',
@@ -149,6 +150,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/saas-management', label: 'Overview', icon: LayoutGrid, end: true },
       { to: '/plans', label: 'Plans & included features', icon: Package },
+      { to: '/product-modules', label: 'Product Modules & Pricing', icon: Boxes },
       { to: '/feature-catalog', label: 'Feature Catalog', icon: ListChecks },
       { to: '/qr-ordering', label: 'QR Ordering Suite', icon: QrCode },
       { to: '/whatsapp-ordering', label: 'WhatsApp Ordering', icon: MessageCircle },

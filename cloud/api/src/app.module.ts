@@ -15,6 +15,7 @@ import { AnnouncementsModule } from './modules/announcements/announcements.modul
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { DigestModule } from './modules/digest/digest.module';
 import { PlansModule } from './modules/plans/plans.module';
+import { ProductModulesModule } from './modules/product-modules/product-modules.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { ActivationKeysModule } from './modules/activation-keys/activation-keys.module';
 import { DevicesModule } from './modules/devices/devices.module';
@@ -101,6 +102,7 @@ import { validateEnv } from './config/env.validation';
     IncidentsModule,
     DigestModule,
     PlansModule,
+    ProductModulesModule,
     SubscriptionsModule,
     ActivationKeysModule,
     DevicesModule,

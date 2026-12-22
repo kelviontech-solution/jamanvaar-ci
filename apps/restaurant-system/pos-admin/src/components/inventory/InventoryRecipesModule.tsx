@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { InventoryItem, Recipe } from '@jamanvaar/types';
-import { InventoryRepository, RecipeRepository, db } from '@jamanvaar/database';
+import { InventoryRepository, RecipeRepository, InventoryControl, db } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { Package, Sliders, Plus, Search, X, Edit2, Trash2, Trash } from 'lucide-react';
+import { Package, Sliders, Plus, Search, X, Edit2, Trash2, Trash, Truck } from 'lucide-react';
 
 interface InventoryRecipesModuleProps {
   inventoryItems: InventoryItem[];
@@ -40,8 +40,25 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
   const recentWastage = db.stockMovements.filter((m) => m.type === 'WASTE' || m.type === 'SPOILAGE').slice(0, 8);
   const [inventorySearch, setInventorySearch] = useState('');
   const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState<string>('ALL');
+  const [inventoryWarehouseFilter, setInventoryWarehouseFilter] = useState<string>('ALL');
 
   const inventoryCategories = Array.from(new Set(inventoryItems.map((i) => i.category).filter(Boolean)));
+
+  // Low stock already raises a real notification the moment it happens (recordMovement). Expiry is
+  // time-based, not triggered by a stock movement, so something has to actually check for it --
+  // once per time this page is opened is enough (checkExpiryAlerts itself never re-alerts a batch
+  // it already raised a notification for).
+  useEffect(() => { InventoryControl.checkExpiryAlerts(); }, []);
+  const activeWarehouses = InventoryRepository.getWarehouses();
+
+  // Discoverability: this page only covers stock levels and recipes -- purchasing, suppliers,
+  // stock counts, reorder suggestions and expiry live on the separate "Purchasing & Stock
+  // Control" page, which is easy to miss entirely. Surface its live counts here with a direct
+  // link instead of leaving an owner to stumble onto it in the side nav.
+  const reorderCount = InventoryControl.getReorderSuggestions().length;
+  const expiringCount = InventoryControl.getExpiringBatches(7).length;
+  const purchasingHref = `${location.pathname.startsWith('/kiosk-admin') ? '/kiosk-admin' : '/restaurant-admin'}/purchasing`;
+  const warehouseNames = new Map(InventoryRepository.getWarehouses({ includeInactive: true }).map((w) => [w.id, w.name]));
 
   const filteredInventoryItems = inventoryItems.filter((it) => {
       const matchesSearch =
@@ -50,7 +67,10 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         it.sku.toLowerCase().includes(inventorySearch.toLowerCase());
       const matchesCat =
         inventoryCategoryFilter === 'ALL' || it.category === inventoryCategoryFilter;
-      return matchesSearch && matchesCat;
+      const matchesWarehouse =
+        inventoryWarehouseFilter === 'ALL' ||
+        (inventoryWarehouseFilter === 'UNASSIGNED' ? !it.warehouseId : it.warehouseId === inventoryWarehouseFilter);
+      return matchesSearch && matchesCat && matchesWarehouse;
     });
 
   const handleDeleteInventory = (stock: InventoryItem) => {
@@ -129,6 +149,21 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
           </button>
         </div>
       </div>
+
+      {(reorderCount > 0 || expiringCount > 0) && (
+        <a
+          href={purchasingHref}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs font-bold text-amber-900 hover:bg-amber-50 transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            <Truck className="w-4 h-4 text-amber-600" />
+            {reorderCount > 0 && <span>{reorderCount} item{reorderCount === 1 ? '' : 's'} to reorder</span>}
+            {reorderCount > 0 && expiringCount > 0 && <span>·</span>}
+            {expiringCount > 0 && <span>{expiringCount} batch{expiringCount === 1 ? '' : 'es'} expiring within 7 days</span>}
+          </span>
+          <span className="underline">Open Purchasing & Stock Control →</span>
+        </a>
+      )}
 
       {/* 4 Inventory KPI Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
@@ -218,11 +253,29 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
               ))}
             </select>
 
-            {(inventorySearch || inventoryCategoryFilter !== 'ALL') && (
+            {/* Stock Location Filter */}
+            {activeWarehouses.length > 0 && (
+              <select
+                value={inventoryWarehouseFilter}
+                onChange={(e) => setInventoryWarehouseFilter(e.target.value)}
+                className="bg-white border border-jaman-border rounded-xl px-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand cursor-pointer"
+              >
+                <option value="ALL">All Locations</option>
+                <option value="UNASSIGNED">Unassigned</option>
+                {activeWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {(inventorySearch || inventoryCategoryFilter !== 'ALL' || inventoryWarehouseFilter !== 'ALL') && (
               <button
                 onClick={() => {
                   setInventorySearch('');
                   setInventoryCategoryFilter('ALL');
+                  setInventoryWarehouseFilter('ALL');
                 }}
                 className="text-xs text-brand font-bold hover:underline cursor-pointer"
               >
@@ -239,21 +292,22 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
             </div>
             <div>
               <h4 className="font-bold text-jaman-navy text-sm">
-                {inventorySearch || inventoryCategoryFilter !== 'ALL'
+                {inventorySearch || inventoryCategoryFilter !== 'ALL' || inventoryWarehouseFilter !== 'ALL'
                   ? 'No ingredients match your filters'
                   : 'No Raw Ingredients Recorded'}
               </h4>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mt-0.5">
-                {inventorySearch || inventoryCategoryFilter !== 'ALL'
-                  ? 'Try adjusting your search query or selecting a different category filter.'
+                {inventorySearch || inventoryCategoryFilter !== 'ALL' || inventoryWarehouseFilter !== 'ALL'
+                  ? 'Try adjusting your search query or selecting a different category or location filter.'
                   : 'Add pantry staples, dairy, produce, spices, and packaging materials to manage stock.'}
               </p>
             </div>
-            {inventorySearch || inventoryCategoryFilter !== 'ALL' ? (
+            {inventorySearch || inventoryCategoryFilter !== 'ALL' || inventoryWarehouseFilter !== 'ALL' ? (
               <button
                 onClick={() => {
                   setInventorySearch('');
                   setInventoryCategoryFilter('ALL');
+                  setInventoryWarehouseFilter('ALL');
                 }}
                 className="min-h-11 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
               >
@@ -288,6 +342,11 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                     <td className="p-4">
                       <span className="font-bold text-jaman-navy block text-sm">{stock.name}</span>
                       <span className="text-[11px] text-slate-500 font-mono block">{stock.sku}</span>
+                      {stock.warehouseId && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 bg-violet-50 text-violet-700 border border-violet-200 rounded text-[10px] font-bold">
+                          {warehouseNames.get(stock.warehouseId) ?? 'Unknown location'}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4">
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px]">

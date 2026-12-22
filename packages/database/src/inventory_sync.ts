@@ -1,4 +1,4 @@
-import type { InventoryItem, Recipe, Supplier } from '@jamanvaar/types';
+import type { InventoryItem, Recipe, Supplier, Warehouse, InventorySettings } from '@jamanvaar/types';
 import { CollectionSync } from './collection_sync';
 import { db } from './db';
 
@@ -26,4 +26,11 @@ export const RecipeSync = new CollectionSync<Recipe & { updatedAt?: string }>(
 );
 export const SupplierSync = new CollectionSync<Supplier>(
   'jamanvaar_supplier_sync_v1', () => db.suppliers, r => typeof r.name === 'string' && r.name.length > 0
+);
+export const WarehouseSync = new CollectionSync<Warehouse>(
+  'jamanvaar_warehouse_sync_v1', () => db.warehouses, r => typeof r.name === 'string' && r.name.length > 0
+);
+/** A single-row "collection" (id is always 'default'), reusing CollectionSync's diffing and conflict resolution -- see LoyaltyProgramSettingsSync. */
+export const InventorySettingsSync = new CollectionSync<InventorySettings>(
+  'jamanvaar_inventory_settings_sync_v1', () => db.inventorySettings, r => Array.isArray(r.categories) && Array.isArray(r.units)
 );

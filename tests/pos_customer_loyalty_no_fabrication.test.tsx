@@ -63,7 +63,7 @@ describe('PosCustomersView cannot fabricate a loyalty-points balance on customer
     act(() => button('+ New Customer').click());
     const phoneInput = document.querySelector<HTMLInputElement>('input[type=tel]')!;
     act(() => setInputValue(phoneInput, '9876500000'));
-    act(() => button('Save & Attach to Order').click());
+    act(() => button('Save Customer').click());
 
     const created = db.customerAccounts.find((c) => c.phone === '9876500000');
     expect(created).toBeDefined();

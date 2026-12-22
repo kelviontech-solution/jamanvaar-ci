@@ -17,6 +17,7 @@ const ROUTE_AREAS: Array<{ prefix: string; area: Area }> = [
   { prefix: '/subscriptions', area: 'subscriptions' },
   { prefix: '/saas-management', area: 'subscriptions' },
   { prefix: '/plans', area: 'subscriptions' },
+  { prefix: '/product-modules', area: 'subscriptions' },
   { prefix: '/entitlements', area: 'subscriptions' },
   { prefix: '/feature-catalog', area: 'subscriptions' },
   { prefix: '/billing', area: 'billing' },
