@@ -251,6 +251,8 @@ interface CaptainState {
   /** Why the last sign-in was refused, in words for the person at the keypad (BUG-147). Null when there is nothing to say. */
   loginError: string | null;
   login: (pin: string) => Promise<boolean>;
+  /** The owner/manager password escape hatch: signs that person into the terminal directly, no local PIN involved. */
+  loginAsOwnerOrManager: (fullName: string, role: 'OWNER' | 'MANAGER') => void;
   logout: () => boolean;
   handover: (pin: string, note: string) => Promise<boolean>;
   setActiveTab: (tab: 'TABLES' | 'ORDERS' | 'FOOD_READY' | 'KOTS' | 'MESSAGES' | 'CUSTOMERS' | 'SHIFT' | 'REQUESTS') => void;
@@ -567,6 +569,41 @@ export const useCaptainStore = create<CaptainState>((set, get) => {
       return true;
     }
     return false;
+  },
+
+  loginAsOwnerOrManager: (fullName: string, role: 'OWNER' | 'MANAGER') => {
+    const roleId = role === 'OWNER' ? 'role-owner' : 'role-manager';
+    const now = new Date().toISOString();
+    const syntheticUser: User = {
+      id: `cloud-session-${role.toLowerCase()}`,
+      restaurantId: db.restaurant.id,
+      username: fullName,
+      fullName,
+      email: '',
+      roleId,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now
+    };
+    SessionPersistence.save('captain', {
+      userId: syntheticUser.id,
+      fullName: syntheticUser.fullName,
+      roleId: syntheticUser.roleId,
+      restaurantId: syntheticUser.restaurantId,
+      terminalId: getTerminalId('CAPTAIN')
+    });
+    set({
+      currentCaptain: profileFromUser(syntheticUser),
+      authStatus: 'AUTHENTICATED',
+      isLoggedIn: true,
+      activeShiftStartTime: now
+    });
+    AuditRepository.log({
+      action: 'CAPTAIN_LOGIN',
+      category: 'AUTH',
+      details: `${fullName} signed into Floor Handheld with the owner/manager password (not a staff PIN)`,
+      username: fullName
+    });
   },
 
   handover: async (pin, note) => {

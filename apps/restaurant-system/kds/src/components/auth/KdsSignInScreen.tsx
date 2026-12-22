@@ -37,6 +37,7 @@ export const KdsSignInScreen: React.FC<{
   const [ownerError, setOwnerError] = useState('');
   const [ownerAccessToken, setOwnerAccessToken] = useState<string | null>(null);
   const [ownerFullName, setOwnerFullName] = useState('');
+  const [ownerRole, setOwnerRole] = useState<'OWNER' | 'MANAGER'>('MANAGER');
 
   async function handleOwnerLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -50,6 +51,7 @@ export const KdsSignInScreen: React.FC<{
       }
       setOwnerAccessToken(result.accessToken);
       setOwnerFullName(result.user.fullName);
+      setOwnerRole(result.user.role === 'OWNER' ? 'OWNER' : 'MANAGER');
     } catch (err) {
       setOwnerError(err instanceof CloudApiError ? err.message : 'Could not sign in. Check this device\u2019s internet connection and try again.');
     } finally {
@@ -59,9 +61,9 @@ export const KdsSignInScreen: React.FC<{
 
   function continueAsOwner() {
     SessionPersistence.save('kds', {
-      userId: `cloud-session-owner`,
+      userId: `cloud-session-${ownerRole.toLowerCase()}`,
       fullName: ownerFullName,
-      roleId: 'role-owner',
+      roleId: ownerRole === 'OWNER' ? 'role-owner' : 'role-manager',
       restaurantId: db.restaurant.id,
       stationId: kdsStationSelection.toLowerCase().replace(/\s+/g, '-'),
       stationName: kdsStationSelection,

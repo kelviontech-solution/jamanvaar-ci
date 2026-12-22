@@ -54,6 +54,7 @@ export const App: React.FC = () => {
     selectedTable,
     isTableWorkspaceOpen,
     login,
+    loginAsOwnerOrManager,
     serveReadyForTable,
     setActiveTab,
     setTableFilter,
@@ -214,7 +215,7 @@ export const App: React.FC = () => {
   }
 
   if (!isLoggedIn) {
-    return <CaptainSignInScreen login={login} loginError={loginError} />;
+    return <CaptainSignInScreen login={login} loginError={loginError} loginAsOwnerOrManager={loginAsOwnerOrManager} />;
   }
 
   // =========================================================================

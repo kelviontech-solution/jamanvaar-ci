@@ -123,6 +123,51 @@ export const {
   leaseNumberBlock
 } = client;
 
+/**
+ * The owner/manager password escape hatch (design:
+ * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): same
+ * `tenant-auth login-owner` endpoint `pos-admin`/POS/KDS already use, `deviceType: 'CAPTAIN'`.
+ * `matchesThisRestaurant: false` means the credential is valid but belongs to a restaurant this
+ * physical tablet has never been activated for.
+ */
+export async function captainOwnerLogin(
+  restaurantCode: string,
+  password: string
+): Promise<
+  | { matchesThisRestaurant: true; accessToken: string; user: { fullName: string; role: string } }
+  | { matchesThisRestaurant: false }
+> {
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant-auth/login-owner`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      restaurantCode,
+      password,
+      deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
+      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceType: 'CAPTAIN',
+      adminOnly: true
+    })
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Sign-in failed (${res.status})`, res.status);
+  if (data.status !== 'LOGIN_SUCCESS') return { matchesThisRestaurant: false };
+  return { matchesThisRestaurant: true, accessToken: data.accessToken, user: data.user };
+}
+
+/** Releases this tablet from its current restaurant, then clears its local pairing. */
+export async function releaseCaptainTerminal(accessToken: string): Promise<void> {
+  const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+  if (!deviceId) throw new CloudApiError('This tablet is not activated', 400);
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant/me/devices/${deviceId}/release`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Could not release this tablet (${res.status})`, res.status);
+  resetTerminal();
+}
+
 /** Tell the cloud a JAMAN AI question was answered (usage + measured latency) and honour its daily limit. */
 export async function reportAiQueryNow(intent: string, latencyMs: number): Promise<void> {
   const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
