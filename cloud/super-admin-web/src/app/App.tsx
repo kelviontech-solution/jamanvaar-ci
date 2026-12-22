@@ -16,6 +16,7 @@ import { BranchDetailPage } from '../pages/Branches/BranchDetailPage';
 import { PlansListPage } from '../pages/Plans/PlansListPage';
 import { PlanDetailPage } from '../pages/Plans/PlanDetailPage';
 import { ProductModulesPage } from '../pages/ProductModules/ProductModulesPage';
+import { ProductBundlesPage } from '../pages/ProductBundles/ProductBundlesPage';
 import { SubscriptionsListPage } from '../pages/Subscriptions/SubscriptionsListPage';
 import { BillingPage } from '../pages/Billing/BillingPage';
 import { EntitlementsPage } from '../pages/Entitlements/EntitlementsPage';
@@ -90,6 +91,7 @@ export function App() {
               <Route path="/plans" element={page('PlansList', <PlansListPage />)} />
               <Route path="/plans/:id" element={page('PlanDetail', <PlanDetailPage />)} />
               <Route path="/product-modules" element={page('ProductModules', <ProductModulesPage />)} />
+              <Route path="/product-bundles" element={page('ProductBundles', <ProductBundlesPage />)} />
               <Route path="/qr-ordering" element={page('QrOrdering', <QrOrderingPage />)} />
               <Route path="/whatsapp-ordering" element={page('WhatsAppOrdering', <WhatsAppOrderingPage />)} />
               <Route path="/ai-assistant" element={page('AiAssistant', <AiAssistantPage />)} />

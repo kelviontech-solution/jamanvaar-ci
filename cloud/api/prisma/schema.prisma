@@ -437,6 +437,29 @@ model ProductModule {
   updatedAt    DateTime       @updatedAt
 }
 
+// ---------------------------------------------------------------------------
+// Named combination pricing ("Smart Restaurant", "JAMANVAAR 360", ...): a
+// curated set of ProductModule codes sold together at one fixed price,
+// cheaper than the sum of the member modules' own prices. Purely a pricing/
+// marketing construct, same spirit as ProductModule -- it has no effect on
+// provisioning by itself; assigning a bundle to a restaurant still goes
+// through the existing Subscription/ApplicationEntitlement mechanism, one
+// module at a time.
+// ---------------------------------------------------------------------------
+model ProductBundle {
+  id           String     @id @default(uuid())
+  name         String
+  description  String?
+  moduleCodes  String[] // ProductModule.code values this bundle includes
+  priceMonthly Int // paise
+  priceYearly  Int?
+  highlight    Boolean    @default(false) // show a "Most Popular" style badge
+  sortOrder    Int        @default(0)
+  status       PlanStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
 enum SubscriptionStatus {
   TRIAL
   ACTIVE

@@ -154,6 +154,27 @@ export interface RestaurantModulePricing {
   enabledAppCodes: AppCode[];
 }
 
+/** A named combination of ProductModule codes sold together at one fixed price — e.g. "POS +
+ * QR Ordering". separateTotal, savings, modules and features are computed server-side from the
+ * member modules' own current prices, never stored. */
+export interface ProductBundle {
+  id: string;
+  name: string;
+  description: string | null;
+  moduleCodes: string[];
+  priceMonthly: number;
+  priceYearly: number | null;
+  highlight: boolean;
+  sortOrder: number;
+  status: 'ACTIVE' | 'INACTIVE';
+  modules: ProductModule[];
+  separateTotal: number;
+  savings: number;
+  features: Pick<FeatureRecord, 'id' | 'code' | 'name' | 'description' | 'appCode'>[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FeatureCategoryRecord {
   id: string;
   code: string;
