@@ -97,7 +97,7 @@ export function AnnouncementsPage() {
             authored and withdrawn from here.
           </p>
         </div>
-        <Button variant="accent" onClick={() => setFormOpen((v) => !v)}>
+        <Button variant={formOpen ? 'ghost' : 'accent'} onClick={() => setFormOpen((v) => !v)}>
           {formOpen ? 'Cancel' : '+ New Announcement'}
         </Button>
       </div>
@@ -138,7 +138,6 @@ export function AnnouncementsPage() {
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button variant="ghost" onClick={() => setFormOpen(false)} disabled={submitting}>Cancel</Button>
               <Button variant="primary" onClick={handleCreate} disabled={submitting}>
                 {submitting ? 'Publishing…' : 'Publish'}
               </Button>

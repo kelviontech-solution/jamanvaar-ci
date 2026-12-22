@@ -110,7 +110,7 @@ export function IncidentsPage() {
             What broke, when, and how it was worked — a real paper trail instead of just the current "Platform Online" instant.
           </p>
         </div>
-        <Button variant="accent" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to open incidents"} onClick={() => setFormOpen((v) => !v)}>
+        <Button variant={formOpen ? 'ghost' : 'accent'} disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to open incidents"} onClick={() => setFormOpen((v) => !v)}>
           {formOpen ? 'Cancel' : '+ Open Incident'}
         </Button>
       </div>
@@ -141,7 +141,6 @@ export function IncidentsPage() {
               <textarea className="input" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What's known so far." />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button variant="ghost" onClick={() => setFormOpen(false)} disabled={submitting}>Cancel</Button>
               <Button variant="primary" onClick={handleOpen} disabled={submitting}>
                 {submitting ? 'Opening…' : 'Open Incident'}
               </Button>
