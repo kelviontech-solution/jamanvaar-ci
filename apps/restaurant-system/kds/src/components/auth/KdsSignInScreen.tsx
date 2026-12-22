@@ -49,9 +49,15 @@ export const KdsSignInScreen: React.FC<{
         setOwnerError('This terminal belongs to a different restaurant. Ask its current owner or manager to release it from here, or from Restaurant Admin, before activating it for this one.');
         return;
       }
+      // The server's login-owner call also accepts ACCOUNTANT (same adminOnly rule pos-admin
+      // uses), but an accountant login must never grant a manager-level kitchen-screen session.
+      if (result.user.role !== 'OWNER' && result.user.role !== 'MANAGER') {
+        setOwnerError('This login can\u2019t be used to sign in at a terminal. Ask an owner or manager.');
+        return;
+      }
       setOwnerAccessToken(result.accessToken);
       setOwnerFullName(result.user.fullName);
-      setOwnerRole(result.user.role === 'OWNER' ? 'OWNER' : 'MANAGER');
+      setOwnerRole(result.user.role);
     } catch (err) {
       setOwnerError(err instanceof CloudApiError ? err.message : 'Could not sign in. Check this device\u2019s internet connection and try again.');
     } finally {
