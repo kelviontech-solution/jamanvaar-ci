@@ -61,6 +61,57 @@ export function resetTerminal(): void {
   DeviceGate.reset();
 }
 
+/**
+ * The owner/manager password escape hatch (design:
+ * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): reuses the exact
+ * `tenant-auth login-owner` endpoint `pos-admin` already uses, with `deviceType: 'POS'` instead
+ * of `'POS_ADMIN'`. `matchesThisRestaurant: false` means the credential is valid but belongs to a
+ * restaurant this physical terminal has never been activated for — the caller shows a refusal,
+ * never activates anything from it.
+ */
+export async function posOwnerLogin(
+  restaurantCode: string,
+  password: string
+): Promise<
+  | { matchesThisRestaurant: true; accessToken: string; user: { fullName: string; role: string } }
+  | { matchesThisRestaurant: false }
+> {
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant-auth/login-owner`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      restaurantCode,
+      password,
+      deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
+      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceType: 'POS',
+      adminOnly: true
+    })
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Sign-in failed (${res.status})`, res.status);
+  if (data.status !== 'LOGIN_SUCCESS') return { matchesThisRestaurant: false };
+  return { matchesThisRestaurant: true, accessToken: data.accessToken, user: data.user };
+}
+
+/**
+ * Releases this terminal from its current restaurant (an owner/manager who just signed in via
+ * `posOwnerLogin` authorizing it), then clears its local pairing — any restaurant's activation key
+ * can claim it next. `accessToken` is the one `posOwnerLogin` just returned; it is used for this one
+ * follow-up call and never persisted.
+ */
+export async function releasePosTerminal(accessToken: string): Promise<void> {
+  const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+  if (!deviceId) throw new CloudApiError('This terminal is not activated', 400);
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant/me/devices/${deviceId}/release`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Could not release this terminal (${res.status})`, res.status);
+  resetTerminal();
+}
+
 export async function activatePosDevice(code: string): Promise<void> {
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see @jamanvaar/sync's device_identity.ts.

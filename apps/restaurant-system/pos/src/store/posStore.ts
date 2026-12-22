@@ -131,6 +131,8 @@ interface PosState {
 
   // Data Actions
   loginWithPin: (pin: string, userId: string) => Promise<{ success: boolean; error?: string }>;
+  /** The owner/manager password escape hatch: signs that person into the terminal directly, no local PIN involved. */
+  loginAsOwnerOrManager: (fullName: string, role: 'OWNER' | 'MANAGER') => void;
   logout: () => void;
   /** Called once on app start to restore persisted session (no PIN required) */
   restoreSession: () => void;
@@ -741,6 +743,37 @@ export const usePosStore = create<PosState>((set, get) => {
       }
 
       return { success: false, error: 'Invalid 4-digit PIN' };
+    },
+
+    loginAsOwnerOrManager: (fullName: string, role: 'OWNER' | 'MANAGER') => {
+      const roleId = role === 'OWNER' ? 'role-owner' : 'role-manager';
+      const now = new Date().toISOString();
+      const user: User = {
+        id: `cloud-session-${role.toLowerCase()}`,
+        restaurantId: db.restaurant.id,
+        username: fullName,
+        fullName,
+        email: '',
+        roleId,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now
+      };
+      SessionPersistence.save('pos', {
+        userId: user.id,
+        fullName: user.fullName,
+        roleId: user.roleId,
+        restaurantId: user.restaurantId,
+        terminalId: get().posTerminalId,
+        activeTab: get().activeTab
+      });
+      set({ currentUser: user, authStatus: 'AUTHENTICATED', isAuthenticated: true, isLocked: false });
+      AuditRepository.log({
+        action: 'LOGIN_SUCCESS',
+        category: 'AUTH',
+        details: `${fullName} signed into POS Terminal with the owner/manager password (not a staff PIN)`,
+        username: fullName
+      });
     },
 
     logout: () => {

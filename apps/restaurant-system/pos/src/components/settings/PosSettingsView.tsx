@@ -10,6 +10,7 @@ import { sound, ConnectionPanel, type SoundVolume, SettingsPageHeader, SettingsT
 import { DisplaySizeCard } from './DisplaySizeCard';
 import { DetectedPrintersPanel } from './DetectedPrintersPanel';
 import { DeviceRecoveryPanel } from './DeviceRecoveryPanel';
+import { ReleaseTerminalPanel } from './ReleaseTerminalPanel';
 import { InterruptedOperationRecoveryPanel } from './InterruptedOperationRecoveryPanel';
 import { Settings, Printer, Server, Wifi, WifiOff, Database, RefreshCw, CheckCircle2, Sliders, FileText, HardDrive, ChefHat, Award, KeyRound, Building, Check, Sparkles, Smartphone, Zap, Banknote, QrCode, ChevronDown, ChevronUp, Bot, BarChart3, Network, UtensilsCrossed, LayoutGrid, Package, Users, Volume2, VolumeX } from 'lucide-react';
 
@@ -868,7 +869,7 @@ ESC/POS Command Engine Verified OK
       {/* TAB 2: LOCAL DB & SYNC */}
       {activeSettingsTab === 'DATABASE' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {isManagerOrAboveRole(currentUser) && <div className="lg:col-span-2 space-y-4"><InterruptedOperationRecoveryPanel/><DeviceRecoveryPanel/></div>}
+          {isManagerOrAboveRole(currentUser) && <div className="lg:col-span-2 space-y-4"><InterruptedOperationRecoveryPanel/><DeviceRecoveryPanel/><ReleaseTerminalPanel/></div>}
           <div className="bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
