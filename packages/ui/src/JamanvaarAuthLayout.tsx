@@ -283,7 +283,11 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
   // A badge is a claim. With no health URL and no connection state from the caller there is nothing
   // to base "Connected" on, so say nothing rather than show a green pill that was never checked.
   const hasConnectionSignal = !!healthCheckUrl || isLocalCoreConnected !== undefined || isLocalCoreUnauthorized;
-  const showCoreBadge = hasConnectionSignal && (!!onPairLocalCore || appIdentity !== 'ADMIN' || !apiBadgeConnected);
+  // "Local Core" is internal sync-architecture language that meant nothing to staff at a login
+  // screen and only ever caused confusion ("Not paired", "Pair" button on a screen nobody but
+  // Super Admin's own ops staff should be managing pairing from). Super Admin's own distinct
+  // "Cloud API: Unreachable" reading — a genuine ops signal — still shows when the cloud is down.
+  const showCoreBadge = appIdentity === 'SUPER_ADMIN' && hasConnectionSignal && !apiBadgeConnected;
   const [pairingOpen, setPairingOpen] = useState(false);
 
   const defaultCapabilities: JamanvaarCapabilityItem[] = [
