@@ -190,6 +190,63 @@ export function OfflinePolicyPage() {
         )}
       </Card>
 
+      {/* At-a-glance summary — the four numbers that matter, before any of the dense prose below. */}
+      <div className="stat-grid" style={{ marginBottom: 20 }}>
+        <Card className="stat-tile">
+          <div className="stat-tile-top">
+            <div className="stat-label">Approaching Limit</div>
+            <div className="stat-tile-icon stat-tile-icon-amber">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+          <div>
+            <div className="stat-value">{approachingExpiry.length}</div>
+            <div className="stat-sub">Silent {policy.warnAfterDays}+ days — still working</div>
+          </div>
+        </Card>
+
+        <Card className="stat-tile">
+          <div className="stat-tile-top">
+            <div className="stat-label">Locked Right Now</div>
+            <div className="stat-tile-icon" style={{ background: 'var(--jv-error-soft)', color: 'var(--jv-error-text)' }}>
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+          </div>
+          <div>
+            <div className="stat-value" style={{ color: lockedOffline.length > 0 ? 'var(--jv-error-text)' : undefined }}>{lockedOffline.length}</div>
+            <div className="stat-sub">Not working until reconnected or extended</div>
+          </div>
+        </Card>
+
+        <Card className="stat-tile">
+          <div className="stat-tile-top">
+            <div className="stat-label">Active Extensions</div>
+            <div className="stat-tile-icon stat-tile-icon-green">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+          </div>
+          <div>
+            <div className="stat-value">{extensions.filter((e) => e.status === 'ACTIVE').length}</div>
+            <div className="stat-sub">{extensions.length} issued in total</div>
+          </div>
+        </Card>
+
+        <Card className="stat-tile">
+          <div className="stat-tile-top">
+            <div className="stat-label">Certificate Signing</div>
+            <div className={`stat-tile-icon ${signing?.configured ? 'stat-tile-icon-blue' : ''}`} style={!signing?.configured ? { background: 'var(--jv-error-soft)', color: 'var(--jv-error-text)' } : undefined}>
+              <KeyRound className="w-5 h-5" />
+            </div>
+          </div>
+          <div>
+            <div className="stat-value" style={{ fontSize: 18, color: signing?.configured ? 'var(--jv-success-text)' : 'var(--jv-error-text)' }}>
+              {signing === null ? 'Checking…' : signing.configured ? 'Ready' : 'Not set up'}
+            </div>
+            <div className="stat-sub">{signing?.configured ? 'Extensions can be issued' : 'See the notice below'}</div>
+          </div>
+        </Card>
+      </div>
+
       {signing?.configured === false && (
         <div className="signing-status-card signing-status-card-error" role="alert">
           <AlertTriangle className="w-5 h-5" style={{ flexShrink: 0 }} />
@@ -246,10 +303,41 @@ export function OfflinePolicyPage() {
       )}
 
       {lockedOffline.length > 0 && (
-        <div className="banner banner-error" role="alert" style={{ marginBottom: 24 }}>
-          <strong>{lockedOffline.length} terminal(s) are past the {policy.offlineGraceDays}-day offline limit and locked</strong> (no extension covers them):{' '}
-          {lockedOffline.slice(0, 8).map((d) => `${d.restaurant?.name ?? 'Unknown'} (${d.name ?? d.type}, last seen ${d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString() : 'never'})`).join('; ')}
-          {lockedOffline.length > 8 ? ` and ${lockedOffline.length - 8} more` : ''}.
+        <div style={{ background: 'var(--jv-error-soft)', border: '1.5px solid var(--jv-error)', borderRadius: 12, padding: '16px 20px', marginBottom: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <ShieldAlert className="w-5 h-5" style={{ color: 'var(--jv-error-text)' }} />
+            <strong style={{ color: 'var(--jv-error-text)', fontSize: 14 }}>
+              {lockedOffline.length} terminal(s) past the {policy.offlineGraceDays}-day limit — locked, not working right now
+            </strong>
+          </div>
+          <p style={{ margin: '0 0 12px', color: 'var(--jv-error-text)', fontSize: 13 }}>
+            No extension currently covers these. Each resumes the moment it reconnects — or grant an extension now if the outage will continue.
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {lockedOffline.slice(0, 12).map((d) => (
+              <div
+                key={d.id}
+                style={{
+                  background: 'var(--jv-surface-card)',
+                  border: '1px solid var(--jv-error)',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  fontSize: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
+                <span><strong>{d.restaurant?.name ?? 'Unknown'}</strong> ({d.name ?? d.type})</span>
+                <span style={{ color: 'var(--jv-error-text)' }}>Last seen {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString() : 'Never'}</span>
+              </div>
+            ))}
+            {lockedOffline.length > 12 && (
+              <div style={{ display: 'flex', alignItems: 'center', fontSize: 12, color: 'var(--jv-error-text)', fontWeight: 700, padding: '0 4px' }}>
+                +{lockedOffline.length - 12} more
+              </div>
+            )}
+          </div>
         </div>
       )}
 
