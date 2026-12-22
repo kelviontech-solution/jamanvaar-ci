@@ -211,12 +211,6 @@ ESC/POS Command Engine Verified OK
       {licenseFeedback && <SettingsFeedback kind="success">{licenseFeedback}</SettingsFeedback>}
       {licenseError && <SettingsFeedback kind="error">{licenseError}</SettingsFeedback>}
 
-      {activeSettingsTab === 'HARDWARE' && (
-        <div className="bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs shrink-0">
-          <h2 className="text-sm font-bold text-jaman-navy mb-3">Connection &amp; diagnostics</h2>
-          <ConnectionPanel appVersion={typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'} />
-        </div>
-      )}
       {activeSettingsTab === 'HARDWARE' && <DisplaySizeCard />}
       {activeSettingsTab === 'HARDWARE' && <DisplayPreferences />}
 
@@ -892,6 +886,10 @@ ESC/POS Command Engine Verified OK
       {activeSettingsTab === 'DATABASE' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {isManagerOrAboveRole(currentUser) && <div className="lg:col-span-2 space-y-4"><InterruptedOperationRecoveryPanel/><DeviceRecoveryPanel/><ReleaseTerminalPanel/></div>}
+          <div className="lg:col-span-2 bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs shrink-0">
+            <h2 className="text-sm font-bold text-jaman-navy mb-3">Connection &amp; diagnostics</h2>
+            <ConnectionPanel appVersion={typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'} />
+          </div>
           <div className="bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">

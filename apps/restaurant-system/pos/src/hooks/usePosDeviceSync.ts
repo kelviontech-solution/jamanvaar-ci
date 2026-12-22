@@ -1,6 +1,18 @@
 import { useEffect } from 'react';
 import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, onAppResume } from '@jamanvaar/sync';
-import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements } from '../cloud/cloudClient';
+import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements, pushDeviceBackup } from '../cloud/cloudClient';
+import { db } from '@jamanvaar/database';
+
+/**
+ * Silent, automatic protection for whatever is only on this device (today's not-yet-synced orders,
+ * local settings) — no owner-managed passphrase anywhere. A quiet no-op offline, mid-checkout, or
+ * without SQLite storage; failures are swallowed the same way the other background syncs are.
+ */
+const pushAutomaticDeviceBackup = () => {
+  void db.exportLocalRecoverySnapshotForAutomaticBackup()
+    .then((snapshot) => (snapshot ? pushDeviceBackup(snapshot) : undefined))
+    .catch(() => {});
+};
 
 /**
  * Wires the real cloud sync bridge once this terminal is activated -- without this, orders would
@@ -64,6 +76,7 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
     // all, so a UPI QR enabled in Settings showed correctly in Admin's own receipt preview and on
     // Kiosk (which does call this), yet never reached the actual bill printed at the counter.
     void syncKioskConfiguration().catch(() => {});
+    pushAutomaticDeviceBackup();
 
     // Orders, kitchen tickets and table states are time-critical: every few seconds. The
     // heavier snapshots (CRM, menu) and the heartbeat keep the slower cadence.
@@ -88,6 +101,9 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
       void syncRestaurantIdentity();
       void syncKioskConfiguration().catch(() => {});
     }, 15000);
+    // Not time-critical, and a full local snapshot is heavier than the other syncs here, so it
+    // gets its own slow, independent cadence rather than riding the 15s tier.
+    const backupInterval = setInterval(pushAutomaticDeviceBackup, 5 * 60 * 1000);
 
     // Waking the terminal (screen unlocked, network back, tab visible again) catches up at once: no refresh needed.
     const stopResume = onAppResume(() => {
@@ -101,6 +117,7 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
       stopLocalChanges();
       clearInterval(orderInterval);
       clearInterval(interval);
+      clearInterval(backupInterval);
       stopResume();
     };
   }, [isDeviceActivated]);

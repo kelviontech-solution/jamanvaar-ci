@@ -1740,6 +1740,17 @@ export class JamanvaarDatabase {
     return protectRecovery(await this.store.exportRecovery(this.localRecoveryScope()), passphrase);
   }
 
+  /**
+   * The same local-only snapshot as exportProtectedLocalRecovery, but unencrypted here: this is for the
+   * automatic cloud backup path only, sent straight over this device's own authenticated connection
+   * (the cloud API encrypts it at rest on arrival — see DeviceBackupsController). No passphrase exists
+   * for this path, so there is nothing for a restaurant owner to set, remember or lose.
+   */
+  public async exportLocalRecoverySnapshotForAutomaticBackup(): Promise<DurableRecoverySnapshot | null> {
+    if (this.financialBusy || !this.store?.exportRecovery) return null;
+    return this.store.exportRecovery(this.localRecoveryScope());
+  }
+
   /** A business JSON import must never replace live financial/replay history or tenant ownership. */
   public async assertOperationalRestoreSafe(snapshot: Record<string, unknown>): Promise<void> {
     if (this.financialBusy) throw new Error('Finish or recover the pending checkout before restoring data.');

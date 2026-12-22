@@ -579,14 +579,16 @@ export function BackupsPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {restorePreviewJob?.previewSummary?.restorableInCloud ? (
               <div className="banner" role="note">
-                <strong>What restoring does:</strong> it first takes a fresh snapshot of the restaurant as it is now, then puts the
-                menu/data records and orders listed below back into the cloud. The restaurant&apos;s terminals pick them up on their next sync.
-                {' '}It does <strong>not</strong> touch: {(restorePreviewJob.previewSummary.notRestored as string[]).join(', ')}.
-                <br />
-                <strong>Conflict handling:</strong> every record in this backup unconditionally overwrites whatever is there now —
-                including any order or edit made after this backup was taken. This is a full rollback for the records it covers, not a merge.
-                <br />
-                <strong>Target:</strong> {restorePreviewJob.previewSummary.targetEnvironment}
+                <span>
+                  <strong>What restoring does:</strong> it first takes a fresh snapshot of the restaurant as it is now, then puts the
+                  menu/data records and orders listed below back into the cloud. The restaurant&apos;s terminals pick them up on their next sync.
+                  {' '}It does <strong>not</strong> touch: {(restorePreviewJob.previewSummary.notRestored as string[]).join(', ')}.
+                  <br />
+                  <strong>Conflict handling:</strong> every record in this backup unconditionally overwrites whatever is there now —
+                  including any order or edit made after this backup was taken. This is a full rollback for the records it covers, not a merge.
+                  <br />
+                  <strong>Target:</strong> {restorePreviewJob.previewSummary.targetEnvironment}
+                </span>
               </div>
             ) : restorePreviewJob ? (
               <div className="banner banner-error" role="note">

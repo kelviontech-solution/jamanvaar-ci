@@ -144,6 +144,18 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
       await sendHeartbeat({ apiBase, deviceToken, appVersion, restaurantId, deviceId });
     },
 
+    /**
+     * Pushes this terminal's own local-only data (today's not-yet-synced orders, local settings) to the
+     * cloud as an automatic, silent backup — so a restaurant owner never has to manage a passphrase or
+     * remember to download anything. The server stores and encrypts it on its own; this terminal only
+     * ever uploads, never reads it back. A quiet no-op while offline or not yet activated.
+     */
+    async pushDeviceBackup(data: unknown): Promise<void> {
+      const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
+      if (!deviceToken) return;
+      await deviceFetch('/api/v1/devices/me/backups', { method: 'POST', body: JSON.stringify({ data }) });
+    },
+
     /** Picks up a restaurant-identity edit made on another device (or by Super Admin). */
     async syncRestaurantIdentity(): Promise<void> {
       const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);

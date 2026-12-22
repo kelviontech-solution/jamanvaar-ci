@@ -40,7 +40,8 @@ export const {
   pullEntitySync,
   reportHeartbeat,
   syncRestaurantIdentity,
-  leaseNumberBlock
+  leaseNumberBlock,
+  pushDeviceBackup
 } = client;
 
 /**

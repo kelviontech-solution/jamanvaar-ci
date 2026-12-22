@@ -138,6 +138,32 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       d.lastSeenAt ? new Date(d.lastSeenAt as string).toLocaleDateString('en-IN') : 'Never'
     ]));
 
+    const orders = Array.isArray(snapshot.syncedOrders) ? (snapshot.syncedOrders as Array<Record<string, unknown>>) : [];
+    const settledOrders = orders.filter((o) => !['CANCELLED', 'REFUNDED', 'DRAFT'].includes(String(o.status ?? '')));
+    const totalRevenuePaise = settledOrders.reduce((sum, o) => sum + Number(o.totalAmount ?? 0), 0);
+    const byOrderType = new Map<string, number>();
+    for (const o of settledOrders) byOrderType.set(String(o.orderType ?? 'OTHER'), (byOrderType.get(String(o.orderType ?? 'OTHER')) ?? 0) + 1);
+    sectionTitle(doc, 'Sales Summary', settledOrders.length);
+    doc.font('Helvetica').fontSize(9).fillColor(navy);
+    doc.text(`Total revenue (settled orders): Rs. ${(totalRevenuePaise / 100).toFixed(2)}`);
+    doc.text(`Settled orders: ${settledOrders.length} of ${orders.length} total in this snapshot`);
+    if (byOrderType.size > 0) doc.text(`By order type: ${[...byOrderType.entries()].map(([type, count]) => `${type} (${count})`).join(', ')}`);
+    doc.moveDown(0.8);
+
+    const customerEntities = (Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [])
+      .filter((e) => e.entityType === 'CUSTOMER');
+    sectionTitle(doc, 'Customers', customerEntities.length);
+    if (customerEntities.length === 0) emptyNote(doc);
+    else table(doc, [
+      { label: 'Name', width: 190 }, { label: 'Phone', width: 140 }, { label: 'Loyalty Points', width: 110 }, { label: 'Last Updated', width: 55 }
+    ], customerEntities.map((e) => {
+      const c = (e.payload ?? {}) as Record<string, unknown>;
+      return [
+        String(c.name ?? 'Valued Guest'), String(c.phone ?? ''), String(c.loyaltyPoints ?? 0),
+        c.updatedAt ? new Date(c.updatedAt as string).toLocaleDateString('en-IN') : '—'
+      ];
+    }));
+
     const subs = Array.isArray(snapshot.subscriptions) ? (snapshot.subscriptions as Array<Record<string, unknown>>) : [];
     sectionTitle(doc, 'Subscriptions', subs.length);
     if (subs.length === 0) emptyNote(doc);
@@ -155,14 +181,14 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       { label: 'Application', width: 300 }, { label: 'Enabled', width: 195 }
     ], ents.map((e) => [String(e.appCode ?? ''), e.enabled ? 'Yes' : 'No']));
 
-    const entities = Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [];
+    const entities = (Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [])
+      .filter((e) => e.entityType !== 'CUSTOMER'); // customers get their own readable section above, not this raw technical list
     sectionTitle(doc, 'Synced Menu / Data Records', entities.length);
     if (entities.length === 0) emptyNote(doc);
     else table(doc, [
       { label: 'Entity Type', width: 140 }, { label: 'External ID', width: 220 }, { label: 'Sync Version', width: 135 }
     ], entities.map((e) => [String(e.entityType ?? ''), String(e.externalId ?? ''), String(e.syncVersion ?? '')]));
 
-    const orders = Array.isArray(snapshot.syncedOrders) ? (snapshot.syncedOrders as Array<Record<string, unknown>>) : [];
     sectionTitle(doc, 'Synced Orders', orders.length);
     if (orders.length === 0) emptyNote(doc);
     else table(doc, [
