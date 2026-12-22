@@ -20,6 +20,7 @@ import { useKioskConfirmationReturn } from './useKioskConfirmationReturn';
 import { cancelAbandonedKioskDraft } from './kioskOrderLifecycle';
 import { commitKioskDraft, commitKioskAdmission, commitKioskQuote } from './kioskAdmission';
 import { activateKioskDevice, resolveRestaurantByCode, syncRestaurantIdentity, RESTAURANT_CODE_RE, isKioskDeviceConnected, getKioskDeviceId, getKioskRestaurantId, createPaymentOrder, createPaymentQr, markPaymentFulfilled, claimKitchenTicket, savePendingPayment, loadPendingPayment, clearPendingPayment, getPaymentOrderStatus, emailReceipt, whatsappReceipt, pushOrderSync, pullOrderSync, reportHeartbeat, reportCustomerAiQuery, pushEntitySync, pullEntitySync, CloudApiError, type CartLinePayload, leaseNumberBlock, verifyManagerPin } from './cloud/cloudClient';
+import { kioskOwnerLogin, releaseKioskTerminal } from './cloud/cloudClient';
 import { AuditRepository, ComboRepository, CouponRepository, CustomerRepository, db, KeyValueStore, FeedbackRepository, KioskDisplaySettingsRepository, KioskRepository, KOTRepository, MenuRepository, OrderRepository, ReceiptRepository, ServiceMessages, ServiceRequestRepository, TableRepository, WelcomeScreenSettingsRepository, RestaurantIdentityRepository, KioskLocalPrinterRepository } from '@jamanvaar/database';
 import { KioskPrinterSettingsModal } from './KioskPrinterSettingsModal';
 import { CartItem, ChatMessage, ComboDeal, Coupon, CustomerAccount, DiningTable, KioskDevice, LoyaltyReward, MenuItem, NetworkState, Order, OrderType, PaymentMethod, PaymentStatus, SelectedModifier, VoiceLanguage } from '@jamanvaar/types';
@@ -533,6 +534,33 @@ export default function KioskUserApp() {
   // can ask the guest to confirm their identity -- before the Redeem button will do anything.
   const [loyaltyRedemptionApproved, setLoyaltyRedemptionApproved] = useState(false);
   const [isKioskPrinterSettingsOpen, setIsKioskPrinterSettingsOpen] = useState(false);
+  // Release this kiosk from its current restaurant (design:
+  // docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md). Reached from
+  // Staff Mode (already manager-PIN-gated), but the PIN alone cannot authorize the server-side
+  // release -- it still needs the owner/manager's real cloud password.
+  const [isReleaseKioskOpen, setIsReleaseKioskOpen] = useState(false);
+  const [releaseRestaurantCode, setReleaseRestaurantCode] = useState('');
+  const [releasePassword, setReleasePassword] = useState('');
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState('');
+  const handleReleaseKiosk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReleaseBusy(true);
+    setReleaseError('');
+    try {
+      const result = await kioskOwnerLogin(releaseRestaurantCode.trim(), releasePassword);
+      if (!result.matchesThisRestaurant) {
+        setReleaseError('That ID and password do not match this kiosk\u2019s restaurant.');
+        return;
+      }
+      await releaseKioskTerminal(result.accessToken);
+      window.location.reload();
+    } catch (err) {
+      setReleaseError(err instanceof CloudApiError ? err.message : 'Could not release this kiosk. Check this device\u2019s internet connection and try again.');
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
   // Software update: the "Version X is available" banner never shows to a guest (see
   // PlatformNoticeBanner's guest-audience check) -- it's reached from here instead, inside Staff
   // Mode, where it belongs (a customer has no way to act on it anyway).
@@ -4283,10 +4311,42 @@ export default function KioskUserApp() {
             {availableUpdate ? `Update Available (v${availableUpdate.latestVersion})` : 'Software Update'}
             {availableUpdate && <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-emerald-500" />}
           </Button>
+          <Button
+            variant="ghost"
+            className="w-full justify-center !text-rose-700"
+            onClick={() => { setIsStaffActionMenuOpen(false); setIsReleaseKioskOpen(true); setReleaseError(''); }}
+          >
+            Release This Kiosk&hellip;
+          </Button>
           <Button variant="ghost" className="w-full justify-center" onClick={() => setIsStaffActionMenuOpen(false)}>
             {kioskCopy("screen_cancel_19766e", "Cancel")}
           </Button>
         </div>
+      </Modal>
+
+      {/* MODAL: RELEASE THIS KIOSK -- design: docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md.
+          Reached from the manager-PIN-gated Staff Mode menu above, but the PIN alone cannot
+          authorize the release -- this still confirms with the owner/manager's real cloud password. */}
+      <Modal isOpen={isReleaseKioskOpen} onClose={() => setIsReleaseKioskOpen(false)} title="Release This Kiosk">
+        <form onSubmit={handleReleaseKiosk} className="space-y-3 py-2">
+          <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
+            This kiosk will stop working for {db.restaurant.name}. Any restaurant's
+            activation key can then claim it. Confirm with the owner or manager password to continue.
+          </p>
+          <label className="block text-sm font-semibold">Restaurant ID
+            <input type="text" autoComplete="off" value={releaseRestaurantCode} onChange={(e) => { setReleaseRestaurantCode(e.target.value); setReleaseError(''); }} className="mt-1 block w-full min-h-11 rounded-xl border border-jaman-border px-3" />
+          </label>
+          <label className="block text-sm font-semibold">Owner or manager password
+            <input type="password" autoComplete="current-password" value={releasePassword} onChange={(e) => { setReleasePassword(e.target.value); setReleaseError(''); }} className="mt-1 block w-full min-h-11 rounded-xl border border-jaman-border px-3" />
+          </label>
+          {releaseError && <p role="alert" className="text-sm rounded-xl p-3 bg-rose-50 text-rose-800">{releaseError}</p>}
+          <div className="flex gap-3 justify-end">
+            <Button type="button" variant="ghost" onClick={() => setIsReleaseKioskOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="accent" disabled={releaseBusy || !releaseRestaurantCode.trim() || !releasePassword}>
+              {releaseBusy ? 'Releasing\u2026' : 'Release Kiosk'}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* MODAL: STAFF-TRIGGERED SOFTWARE UPDATE -- the real in-place Tauri updater

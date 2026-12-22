@@ -176,6 +176,52 @@ export async function activateKioskDevice(code: string, expectedRestaurantId?:st
   return { restaurantId: data.restaurantId, deviceId: data.device.id, branding: data.restaurant ?? null };
 }
 
+/**
+ * The owner/manager password escape hatch (design:
+ * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): same `tenant-auth
+ * login-owner` endpoint every other app uses, `deviceType: 'KIOSK'`. The kiosk's own manager PIN
+ * (verifyManagerPin above) only proves someone has that PIN, never a real cloud session — it
+ * cannot authorize a server-side release by itself, so releasing still needs this real owner
+ * login even when reached from the manager-PIN-gated Staff Mode menu.
+ */
+export async function kioskOwnerLogin(
+  restaurantCode: string,
+  password: string
+): Promise<
+  | { matchesThisRestaurant: true; accessToken: string; user: { fullName: string; role: string } }
+  | { matchesThisRestaurant: false }
+> {
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant-auth/login-owner`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      restaurantCode,
+      password,
+      deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
+      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceType: 'KIOSK',
+      adminOnly: true
+    })
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Sign-in failed (${res.status})`, res.status);
+  if (data.status !== 'LOGIN_SUCCESS') return { matchesThisRestaurant: false };
+  return { matchesThisRestaurant: true, accessToken: data.accessToken, user: data.user };
+}
+
+/** Releases this kiosk from its current restaurant, then clears its local pairing. */
+export async function releaseKioskTerminal(accessToken: string): Promise<void> {
+  const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+  if (!deviceId) throw new CloudApiError('This kiosk is not activated', 400);
+  const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant/me/devices/${deviceId}/release`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok) throw new CloudApiError(data?.message ?? `Could not release this kiosk (${res.status})`, res.status);
+  resetTerminal();
+}
+
 export function deviceFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getKioskDeviceToken();
   if (!token) return Promise.reject(new CloudApiError('Device not activated', 401));
