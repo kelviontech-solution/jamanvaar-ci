@@ -3,9 +3,9 @@ import { useStaffLanguage } from './StaffLanguage';
 import {FullTrainingSandbox} from './FullTrainingSandbox';
 
 /** Deliberately owns no repository, network, printing or payment capability. */
-export function StaffPracticePanel() {
+export function StaffPracticePanel({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const {t} = useStaffLanguage();
-  const [open, setOpen] = useState(false); const [stage, setStage] = useState(0);
+  const [open, setOpen] = useState(defaultOpen); const [stage, setStage] = useState(0);
   const [count, setCount] = useState(0); const [tender, setTender] = useState('Cash');
   const titles = ['Choose a practice dish', 'Review the practice order', 'Prepare the practice order', 'Serve the practice order', 'Collect the practice payment', 'Practice completed'];
   const actions = ['Add practice dish', 'Send practice KOT', 'Mark practice ready', 'Mark practice served', 'Confirm practice collection'];

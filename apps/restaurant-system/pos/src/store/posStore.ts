@@ -22,7 +22,8 @@ export type PosTab =
   | 'DAYS'
   | 'REPORTS'
   | 'INVENTORY'
-  | 'SETTINGS';
+  | 'SETTINGS'
+  | 'TRAINING';
 
 export interface DeliveryDetails {
   name: string;

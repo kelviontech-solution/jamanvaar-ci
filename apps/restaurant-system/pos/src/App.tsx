@@ -25,6 +25,7 @@ import { PosShiftAndCashView } from './components/shift/PosShiftAndCashView';
 import { PosReportsView } from './components/reports/PosReportsView';
 import { PosDayHistoryView } from './components/days/PosDayHistoryView';
 import { PosSettingsView } from './components/settings/PosSettingsView';
+import { PosTrainingView } from './components/training/PosTrainingView';
 import { PosInventoryView } from './components/inventory/PosInventoryView';
 import { PosPaymentModal } from './components/payment/PosPaymentModal';
 import { PosHoldModal } from './components/cart/PosHoldModal';
@@ -302,6 +303,7 @@ export const App: React.FC = () => {
           {activeTab === 'DAYS' && <PosDayHistoryView />}
           {activeTab === 'REPORTS' && <PosReportsView />}
           {activeTab === 'INVENTORY' && <PosInventoryView />}
+          {activeTab === 'TRAINING' && <PosTrainingView />}
           {activeTab === 'SETTINGS' && <PosSettingsView />}
         </main>
       </div>

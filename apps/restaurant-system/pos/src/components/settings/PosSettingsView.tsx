@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DisplayPreferences, StaffPracticePanel } from '@jamanvaar/ui';
+import { DisplayPreferences } from '@jamanvaar/ui';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
 import { db, PrintQueueRepository, LicenseRepository } from '@jamanvaar/database';
 import { applyLicenseCertificate } from '@jamanvaar/business';
@@ -12,7 +12,10 @@ import { DetectedPrintersPanel } from './DetectedPrintersPanel';
 import { DeviceRecoveryPanel } from './DeviceRecoveryPanel';
 import { ReleaseTerminalPanel } from './ReleaseTerminalPanel';
 import { InterruptedOperationRecoveryPanel } from './InterruptedOperationRecoveryPanel';
-import { Settings, Printer, Server, Wifi, WifiOff, Database, RefreshCw, CheckCircle2, Sliders, FileText, HardDrive, ChefHat, Award, KeyRound, Building, Check, Sparkles, Smartphone, Zap, Banknote, QrCode, ChevronDown, ChevronUp, Bot, BarChart3, Network, UtensilsCrossed, LayoutGrid, Package, Users, Volume2, VolumeX } from 'lucide-react';
+import { PosReportPreviewModal } from '../reports/PosReportPreviewModal';
+import type { ReportDesign } from '../../services/pdfReportBuilder';
+import { SAMPLE_REPORT_DATA } from './sampleReportPreview';
+import { Settings, Printer, Server, Wifi, WifiOff, Database, RefreshCw, CheckCircle2, Sliders, FileText, HardDrive, ChefHat, Award, KeyRound, Building, Check, Sparkles, Smartphone, Zap, Banknote, QrCode, ChevronDown, ChevronUp, Bot, BarChart3, Network, UtensilsCrossed, LayoutGrid, Package, Users, Volume2, VolumeX, Eye } from 'lucide-react';
 
 export const PosSettingsView: React.FC = () => {
   const {
@@ -55,6 +58,9 @@ export const PosSettingsView: React.FC = () => {
 
   // Report Branding & Configuration State
   const [reportDefaultDesign, setReportDefaultDesign] = useState<'CLASSIC' | 'MODERN' | 'COMPACT' | 'STATEMENT' | 'BRANDED'>('CLASSIC');
+  // So the choice isn't just reading five similar-sounding descriptions — a real rendered preview, with
+  // sample numbers, same as the actual Report Preview & Export Studio every real report already opens in.
+  const [previewDesign, setPreviewDesign] = useState<ReportDesign | null>(null);
   const [businessCutoffTime, setBusinessCutoffTime] = useState('05:00 AM');
   const [reportIncludeLogo, setReportIncludeLogo] = useState(true);
   const [reportIncludeCashier, setReportIncludeCashier] = useState(true);
@@ -176,7 +182,6 @@ ESC/POS Command Engine Verified OK
 
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-y-auto select-none space-y-5">
-      <StaffPracticePanel/>
       {/* Page header + section tabs (shared Settings primitives) */}
       <div className="space-y-3 shrink-0">
         <SettingsPageHeader
@@ -338,25 +343,42 @@ ESC/POS Command Engine Verified OK
                   { id: 'STATEMENT', name: 'Financial Statement', desc: 'Formal P&L audit structure' },
                   { id: 'BRANDED', name: 'Restaurant Branded', desc: 'Heritage brand banner & logo' }
                 ].map((t) => (
-                  <button
+                  <div
                     key={t.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       setReportDefaultDesign(t.id as any);
                       setReportFeedback(`Default report design set to: ${t.name}`);
                       setTimeout(() => setReportFeedback(''), 3000);
                     }}
-                    className={`p-3 rounded-xl border text-left transition-all ${
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setReportDefaultDesign(t.id as any); } }}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
                       reportDefaultDesign === t.id
                         ? 'bg-jaman-navy text-white border-jaman-navy shadow-xs'
                         : 'bg-jaman-cream border-jaman-border text-jaman-navy hover:bg-white'
                     }`}
                   >
-                    <div className="font-extrabold text-xs">{t.name}</div>
-                    <div className={`text-[10px] mt-0.5 ${reportDefaultDesign === t.id ? 'text-slate-300' : 'text-slate-500'}`}>
-                      {t.desc}
+                    <div>
+                      <div className="font-extrabold text-xs">{t.name}</div>
+                      <div className={`text-[10px] mt-0.5 ${reportDefaultDesign === t.id ? 'text-slate-300' : 'text-slate-500'}`}>
+                        {t.desc}
+                      </div>
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      title={`See what ${t.name} looks like`}
+                      onClick={(e) => { e.stopPropagation(); setPreviewDesign(t.id as ReportDesign); }}
+                      className={`shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                        reportDefaultDesign === t.id
+                          ? 'border-white/30 text-white hover:bg-white/10'
+                          : 'border-jaman-border bg-white text-jaman-navy hover:border-jaman-saffron'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Preview</span>
+                    </button>
+                  </div>
                 ))}
               </div>
 
@@ -1962,6 +1984,13 @@ ESC/POS Command Engine Verified OK
           </div>
         </div>
       )}
+
+      <PosReportPreviewModal
+        isOpen={previewDesign !== null}
+        onClose={() => setPreviewDesign(null)}
+        reportData={SAMPLE_REPORT_DATA}
+        initialDesign={previewDesign ?? 'CLASSIC'}
+      />
     </div>
   );
 };

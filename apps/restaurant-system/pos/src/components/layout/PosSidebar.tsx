@@ -19,7 +19,8 @@ import {
   Sparkles,
   CalendarDays,
   ArrowLeft,
-  Menu as MenuIcon
+  Menu as MenuIcon,
+  GraduationCap
 } from 'lucide-react';
 
 interface NavItem {
@@ -82,6 +83,7 @@ export const PosSidebar: React.FC<{ onNavigate?: () => void; className?: string 
     { id: 'DAYS', label: 'Day History', icon: CalendarDays },
     { id: 'REPORTS', label: 'POS Reports', icon: BarChart3 },
     { id: 'INVENTORY', label: 'Inventory & Stock', icon: Package, badge: outOfStockCount },
+    { id: 'TRAINING', label: 'Staff Training', icon: GraduationCap },
     { id: 'SETTINGS', label: 'Settings', icon: Settings }
   ];
 
@@ -169,7 +171,7 @@ export const PosSidebar: React.FC<{ onNavigate?: () => void; className?: string 
               <span className="hidden lg:inline-block text-left tracking-tight truncate whitespace-nowrap">Categories</span>
             </button>
           )}
-          {navItems.filter(item => manager || showMoreTools || ['MENU','TABLES','ORDERS','BILLS','CUSTOMERS','SHIFTS'].includes(item.id) || item.id === activeTab).map((item) => {
+          {navItems.filter(item => manager || showMoreTools || ['MENU','TABLES','ORDERS','BILLS','CUSTOMERS','SHIFTS','TRAINING'].includes(item.id) || item.id === activeTab).map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
 
