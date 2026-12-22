@@ -1,34 +1,14 @@
 import React from 'react';
 import { SettingsPageHeader } from '@jamanvaar/ui';
-import {
-  GraduationCap,
-  LayoutGrid,
-  UtensilsCrossed,
-  ChefHat,
-  Banknote,
-  CheckCircle2,
-  Receipt,
-  ShoppingBag,
-  Users,
-  Clock
-} from 'lucide-react';
+import { GraduationCap, ShoppingBag, Receipt, Users, Clock } from 'lucide-react';
+import { AnnotatedScreenshot } from './AnnotatedScreenshot';
 
 /**
- * Replaces the old interactive "practice sandbox" (an abstract ₹100-dish counter with no real
- * screenshots or real button names) — confusing to a first-day cashier rather than teaching them
- * anything about the actual app. This is a plain, illustrated walkthrough of the real five steps
- * every bill follows, in the real app's own words, plus a one-line map of where everything else
- * lives. Nothing here is interactive or simulated; it is read-only, so there is nothing to get
- * wrong while reading it.
+ * Real screenshots of this exact app (apps/restaurant-system/pos/public/training), with numbered
+ * red markers on the actual buttons — not icons standing in for the idea of a button. Replaces an
+ * earlier icon-card version that, while cleaner than the old interactive sandbox, still wasn't the
+ * real app a new cashier was about to open.
  */
-const ORDER_STEPS: Array<{ icon: React.ElementType; title: string; detail: string }> = [
-  { icon: LayoutGrid, title: '1. Pick where the order is for', detail: 'Tap a table on Floor & Tables — or Takeaway, Delivery or Token if the guest isn\u2019t sitting down.' },
-  { icon: UtensilsCrossed, title: '2. Tap dishes to add them', detail: 'On Billing / Menu, tap a dish to add it. Tap it again to add one more.' },
-  { icon: ChefHat, title: '3. Send it to the kitchen', detail: 'Tap "Send KOT" — the kitchen screen gets the ticket right away. Skip this with "Instant Bill" for a quick takeaway sale.' },
-  { icon: Banknote, title: '4. Collect the payment', detail: 'When the guest is ready to pay, tap "Collect" and choose Cash, UPI or Card.' },
-  { icon: CheckCircle2, title: '5. Done', detail: 'The bill is saved and the table is free again. It shows up in Bills & Invoices any time.' }
-];
-
 const WHERE_THINGS_ARE: Array<{ icon: React.ElementType; label: string; detail: string }> = [
   { icon: ShoppingBag, label: 'Live Orders', detail: 'Every order still being cooked or served, right now.' },
   { icon: Receipt, label: 'Bills & Invoices', detail: 'Every bill already collected, searchable any time.' },
@@ -41,27 +21,33 @@ export const PosTrainingView: React.FC = () => {
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-y-auto select-none space-y-6">
       <SettingsPageHeader
         title="Staff Training"
-        description="How a bill actually works in this app, in five steps — read this once before your first shift."
+        description="How a bill actually works in this app, with real screens from this app — read this once before your first shift."
         icon={<GraduationCap className="w-6 h-6 text-jaman-saffronText" aria-hidden="true" />}
       />
 
       <div>
-        <h3 className="text-sm font-black text-jaman-navy uppercase tracking-wide mb-3">How to take an order</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {ORDER_STEPS.map((step) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.title} className="bg-white border border-jaman-border rounded-2xl p-4 flex flex-col items-start gap-3 shadow-2xs">
-                <div className="w-12 h-12 rounded-full bg-[#FFF2E8] flex items-center justify-center shrink-0">
-                  <Icon className="w-6 h-6 text-jaman-saffronText" aria-hidden="true" />
-                </div>
-                <div>
-                  <div className="font-extrabold text-sm text-jaman-navy">{step.title}</div>
-                  <div className="text-xs text-slate-600 mt-1 leading-relaxed">{step.detail}</div>
-                </div>
-              </div>
-            );
-          })}
+        <h3 className="text-sm font-black text-jaman-navy uppercase tracking-wide mb-3">Step 1 — Pick where the order is for</h3>
+        <div className="max-w-3xl">
+          <AnnotatedScreenshot
+            src="/training/step1-pick-table.png"
+            alt="The Tables screen, showing free tables to pick from"
+            callouts={[{ xPercent: 77, yPercent: 45, label: 'Tap any FREE table (or Takeaway / Delivery / Token above, if the guest isn\u2019t sitting down)' }]}
+          />
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-black text-jaman-navy uppercase tracking-wide mb-3">Steps 2–4 — Add dishes, send to kitchen, collect payment</h3>
+        <div className="max-w-3xl">
+          <AnnotatedScreenshot
+            src="/training/step3-send-kot-and-pay.png"
+            alt="The Billing screen for a table, showing the dish list and the Send KOT / Pay buttons"
+            callouts={[
+              { xPercent: 44, yPercent: 38, label: 'Dishes appear here — tap one to add it to this order' },
+              { xPercent: 82.5, yPercent: 85.5, label: 'Send KOT — the kitchen gets the ticket right away' },
+              { xPercent: 88, yPercent: 80, label: 'When the guest is ready, tap here to collect payment' }
+            ]}
+          />
         </div>
       </div>
 
