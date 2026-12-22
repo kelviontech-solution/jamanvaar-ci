@@ -6,6 +6,7 @@ import { applyLicenseCertificate } from '@jamanvaar/business';
 import { PlanTier, CORE_PLAN_FEATURE_GROUPS, PRO_PLAN_FEATURE_GROUPS, countFeatures } from '@jamanvaar/types';
 import { isCloudConnected, isCloudLoggedIn, redeemActivationCode, cloudLogin, cloudSetInitialPassword, fetchEntitlements, applyEntitlementsToLicense, CloudApiError, type CloudEntitlementsResponse, fetchTenantBillingSummary, fetchTenantInvoices, fetchTenantReceipt, payTenantInvoice, type TenantBillingSummary, type TenantInvoice, type TenantReceipt } from '../../cloud/cloudClient';
 import { CloudDeviceLoginsPanel } from './CloudDeviceLoginsPanel';
+import { MyTerminalsPanel } from './MyTerminalsPanel';
 import { Check, CheckCircle2, Sparkles, ChevronDown, ChevronUp, KeyRound, UtensilsCrossed, Banknote, LayoutGrid, ChefHat, Package, BarChart3, HardDrive, Printer, Users, Settings, Smartphone, QrCode, Network, Bot, Receipt, CreditCard, Clock, Building2, type LucideIcon, X } from 'lucide-react';
 
 // Feature groups themselves live in @jamanvaar/types/planFeatureCatalog (shared with cloud/api's
@@ -461,6 +462,9 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* MY TERMINALS — list and release this restaurant's own activated devices */}
+      <MyTerminalsPanel />
 
       {/* DEVICE & STAFF LOGINS — self-service credentials for Captain and other apps/terminals */}
       <CloudDeviceLoginsPanel />

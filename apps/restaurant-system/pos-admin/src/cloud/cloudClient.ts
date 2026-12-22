@@ -658,6 +658,33 @@ export async function setCloudLoginStatus(userId: string, status: 'ACTIVE' | 'DI
   return request<CloudTenantUser>(`/api/v1/tenant/me/users/${userId}/status`, { method: 'PATCH', body: { status } });
 }
 
+export interface CloudTenantDevice {
+  id: string;
+  type: string;
+  name: string | null;
+  branchId: string | null;
+  status: string;
+  lastSeenAt: string | null;
+  health: string;
+  isLocked: boolean;
+}
+
+/** This restaurant's own POS/KDS/Captain/Kiosk/Restaurant Admin terminals — "My Terminals" (owner/manager-visible). */
+export async function fetchMyDevices(): Promise<CloudTenantDevice[]> {
+  const result = await request<{ devices: CloudTenantDevice[] }>('/api/v1/tenant/me/devices');
+  return result.devices;
+}
+
+/**
+ * Owner/manager self-service release (design:
+ * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): frees a terminal so
+ * any restaurant's activation key can claim it next. The released terminal drops to its own
+ * activation screen on its next heartbeat/request — no action needed on the device itself.
+ */
+export async function releaseDevice(deviceId: string): Promise<void> {
+  await request(`/api/v1/tenant/me/devices/${deviceId}/release`, { method: 'PATCH' });
+}
+
 /** #16: step 1 -- sends a verification code to the proposed recovery mailbox. */
 export async function requestRecoveryEmail(recoveryEmail: string): Promise<void> {
   await request('/api/v1/tenant/me/recovery-email', { method: 'POST', body: { recoveryEmail } });
