@@ -3,7 +3,8 @@ import { verifyPinWithSync, getAssignedStation } from '@jamanvaar/sync';
 import { db, kdsDb, StaffRepository, getTerminalId } from '@jamanvaar/database';
 import { SessionPersistence } from '@jamanvaar/business';
 import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup } from '@jamanvaar/ui';
-import { Delete, AlertTriangle } from 'lucide-react';
+import { kdsOwnerLogin, releaseKdsTerminal, CloudApiError } from '../../cloud/cloudClient';
+import { Delete, AlertTriangle, KeyRound } from 'lucide-react';
 
 /**
  * The PIN keypad + kitchen-station sign-in screen. Extracted from App.tsx. Owns its own PIN-entry
@@ -23,6 +24,65 @@ export const KdsSignInScreen: React.FC<{
   const [kdsPinError, setKdsPinError] = useState(false);
   // Set when the PIN is right but the person's role cannot use the kitchen screen (BUG-147).
   const [kdsPinDenied, setKdsPinDenied] = useState<string | null>(null);
+
+  // Owner/manager password escape hatch (design:
+  // docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md) — not a shortcut
+  // around the PIN pad for daily use, but the exit when a PIN is forgotten or this terminal needs
+  // releasing to a different restaurant. KDS has no separate Settings screen, so release lives
+  // here too rather than being stranded with nowhere to put it.
+  const [ownerPanelOpen, setOwnerPanelOpen] = useState(false);
+  const [restaurantCode, setRestaurantCode] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [ownerError, setOwnerError] = useState('');
+  const [ownerAccessToken, setOwnerAccessToken] = useState<string | null>(null);
+  const [ownerFullName, setOwnerFullName] = useState('');
+
+  async function handleOwnerLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setOwnerBusy(true);
+    setOwnerError('');
+    try {
+      const result = await kdsOwnerLogin(restaurantCode.trim(), ownerPassword);
+      if (!result.matchesThisRestaurant) {
+        setOwnerError('This terminal belongs to a different restaurant. Ask its current owner or manager to release it from here, or from Restaurant Admin, before activating it for this one.');
+        return;
+      }
+      setOwnerAccessToken(result.accessToken);
+      setOwnerFullName(result.user.fullName);
+    } catch (err) {
+      setOwnerError(err instanceof CloudApiError ? err.message : 'Could not sign in. Check this device\u2019s internet connection and try again.');
+    } finally {
+      setOwnerBusy(false);
+    }
+  }
+
+  function continueAsOwner() {
+    SessionPersistence.save('kds', {
+      userId: `cloud-session-owner`,
+      fullName: ownerFullName,
+      roleId: 'role-owner',
+      restaurantId: db.restaurant.id,
+      stationId: kdsStationSelection.toLowerCase().replace(/\s+/g, '-'),
+      stationName: kdsStationSelection,
+      terminalId: getTerminalId('KDS')
+    });
+    onLoggedIn(kdsStationSelection);
+  }
+
+  async function handleRelease() {
+    if (!ownerAccessToken) return;
+    setOwnerBusy(true);
+    setOwnerError('');
+    try {
+      await releaseKdsTerminal(ownerAccessToken);
+      window.location.reload();
+    } catch (err) {
+      setOwnerError(err instanceof CloudApiError ? err.message : 'Could not release this terminal.');
+    } finally {
+      setOwnerBusy(false);
+    }
+  }
 
   // Same fix as Captain's SEC-006: authenticate against real db.users
   // records instead of accepting any 4-digit sequence. Previously this
@@ -159,6 +219,43 @@ export const KdsSignInScreen: React.FC<{
               ))}
             </div>
           </div>
+
+          {!ownerPanelOpen ? (
+            <button
+              type="button"
+              onClick={() => { setOwnerPanelOpen(true); setOwnerError(''); setOwnerAccessToken(null); }}
+              className="w-full text-center text-xs font-bold text-slate-500 hover:text-jaman-navy underline cursor-pointer"
+            >
+              Use ID &amp; password instead
+            </button>
+          ) : ownerAccessToken ? (
+            <div className="space-y-2.5 p-3.5 bg-jaman-cream border border-jaman-border rounded-2xl">
+              <p className="text-xs font-bold text-jaman-navy">Signed in as {ownerFullName}. Choose what you need:</p>
+              {ownerError && <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-center">{ownerError}</div>}
+              <button type="button" disabled={ownerBusy} onClick={continueAsOwner} className="w-full py-2.5 rounded-xl bg-jaman-navy hover:bg-[#163E5E] text-white font-black text-xs cursor-pointer">
+                Continue to Kitchen Display
+              </button>
+              <button type="button" disabled={ownerBusy} onClick={() => void handleRelease()} className="w-full py-2.5 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-xs cursor-pointer disabled:opacity-50">
+                {ownerBusy ? 'Releasing\u2026' : 'Release This Terminal'}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleOwnerLogin} className="space-y-2.5 p-3.5 bg-jaman-cream border border-jaman-border rounded-2xl">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-jaman-navy">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Sign in with Restaurant ID &amp; owner password</span>
+              </div>
+              <input type="text" value={restaurantCode} onChange={(e) => { setRestaurantCode(e.target.value); setOwnerError(''); }} placeholder="Restaurant ID, e.g. JM9876543210" autoComplete="off" className="w-full bg-white border border-jaman-border rounded-xl px-3 py-2.5 text-sm font-semibold text-jaman-navy focus:outline-hidden focus:border-jaman-saffron" />
+              <input type="password" value={ownerPassword} onChange={(e) => { setOwnerPassword(e.target.value); setOwnerError(''); }} placeholder="Owner or manager password" autoComplete="current-password" className="w-full bg-white border border-jaman-border rounded-xl px-3 py-2.5 text-sm font-semibold text-jaman-navy focus:outline-hidden focus:border-jaman-saffron" />
+              {ownerError && <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-center">{ownerError}</div>}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setOwnerPanelOpen(false); setOwnerError(''); setRestaurantCode(''); setOwnerPassword(''); }} className="flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-jaman-navy cursor-pointer">Cancel</button>
+                <button type="submit" disabled={ownerBusy || !restaurantCode.trim() || !ownerPassword} className="flex-1 py-2.5 rounded-xl bg-jaman-navy hover:bg-[#163E5E] disabled:opacity-50 text-white font-black text-xs cursor-pointer">
+                  {ownerBusy ? 'Signing In\u2026' : 'Sign In'}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </JamanvaarAuthLayout>
     </JAMANVAARStartup>
