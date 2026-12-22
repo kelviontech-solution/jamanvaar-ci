@@ -16,11 +16,15 @@ import {
   Plus,
   AlertTriangle,
   FileCheck2,
-  XCircle
+  XCircle,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import '../../components/shared.css';
 
 export function OfflinePolicyPage() {
+  const [guideOpen, setGuideOpen] = useState(true);
   const [extensions, setExtensions] = useState<OfflineExtension[]>([]);
   const [approachingExpiry, setApproachingExpiry] = useState<Device[]>([]);
   const [lockedOffline, setLockedOffline] = useState<Device[]>([]);
@@ -142,6 +146,49 @@ export function OfflinePolicyPage() {
       </div>
 
       {toast && <div className="floating-toast">{toast}</div>}
+
+      {/* Quick guide — the warning banners below (approaching/locked terminals) read as alarming
+          on their own with no explanation of what to actually do about them; this gives the
+          3-step answer up front and stays collapsible once someone's used this page before. */}
+      <Card style={{ marginBottom: 20 }}>
+        <button
+          type="button"
+          onClick={() => setGuideOpen((v) => !v)}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
+            background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <HelpCircle className="w-4 h-4" style={{ color: 'var(--jv-accent-text)' }} />
+            <strong style={{ fontSize: 14 }}>How to use this page</strong>
+          </div>
+          {guideOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </button>
+        {guideOpen && (
+          <ol style={{ margin: '14px 0 0', paddingLeft: 20, fontSize: 13, color: 'var(--jv-text-secondary)', lineHeight: 1.7 }}>
+            <li>
+              <strong>Wait for a restaurant to ask for help</strong> — this page is only for when a restaurant calls in because the internet is
+              genuinely down at their location and one of their terminals has locked (or is about to). It is not something to act on by yourself.
+            </li>
+            <li>
+              <strong>Click "Grant Emergency Extension"</strong> and fill in: which restaurant (and, if only one branch is affected, which
+              branch), how many extra offline days they need, who asked, and why — that reason is permanently recorded.
+            </li>
+            <li>
+              <strong>Nothing to send back manually</strong> — the signed certificate is delivered automatically the next time that terminal
+              reconnects, even briefly. You don't need to read a code out over the phone unless they specifically ask for one.
+            </li>
+          </ol>
+        )}
+        {guideOpen && (
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--jv-border-subtle)', fontSize: 12.5, color: 'var(--jv-text-muted)' }}>
+            <strong>What the sections below mean:</strong> the yellow box lists terminals getting close to locking (still working, just a
+            heads-up); the red box lists ones already locked (not working right now, until internet returns or you grant an extension); the
+            table at the bottom is the full history of every extension ever issued, active or expired, each one revocable.
+          </div>
+        )}
+      </Card>
 
       {signing?.configured === false && (
         <div className="signing-status-card signing-status-card-error" role="alert">

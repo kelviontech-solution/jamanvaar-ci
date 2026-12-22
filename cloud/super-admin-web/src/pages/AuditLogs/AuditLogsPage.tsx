@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { AuditLogPage } from '../../api/types';
-import { Badge, Button, Card, EmptyState, Modal, SearchBar, SkeletonTable } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, FilterTabs, Modal, SearchBar, SkeletonTable } from '../../components/ui';
 import { FileText, Eye, Download } from 'lucide-react';
 import { exportRowsToCsv } from '../../lib/csvExport';
 import { formatAuditEvent } from '../../lib/auditFormatter';
@@ -10,13 +10,36 @@ import '../../components/shared.css';
 const LIMIT = 25;
 const EXPORT_PAGE_SIZE = 100;
 
+/**
+ * Most rows are routine automated chatter (backup verification, activation-key redemption) that
+ * drowns out the handful a Super Admin actually wants to review — who on the platform or tenant
+ * side did what. "Team actions" (PLATFORM + TENANT, no SYSTEM) is the default view; "All activity"
+ * and "System only" are one click away for when the automated trail itself is what's needed.
+ */
+type ActorView = 'TEAM' | 'ALL' | 'SYSTEM';
+const ACTOR_VIEW_PARAM: Record<ActorView, string> = {
+  TEAM: 'PLATFORM,TENANT',
+  ALL: '',
+  SYSTEM: 'SYSTEM'
+};
+
+type DateRange = 'TODAY' | '7D' | '30D' | 'ALL';
+function sinceFor(range: DateRange): string | undefined {
+  if (range === 'ALL') return undefined;
+  const now = new Date();
+  if (range === 'TODAY') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  const days = range === '7D' ? 7 : 30;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
 export function AuditLogsPage() {
   const [data, setData] = useState<AuditLogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [category, setCategory] = useState('');
-  const [actorType, setActorType] = useState('');
+  const [actorView, setActorView] = useState<ActorView>('TEAM');
+  const [dateRange, setDateRange] = useState<DateRange>('7D');
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
 
@@ -45,8 +68,10 @@ export function AuditLogsPage() {
     setLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
     if (category) params.set('category', category);
-    if (actorType) params.set('actorType', actorType);
+    if (ACTOR_VIEW_PARAM[actorView]) params.set('actorType', ACTOR_VIEW_PARAM[actorView]);
     if (action.trim()) params.set('action', action.trim());
+    const since = sinceFor(dateRange);
+    if (since) params.set('since', since);
     api
       .get<AuditLogPage>(`/api/v1/audit-logs?${params.toString()}`)
       .then((res) => {
@@ -55,7 +80,7 @@ export function AuditLogsPage() {
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load audit logs'))
       .finally(() => setLoading(false));
-  }, [page, category, actorType, action]);
+  }, [page, category, actorView, dateRange, action]);
 
   useEffect(load, [load]);
 
@@ -66,8 +91,10 @@ export function AuditLogsPage() {
     try {
       const params = new URLSearchParams({ limit: String(EXPORT_PAGE_SIZE) });
       if (category) params.set('category', category);
-      if (actorType) params.set('actorType', actorType);
+      if (ACTOR_VIEW_PARAM[actorView]) params.set('actorType', ACTOR_VIEW_PARAM[actorView]);
       if (action.trim()) params.set('action', action.trim());
+      const since = sinceFor(dateRange);
+      if (since) params.set('since', since);
 
       const allRows: AuditLogPage['rows'] = [];
       let fetchPage = 1;
@@ -111,6 +138,28 @@ export function AuditLogsPage() {
         </Button>
       </div>
 
+      <div style={{ marginTop: 12 }}>
+        <FilterTabs
+          options={[
+            { id: 'TEAM', label: 'Team actions' },
+            { id: 'ALL', label: 'All activity' },
+            { id: 'SYSTEM', label: 'System only' }
+          ]}
+          value={actorView}
+          onChange={(val) => {
+            setPage(1);
+            setActorView(val);
+          }}
+        />
+        <p className="muted" style={{ fontSize: 12, marginTop: 6, marginBottom: 0 }}>
+          {actorView === 'TEAM'
+            ? 'Showing what platform staff and tenant staff did — routine automated activity (backups, activation checks) is hidden.'
+            : actorView === 'SYSTEM'
+            ? 'Showing only automated/system events.'
+            : 'Showing everything, including routine automated events.'}
+        </p>
+      </div>
+
       <div className="toolbar" style={{ marginTop: 12 }}>
         <SearchBar
           value={action}
@@ -139,31 +188,32 @@ export function AuditLogsPage() {
         </select>
 
         <select
-          value={actorType}
+          value={dateRange}
           onChange={(e) => {
             setPage(1);
-            setActorType(e.target.value);
+            setDateRange(e.target.value as DateRange);
           }}
           style={{ height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid var(--jv-border)', fontSize: 13, background: 'var(--jv-surface-card)' }}
         >
-          <option value="">All Actors</option>
-          <option value="PLATFORM">Platform Admin</option>
-          <option value="TENANT">Tenant Staff</option>
-          <option value="SYSTEM">System Process</option>
+          <option value="TODAY">Today</option>
+          <option value="7D">Last 7 days</option>
+          <option value="30D">Last 30 days</option>
+          <option value="ALL">All time</option>
         </select>
 
-        {(action || category || actorType) && (
+        {(action || category || actorView !== 'TEAM' || dateRange !== '7D') && (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => {
               setAction('');
               setCategory('');
-              setActorType('');
+              setActorView('TEAM');
+              setDateRange('7D');
               setPage(1);
             }}
           >
-            Clear filters
+            Reset to default view
           </button>
         )}
 
@@ -183,19 +233,20 @@ export function AuditLogsPage() {
             <EmptyState
               icon={<FileText className="w-6 h-6 text-slate-400" />}
               title="No matching audit events"
-              description="Try modifying search keywords or resetting your category filters."
+              description="Try modifying search keywords, widening the date range, or switching to \u201cAll activity\u201d."
               action={
-                (action || category || actorType) ? (
+                (action || category || actorView !== 'TEAM' || dateRange !== '7D') ? (
                   <Button
                     variant="ghost"
                     onClick={() => {
                       setAction('');
                       setCategory('');
-                      setActorType('');
+                      setActorView('TEAM');
+                      setDateRange('7D');
                       setPage(1);
                     }}
                   >
-                    Reset Filters
+                    Reset to default view
                   </Button>
                 ) : undefined
               }

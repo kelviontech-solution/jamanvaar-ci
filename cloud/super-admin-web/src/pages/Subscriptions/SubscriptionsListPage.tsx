@@ -170,10 +170,16 @@ export function SubscriptionsListPage() {
             Every restaurant tenant's recurring SaaS plan — assigned, renewed, and upgraded directly from the platform control center.
           </p>
         </div>
-        <Button variant="accent" onClick={() => setShowAssign(true)} disabled={!canWrite}>
-          <Plus className="w-4 h-4" />
-          <span>Assign Subscription</span>
-        </Button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <Link to="/plans" className="btn btn-ghost">
+            <ArrowUpRight className="w-4 h-4" />
+            <span>View by Plan</span>
+          </Link>
+          <Button variant="accent" onClick={() => setShowAssign(true)} disabled={!canWrite}>
+            <Plus className="w-4 h-4" />
+            <span>Assign Subscription</span>
+          </Button>
+        </div>
       </div>
 
       {error && (
