@@ -162,6 +162,20 @@ export function resendInviteEmail(params: {
   };
 }
 
+/** Sent only when a device is released from somewhere other than the device itself (DEVICES-01) — a release the owner performs at the terminal, as themselves, needs no email about their own action. */
+export function deviceReleasedEmail(params: { fullName: string; deviceName: string; deviceType: string }): { subject: string; html: string } {
+  return {
+    subject: `A terminal was disconnected from your JAMANVAAR account`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
+        <h2 style="color: #0b253a;">Terminal disconnected</h2>
+        <p>Hi ${esc(params.fullName)}, the ${esc(params.deviceType)} terminal &ldquo;${esc(params.deviceName)}&rdquo; was just disconnected from your restaurant from a different device than the one it was released on. It no longer has access to your restaurant's data and will show its activation screen next time it connects.</p>
+        <p style="color: #7a8b9e; font-size: 13px;">If you did not do this, contact JAMANVAAR support right away &mdash; someone else with access to your account may have released it.</p>
+      </div>
+    `
+  };
+}
+
 export function passwordResetOtpEmail(params: { fullName: string; otp: string; minutesValid: number }): { subject: string; html: string } {
   return {
     subject: 'Your JAMANVAAR password reset code',

@@ -1,7 +1,7 @@
 import { branchLicense } from '../../common/security/branch-license';
 import { activeProfile, scheduleProfile } from './profile-policy';
 import { BadRequestException, ForbiddenException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Device, Prisma, PlatformUser } from '@prisma/client';
+import { Device, Prisma, PlatformUser, User } from '@prisma/client';
 import type { RestaurantIdentityDto } from './dto/heartbeat.dto';
 import { pageOf, parsePaging } from '../../common/paging';
 import { ts } from '../../common/sql';
@@ -9,6 +9,8 @@ import { compareVersions, updateFor } from '../../common/version';
 import { DEGRADED_WITHIN_MS, DeviceHealth, deviceHealth, healthWhere, ONLINE_WITHIN_MS } from '../../common/device-health';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { EmailService } from '../notifications/email.service';
+import { deviceReleasedEmail } from '../notifications/email-templates';
 import { readActivePlatformNotice } from '../../common/platform-notice';
 
 export interface HeartbeatDto {
@@ -42,8 +44,68 @@ export class DevicesService {
   }
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    private readonly email: EmailService
   ) {}
+
+  /** A restaurant's own devices, for its owner/manager's own "My Terminals" view — never another restaurant's. */
+  async listForTenant(restaurantId: string) {
+    const now = new Date();
+    const present = (d: Device) => ({
+      id: d.id, type: d.type, name: d.name, branchId: d.branchId, status: d.status,
+      lastSeenAt: d.lastSeenAt, health: deviceHealth(d, now), isLocked: d.isLocked
+    });
+    const rows = await this.prisma.runAsTenant(restaurantId, (tx) =>
+      tx.device.findMany({ where: { restaurantId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] })
+    );
+    return rows.map(present);
+  }
+
+  /**
+   * The tenant-self-service counterpart of revoke() above: a restaurant's own owner/manager
+   * releasing their own device, so it can be claimed by any restaurant's activation key next —
+   * never another restaurant's device (anti-goal in the design doc: a device still active on
+   * restaurant A must never be claimable by typing restaurant B's credentials on it; it must
+   * first be released, by A or by the platform).
+   */
+  async releaseForTenant(restaurantId: string, deviceId: string, actor: User, requestingDeviceId?: string) {
+    const result = await this.prisma.runAsTenant(restaurantId, async (tx) => {
+      const existing = await tx.device.findFirst({ where: { id: deviceId, restaurantId } });
+      if (!existing) throw new NotFoundException('Device not found');
+      if (existing.status === 'REVOKED') throw new ConflictException('Device is already released');
+
+      const updated = await tx.device.update({ where: { id: deviceId }, data: { status: 'REVOKED' } });
+      await tx.tenantRefreshToken.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: new Date() } });
+
+      await this.audit.log(
+        {
+          actorType: 'TENANT',
+          actorId: actor.id,
+          restaurantId,
+          action: 'DEVICE_RELEASED',
+          category: 'DEVICE',
+          details: { deviceId, previousStatus: existing.status, requestingDeviceId: requestingDeviceId ?? null }
+        },
+        tx
+      );
+
+      return { device: updated, releasedDeviceName: existing.name, releasedDeviceType: existing.type };
+    });
+
+    // Only when the release did not happen from this same device, as the owner standing at it —
+    // that case needs no email about an action the owner just took themselves.
+    if (requestingDeviceId !== undefined && requestingDeviceId !== deviceId) {
+      const owner = await this.prisma.runAsTenant(restaurantId, (tx) =>
+        tx.user.findFirst({ where: { restaurantId, role: 'OWNER', status: 'ACTIVE' } })
+      );
+      if (owner) {
+        const mail = deviceReleasedEmail({ fullName: owner.fullName, deviceName: result.releasedDeviceName ?? 'Unnamed terminal', deviceType: result.releasedDeviceType });
+        void this.email.send(owner.email, mail.subject, mail.html).catch(() => undefined);
+      }
+    }
+
+    return { id: result.device.id, status: result.device.status };
+  }
 
   /**
    * Plain array without `page` (each row now carries its `health`); with `page`, a server-side

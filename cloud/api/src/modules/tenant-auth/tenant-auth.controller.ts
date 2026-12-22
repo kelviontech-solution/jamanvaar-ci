@@ -50,6 +50,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { readActivePlatformNotice } from '../../common/platform-notice';
 import { TenantAuthGuard } from '../../common/guards/tenant-auth.guard';
 import { CurrentTenantUser } from '../../common/decorators/current-tenant-user.decorator';
+import { CurrentTenantDeviceId } from '../../common/decorators/current-tenant-device-id.decorator';
+import { DevicesService } from '../devices/devices.service';
 import { PublicAuthThrottle, TenantRefreshThrottle } from '../../common/throttle';
 import { z } from 'zod';
 
@@ -247,7 +249,8 @@ export class TenantMeController {
     private readonly authService: TenantAuthService,
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly devices: DevicesService
   ) {}
 
   @Get('me')
@@ -389,6 +392,30 @@ export class TenantMeController {
     @CurrentTenantUser() user: User
   ) {
     return this.authService.setUserStatus(user, id, body.status);
+  }
+
+  /** This restaurant's own POS/KDS/Captain/Kiosk/Restaurant Admin devices — "My Terminals". */
+  @Get('me/devices')
+  async listDevices(@CurrentTenantUser() user: User) {
+    return { devices: await this.devices.listForTenant(user.restaurantId) };
+  }
+
+  /**
+   * Owner/manager self-service release (design:
+   * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): frees this
+   * restaurant's own device so any restaurant's activation key can claim it next, without
+   * Super Admin. Never another restaurant's device, and never a STAFF/ACCOUNTANT login.
+   */
+  @Patch('me/devices/:id/release')
+  releaseDevice(
+    @Param('id') id: string,
+    @CurrentTenantUser() user: User,
+    @CurrentTenantDeviceId() requestingDeviceId: string | undefined
+  ) {
+    if (user.role !== 'OWNER' && user.role !== 'MANAGER') {
+      throw new ForbiddenException('Only an owner or manager can release a terminal.');
+    }
+    return this.devices.releaseForTenant(user.restaurantId, id, user, requestingDeviceId);
   }
 }
 

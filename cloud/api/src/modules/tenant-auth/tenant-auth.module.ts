@@ -6,9 +6,10 @@ import { TenantAuthGuard } from '../../common/guards/tenant-auth.guard';
 import { AuditModule } from '../audit/audit.module';
 import { ApplicationEntitlementsModule } from '../application-entitlements/application-entitlements.module';
 import { RestaurantsModule } from '../restaurants/restaurants.module';
+import { DevicesModule } from '../devices/devices.module';
 
 @Module({
-  imports: [JwtModule.register({}), AuditModule, ApplicationEntitlementsModule, RestaurantsModule],
+  imports: [JwtModule.register({}), AuditModule, ApplicationEntitlementsModule, RestaurantsModule, DevicesModule],
   controllers: [TenantAuthController, TenantMeController, PublicPlatformNoticeController],
   providers: [TenantAuthService, TenantAuthGuard],
   exports: [TenantAuthGuard, TenantAuthService, JwtModule]
