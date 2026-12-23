@@ -53,6 +53,44 @@ export function TicketsPage() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<SupportTicketDetail | null>(null);
+
+  // Bulk assign: reassigning several tickets to cover for a teammate used to mean opening
+  // each one individually.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAssignee, setBulkAssignee] = useState('');
+  const [bulkPending, setBulkPending] = useState(false);
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleSelectAllOnPage = () =>
+    setSelectedIds((prev) => {
+      const pageIds = (tickets ?? []).map((t) => t.id);
+      const allSelected = pageIds.length > 0 && pageIds.every((id) => prev.has(id));
+      if (allSelected) return new Set([...prev].filter((id) => !pageIds.includes(id)));
+      return new Set([...prev, ...pageIds]);
+    });
+  async function handleBulkAssign() {
+    if (selectedIds.size === 0 || !bulkAssignee) return;
+    setBulkPending(true);
+    try {
+      const res = await api.post<{ updated: number; failed: Array<{ id: string; error: string }> }>('/api/v1/support-tickets/bulk-assign', {
+        ticketIds: [...selectedIds],
+        assignedToId: bulkAssignee
+      });
+      showToast(res.failed.length === 0 ? `Reassigned ${res.updated} ticket${res.updated === 1 ? '' : 's'}` : `Reassigned ${res.updated}, failed for ${res.failed.length}`);
+      setSelectedIds(new Set());
+      setBulkAssignee('');
+      loadTickets();
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Bulk assign failed');
+    } finally {
+      setBulkPending(false);
+    }
+  }
   // A notification opens its ticket straight away: /tickets?open=<id>.
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -282,6 +320,27 @@ export function TicketsPage() {
         </div>
       )}
 
+      {selectedIds.size > 0 && (
+        <div className="banner" role="note" style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <strong>{selectedIds.size} ticket{selectedIds.size === 1 ? '' : 's'} selected</strong>
+          <select
+            value={bulkAssignee}
+            onChange={(e) => setBulkAssignee(e.target.value)}
+            aria-label="Assign selected tickets to"
+            style={{ height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
+          >
+            <option value="">Assign to…</option>
+            {assignable.map((u) => (
+              <option key={u.id} value={u.id}>{u.fullName}</option>
+            ))}
+          </select>
+          <Button variant="accent" size="sm" disabled={bulkPending || !bulkAssignee} onClick={handleBulkAssign}>
+            {bulkPending ? 'Assigning…' : `Assign ${selectedIds.size}`}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
+        </div>
+      )}
+
       {loading && !tickets ? (
         <SkeletonTable rows={5} cols={7} />
       ) : (
@@ -310,6 +369,14 @@ export function TicketsPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th style={{ width: 32 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="Select all tickets on this page"
+                          checked={!!tickets?.length && tickets.every((t) => selectedIds.has(t.id))}
+                          onChange={toggleSelectAllOnPage}
+                        />
+                      </th>
                       <th>No.</th>
                       <th>Subject</th>
                       <th>Restaurant</th>
@@ -341,6 +408,9 @@ export function TicketsPage() {
                             }
                           }}
                         >
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <input type="checkbox" aria-label={`Select ${ticketNumber(t.number)}`} checked={selectedIds.has(t.id)} onChange={() => toggleSelected(t.id)} />
+                          </td>
                           <td className="mono" style={{ whiteSpace: 'nowrap' }}>{ticketNumber(t.number)}</td>
                           <td>
                             <button type="button" className="table-link" style={{ fontWeight: 700, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}>

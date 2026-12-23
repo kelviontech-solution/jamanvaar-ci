@@ -57,7 +57,8 @@ const NOTIFICATION_TYPE_AREA: Record<string, Area> = {
   SYNC_FAILING: 'devices',
   RESTAURANT_SUSPENDED: 'restaurants',
   // Phase 7 of the Jamanvaar WhatsApp connector -- see notifyWhatsAppConnectionLocked below.
-  WHATSAPP_CONNECTION_LOCKED: 'ops'
+  WHATSAPP_CONNECTION_LOCKED: 'ops',
+  TICKET_SLA_BREACHED: 'support'
 };
 
 /** Team-wide notification types this role CANNOT even open the linked page for — an explicit

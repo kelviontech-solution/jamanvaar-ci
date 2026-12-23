@@ -42,6 +42,7 @@ export class TenantSupportTicketsService {
     }
 
     const slaDueAt = new Date(Date.now() + SLA_HOURS[dto.priority as TicketPriority] * 60 * 60 * 1000);
+    const assignedToId = await this.tickets.pickAutoAssignee();
     const { ticket, restaurantName } = await this.prisma.runAsPlatform(async (tx) => {
       const created = await tx.supportTicket.create({
         data: {
@@ -51,6 +52,7 @@ export class TenantSupportTicketsService {
           category: dto.category,
           priority: dto.priority,
           slaDueAt,
+          assignedToId,
           source: 'RESTAURANT',
           raisedByUserId: user.id,
           raisedByName: user.fullName,
@@ -60,10 +62,17 @@ export class TenantSupportTicketsService {
         }
       });
       await tx.ticketEvent.create({ data: { ticketId: created.id, type: 'CREATED', actorType: 'RESTAURANT', actorName: user.fullName, toValue: 'OPEN' } });
+      if (assignedToId) {
+        await tx.ticketEvent.create({ data: { ticketId: created.id, type: 'ASSIGNEE', actorType: 'PLATFORM', actorName: 'Auto-assign', fromValue: 'Unassigned', toValue: 'Assigned', visibleToRestaurant: false } });
+      }
       if(dto.activationRequest) await tx.ticketEvent.create({data:{ticketId:created.id,type:'KIOSK_ACTIVATION_REQUEST',actorType:'RESTAURANT',actorName:user.fullName,toValue:JSON.stringify(dto.activationRequest)}});
       const restaurant = await tx.restaurant.findUnique({ where: { id: restaurantId }, select: { name: true } });
       return { ticket: created, restaurantName: restaurant?.name ?? 'A restaurant' };
     });
+
+    if (assignedToId) {
+      await this.tickets.notifyAssigned(ticket, assignedToId, 'Auto-assign', 'create-from-restaurant');
+    }
 
     await this.audit.log({
       actorType: 'TENANT',

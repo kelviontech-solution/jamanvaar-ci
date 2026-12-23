@@ -1,11 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ActivationKeysService } from '../activation-keys/activation-keys.service';
-import { permissionsForRole, PlatformRoleName } from '../../common/rbac/access';
+import { permissionsForRole, PlatformRoleName, ROLE_ACCESS } from '../../common/rbac/access';
 import { Prisma, PlatformUser, TicketPriority, TicketStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PlatformNotificationsService } from '../platform-notifications/platform-notifications.service';
-import { AttachmentDto, CreateTicketDto, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, UpdateTicketDto } from './dto/ticket.dto';
+import { AttachmentDto, BulkAssignDto, CreateTicketDto, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MergeTicketDto, UpdateTicketDto } from './dto/ticket.dto';
 
 export const SLA_HOURS: Record<TicketPriority, number> = {
   URGENT: 4,
@@ -13,6 +13,15 @@ export const SLA_HOURS: Record<TicketPriority, number> = {
   MEDIUM: 72,
   LOW: 168
 };
+
+const PRIORITY_ESCALATION: Record<TicketPriority, TicketPriority | null> = {
+  LOW: 'MEDIUM',
+  MEDIUM: 'HIGH',
+  HIGH: 'URGENT',
+  URGENT: null
+};
+
+const ticketNumber = (n: number) => `TKT-${String(n).padStart(6, '0')}`;
 
 const TICKET_INCLUDE = {
   assignedTo: { select: { id: true, fullName: true, email: true } },
@@ -157,6 +166,106 @@ export class SupportTicketsService {
     });
   }
 
+  /**
+   * Ticket auto-assign: a ticket created with no explicit assignee used to sit in the
+   * "Unassigned" queue until a human happened to notice it there. Picks whoever on the team
+   * can actually work tickets (support: 'write') and currently has the fewest open ones --
+   * a simple load balance, not a round-robin that ignores how much is already on someone's
+   * plate. Returns null only if there is nobody eligible at all (e.g. a brand-new platform
+   * with no SUPPORT_ADMIN/SUPER_ADMIN/PLATFORM_OWNER yet activated).
+   */
+  async pickAutoAssignee(): Promise<string | null> {
+    const eligibleRoles = (Object.keys(ROLE_ACCESS) as PlatformRoleName[]).filter((r) => ROLE_ACCESS[r].support === 'write');
+    return this.prisma.runAsPlatform(async (tx) => {
+      const candidates = await tx.platformUser.findMany({
+        where: { status: 'ACTIVE', role: { in: eligibleRoles } },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' }
+      });
+      if (candidates.length === 0) return null;
+      const counts = await tx.supportTicket.groupBy({
+        by: ['assignedToId'],
+        where: { assignedToId: { in: candidates.map((c) => c.id) }, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+        _count: { _all: true }
+      });
+      const countById = new Map(counts.map((c) => [c.assignedToId as string, c._count._all]));
+      candidates.sort((a, b) => (countById.get(a.id) ?? 0) - (countById.get(b.id) ?? 0));
+      return candidates[0].id;
+    });
+  }
+
+  /**
+   * SLA escalation: a ticket past its slaDueAt used to just sit in the "overdue" filter view,
+   * visible only to whoever happened to open it. Run by the scheduler: every OPEN/IN_PROGRESS
+   * ticket past its SLA gets bumped one priority tier (LOW->MEDIUM->HIGH->URGENT), with a fresh
+   * SLA clock for that new tier, a CRITICAL notification to its assignee (or the whole eligible
+   * team if unassigned), and a recorded event -- so a breach that keeps being ignored climbs on
+   * its own instead of staying invisible at its original priority forever. A ticket already at
+   * URGENT has nowhere further to escalate to; it instead gets a daily repeat of the same
+   * CRITICAL nudge (deduped by day) for as long as it stays open past its deadline.
+   */
+  async escalateOverdue() {
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const overdue = await this.prisma.runAsPlatform((tx) =>
+      tx.supportTicket.findMany({
+        where: { status: { in: ['OPEN', 'IN_PROGRESS'] }, slaDueAt: { lt: now } },
+        include: TICKET_INCLUDE
+      })
+    );
+
+    let escalated = 0;
+    let reminded = 0;
+    for (const ticket of overdue) {
+      const nextPriority = PRIORITY_ESCALATION[ticket.priority];
+      if (!nextPriority) {
+        const sent = await this.notifications.notify({
+          type: 'TICKET_SLA_BREACHED',
+          severity: 'CRITICAL',
+          title: `${ticketNumber(ticket.number)} is overdue at URGENT priority: ${ticket.subject}`,
+          body: `Assigned to ${ticket.assignedTo?.fullName ?? 'nobody yet'}.`,
+          restaurantId: ticket.restaurantId,
+          targetType: 'ticket',
+          targetId: ticket.id,
+          link: `/tickets?open=${ticket.id}`,
+          dedupeKey: `ticket-sla-breach:${ticket.id}:${day}`,
+          userId: ticket.assignedToId ?? undefined
+        });
+        if (sent) reminded += 1;
+        continue;
+      }
+
+      const newSlaDueAt = new Date(now.getTime() + SLA_HOURS[nextPriority] * 60 * 60 * 1000);
+      await this.prisma.runAsPlatform(async (tx) => {
+        await tx.supportTicket.update({ where: { id: ticket.id }, data: { priority: nextPriority, slaDueAt: newSlaDueAt } });
+        await tx.ticketEvent.create({
+          data: { ticketId: ticket.id, type: 'SLA_ESCALATED', actorType: 'PLATFORM', actorName: 'SLA Escalation', fromValue: ticket.priority, toValue: nextPriority, visibleToRestaurant: false }
+        });
+      });
+      await this.audit.log({
+        actorType: 'SYSTEM',
+        restaurantId: ticket.restaurantId ?? undefined,
+        action: 'SUPPORT_TICKET_SLA_ESCALATED',
+        category: 'SUPPORT',
+        details: { ticketId: ticket.id, number: ticket.number, from: ticket.priority, to: nextPriority }
+      });
+      await this.notifications.notify({
+        type: 'TICKET_SLA_BREACHED',
+        severity: 'CRITICAL',
+        title: `${ticketNumber(ticket.number)} missed its SLA, escalated to ${nextPriority}: ${ticket.subject}`,
+        body: `Was ${ticket.priority}, assigned to ${ticket.assignedTo?.fullName ?? 'nobody yet'}.`,
+        restaurantId: ticket.restaurantId,
+        targetType: 'ticket',
+        targetId: ticket.id,
+        link: `/tickets?open=${ticket.id}`,
+        dedupeKey: `ticket-sla-escalate:${ticket.id}:${nextPriority}`,
+        userId: ticket.assignedToId ?? undefined
+      });
+      escalated += 1;
+    }
+    return { checked: overdue.length, escalated, reminded };
+  }
+
   /** A ticket may only be handed to someone who can actually log in and work it. */
   private async assertAssignable(userId: string) {
     const user = await this.prisma.runAsPlatform((tx) =>
@@ -187,6 +296,9 @@ export class SupportTicketsService {
   async create(dto: CreateTicketDto, actor: PlatformUser) {
     if (dto.assignedToId) await this.assertAssignable(dto.assignedToId);
     const slaDueAt = new Date(Date.now() + SLA_HOURS[dto.priority as TicketPriority] * 60 * 60 * 1000);
+    // Omitting assignedToId entirely means "pick whoever's free" (auto-assign); explicitly
+    // sending null means "I want this left unassigned on purpose" and is respected as such.
+    const assignedToId = dto.assignedToId !== undefined ? dto.assignedToId : await this.pickAutoAssignee();
 
     const ticket = await this.prisma.runAsPlatform(async (tx) => {
       const created = await tx.supportTicket.create({
@@ -197,13 +309,16 @@ export class SupportTicketsService {
           category: dto.category,
           priority: dto.priority,
           slaDueAt,
-          assignedToId: dto.assignedToId ?? null,
+          assignedToId,
           createdById: actor.id,
           source: 'PLATFORM'
         },
         include: TICKET_INCLUDE
       });
       await tx.ticketEvent.create({ data: { ticketId: created.id, type: 'CREATED', actorType: 'PLATFORM', actorName: actor.fullName, toValue: 'OPEN' } });
+      if (!dto.assignedToId && assignedToId) {
+        await tx.ticketEvent.create({ data: { ticketId: created.id, type: 'ASSIGNEE', actorType: 'PLATFORM', actorName: 'Auto-assign', fromValue: 'Unassigned', toValue: created.assignedTo?.fullName ?? 'Assigned', visibleToRestaurant: false } });
+      }
       return created;
     });
 
@@ -268,7 +383,75 @@ export class SupportTicketsService {
     return ticket;
   }
 
-  private notifyAssigned(ticket: { id: string; number: number; subject: string; restaurantId: string | null }, userId: string, byName: string, nonce: string) {
+  /**
+   * Bulk assign: reassigning a dozen tickets to cover for a teammate used to mean opening each
+   * one and reassigning it individually. Reuses update() per ticket (same events, audit entry
+   * and notification as a single reassignment) rather than a separate, divergent write path --
+   * a ticket that fails (deleted mid-batch, say) doesn't stop the rest.
+   */
+  async bulkAssign(dto: BulkAssignDto, actor: PlatformUser) {
+    if (dto.assignedToId) await this.assertAssignable(dto.assignedToId);
+    let updated = 0;
+    const failed: Array<{ id: string; error: string }> = [];
+    for (const id of dto.ticketIds) {
+      try {
+        await this.update(id, { assignedToId: dto.assignedToId }, actor);
+        updated += 1;
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : 'Unknown error' });
+      }
+    }
+    return { updated, failed };
+  }
+
+  /**
+   * Duplicate merging: two tickets about the same underlying issue (a customer emails support
+   * and also opens one from the restaurant console, say) used to just sit open side by side
+   * forever, splitting the conversation. Closes the duplicate (source) as MERGED_DUPLICATE,
+   * leaves it fully readable, and cross-links both with an event and an internal comment --
+   * nothing is deleted, and the surviving ticket (target) keeps working normally.
+   */
+  async merge(dto: MergeTicketDto, actor: PlatformUser) {
+    if (dto.sourceId === dto.targetId) throw new BadRequestException('A ticket cannot be merged into itself.');
+    const [source, target] = await this.prisma.runAsPlatform((tx) =>
+      Promise.all([
+        tx.supportTicket.findUnique({ where: { id: dto.sourceId } }),
+        tx.supportTicket.findUnique({ where: { id: dto.targetId } })
+      ])
+    );
+    if (!source) throw new NotFoundException('The duplicate ticket was not found.');
+    if (!target) throw new NotFoundException('The target ticket was not found.');
+    if (source.status === 'CLOSED') throw new BadRequestException('That ticket is already closed.');
+
+    await this.prisma.runAsPlatform(async (tx) => {
+      await tx.supportTicket.update({ where: { id: source.id }, data: { status: 'CLOSED', resolvedAt: source.resolvedAt ?? new Date() } });
+      await tx.ticketEvent.create({
+        data: { ticketId: source.id, type: 'MERGED_INTO', actorType: 'PLATFORM', actorName: actor.fullName, fromValue: ticketNumber(source.number), toValue: ticketNumber(target.number) }
+      });
+      await tx.ticketEvent.create({
+        data: { ticketId: target.id, type: 'MERGED_FROM', actorType: 'PLATFORM', actorName: actor.fullName, fromValue: ticketNumber(source.number), toValue: ticketNumber(target.number), visibleToRestaurant: false }
+      });
+      await tx.ticketComment.create({
+        data: { ticketId: source.id, authorId: actor.id, authorType: 'PLATFORM', authorName: actor.fullName, internal: true, body: `Closed as a duplicate of ${ticketNumber(target.number)}. Further updates continue there.` }
+      });
+      await tx.ticketComment.create({
+        data: { ticketId: target.id, authorId: actor.id, authorType: 'PLATFORM', authorName: actor.fullName, internal: true, body: `${ticketNumber(source.number)} was merged into this ticket as a duplicate and closed.` }
+      });
+    });
+
+    await this.audit.log({
+      actorType: 'PLATFORM',
+      actorId: actor.id,
+      restaurantId: source.restaurantId ?? target.restaurantId ?? undefined,
+      action: 'SUPPORT_TICKET_MERGED',
+      category: 'SUPPORT',
+      details: { sourceId: source.id, sourceNumber: source.number, targetId: target.id, targetNumber: target.number }
+    });
+
+    return this.getById(target.id);
+  }
+
+  notifyAssigned(ticket: { id: string; number: number; subject: string; restaurantId: string | null }, userId: string, byName: string, nonce: string) {
     return this.notifications.notify({
       type: 'TICKET_ASSIGNED',
       severity: 'INFO',

@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import type { SupportTicketDetail, TicketStatus, TicketPriority, PlatformTeamUser } from '../../api/types';
+import type { SupportTicket, SupportTicketDetail, TicketStatus, TicketPriority, PlatformTeamUser } from '../../api/types';
 import { Modal, Button } from '../../components/ui';
 import { TicketThread } from './TicketThread';
 import { CATEGORY_LABEL } from './ticketShared';
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import { QrFeatureRequestAction } from './QrFeatureRequestAction';
 import { QrPaymentApprovalAction } from './QrPaymentApprovalAction';
 
@@ -31,6 +31,41 @@ export function TicketDetailModal({
     [keyCode, setKeyCode] = useState(''),
     [keyError, setKeyError] = useState(''),
     [review, setReview] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeTarget, setMergeTarget] = useState('');
+  const [mergeError, setMergeError] = useState('');
+  const [merging, setMerging] = useState(false);
+
+  async function handleMerge() {
+    setMergeError('');
+    const parsed = Number(mergeTarget.replace(/^tkt-?/i, '').trim());
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      setMergeError('Enter a ticket number, e.g. TKT-000123.');
+      return;
+    }
+    if (parsed === ticket.number) {
+      setMergeError('That is this same ticket.');
+      return;
+    }
+    setMerging(true);
+    try {
+      const found = await api.get<SupportTicket[]>(`/api/v1/support-tickets?search=${parsed}&limit=10`);
+      const target = found.find((t) => t.number === parsed);
+      if (!target) {
+        setMergeError(`No ticket TKT-${String(parsed).padStart(6, '0')} found.`);
+        return;
+      }
+      await api.post(`/api/v1/support-tickets/merge`, { sourceId: ticket.id, targetId: target.id });
+      showToast(`Closed as a duplicate of TKT-${String(parsed).padStart(6, '0')}.`);
+      setMergeOpen(false);
+      setMergeTarget('');
+      await onChanged();
+    } catch (err) {
+      setMergeError(err instanceof ApiError ? err.message : 'Could not merge this ticket.');
+    } finally {
+      setMerging(false);
+    }
+  }
   const keyRequest =
     ticket.source === 'RESTAURANT' &&
     ticket.category === 'ONBOARDING' &&
@@ -158,6 +193,38 @@ export function TicketDetailModal({
             {ticket.resolvedAt && ` · Resolved ${new Date(ticket.resolvedAt).toLocaleString('en-IN')}`}
           </span>
         </div>
+
+        {ticket.status !== 'CLOSED' && (
+          <div className="form-field">
+            {!mergeOpen ? (
+              <Button variant="ghost" size="sm" onClick={() => setMergeOpen(true)} style={{ alignSelf: 'flex-start' }}>
+                Mark as duplicate…
+              </Button>
+            ) : (
+              <>
+                <label>Close this ticket as a duplicate of</label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    value={mergeTarget}
+                    onChange={(e) => setMergeTarget(e.target.value)}
+                    placeholder="TKT-000123"
+                    style={{ height: 36, flex: 1 }}
+                  />
+                  <Button variant="danger" size="sm" disabled={merging || !mergeTarget.trim()} onClick={handleMerge}>
+                    {merging ? 'Merging…' : 'Merge'}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setMergeOpen(false); setMergeError(''); }}>
+                    Cancel
+                  </Button>
+                </div>
+                {mergeError && <p role="alert" style={{ color: 'var(--jv-error-text)', fontSize: 12.5, margin: '4px 0 0' }}>{mergeError}</p>}
+                <p className="muted" style={{ fontSize: 11.5, margin: '4px 0 0' }}>
+                  This ticket closes with a note pointing to the other one. Nothing is deleted.
+                </p>
+              </>
+            )}
+          </div>
+        )}
 
         <TicketThread ticket={ticket} onChanged={onChanged} onError={showToast} />
       </div>

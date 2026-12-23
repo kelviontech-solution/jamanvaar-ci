@@ -29,6 +29,20 @@ export const tenantCreateTicketSchema = z.object({
 });
 export type TenantCreateTicketDto = z.infer<typeof tenantCreateTicketSchema>;
 
+export const bulkAssignSchema = z.object({
+  ticketIds: z.array(z.string().uuid()).min(1, 'Select at least one ticket').max(200),
+  assignedToId: z.string().uuid().nullable()
+});
+export type BulkAssignDto = z.infer<typeof bulkAssignSchema>;
+
+export const mergeTicketSchema = z.object({
+  /** The duplicate: gets closed and points at the surviving ticket. */
+  sourceId: z.string().uuid(),
+  /** The surviving ticket: the one work continues on. */
+  targetId: z.string().uuid()
+});
+export type MergeTicketDto = z.infer<typeof mergeTicketSchema>;
+
 export const updateTicketSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']).optional(),
   priority: prioritySchema.optional(),

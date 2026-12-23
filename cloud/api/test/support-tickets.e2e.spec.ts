@@ -82,7 +82,9 @@ describe('Support tickets (BUG-085/086/087)', () => {
 
   it('filters: mine, unassigned, created by me, overdue, search', async () => {
     const mine = await make({ assignedToId: meId, subject: 'Mine ticket alpha' });
-    const unassigned = await make({ subject: 'Nobody has this beta' });
+    // Phase 5: omitting assignedToId now auto-assigns -- explicit null is how a genuinely
+    // unassigned ticket is created (also reachable later via update() unassigning someone).
+    const unassigned = await make({ assignedToId: null, subject: 'Nobody has this beta' });
     const theirs = await make({ assignedToId: mateId, subject: 'Teammate ticket gamma' });
     // make one overdue
     await prisma.runAsPlatform((tx) => tx.supportTicket.update({ where: { id: theirs.body.id }, data: { slaDueAt: new Date(Date.now() - 3600_000) } }));

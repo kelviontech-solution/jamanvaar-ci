@@ -13,6 +13,7 @@ import { PlatformNotificationsModule } from '../platform-notifications/platform-
 @Module({
   imports: [ActivationKeysModule, ApplicationEntitlementsModule, AuditModule, PlatformAuthModule, PlatformNotificationsModule],
   controllers: [SupportTicketsController, TenantSupportTicketsController],
-  providers: [SupportTicketsService, TenantSupportTicketsService, QrFeatureRequestsService]
+  providers: [SupportTicketsService, TenantSupportTicketsService, QrFeatureRequestsService],
+  exports: [SupportTicketsService]
 })
 export class SupportTicketsModule {}

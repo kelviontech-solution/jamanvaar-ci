@@ -156,11 +156,19 @@ describe('Restaurant-raised support tickets (BUG-088)', () => {
     expect((await tenant(A, 'get', `/api/v1/tenant/support-tickets/${ticketId}`)).body.status).toBe('IN_PROGRESS');
   });
 
-  it('assigning notifies only the assignee', async () => {
+  it('reassigning to mate notifies mate, not a third party (auto-assign on creation is its own separate, earlier notification)', async () => {
     const forMate = await staff('get', '/api/v1/platform/notifications', mateToken).query({ page: 1, type: 'TICKET_ASSIGNED' });
     expect(forMate.body.items.some((n: { link: string }) => n.link === `/tickets?open=${ticketId}`)).toBe(true);
-    const forStaff = await staff('get', '/api/v1/platform/notifications').query({ page: 1, type: 'TICKET_ASSIGNED' });
-    expect(forStaff.body.items.some((n: { link: string }) => n.link === `/tickets?open=${ticketId}`)).toBe(false);
+    // Phase 5: this ticket was auto-assigned (to staff, the only eligible teammate with
+    // nothing open yet at suite start) the moment the restaurant raised it, before ever being
+    // manually reassigned to mate -- staff legitimately has ONE notification for this ticket
+    // from that earlier, separate event. The reassignment-to-mate action itself must not have
+    // generated a second one for staff (or anyone besides mate).
+    const forStaff = (await staff('get', '/api/v1/platform/notifications').query({ page: 1, type: 'TICKET_ASSIGNED' })).body.items.filter(
+      (n: { link: string }) => n.link === `/tickets?open=${ticketId}`
+    );
+    expect(forStaff).toHaveLength(1);
+    expect(forStaff[0].body).toBe('Assigned by Auto-assign');
   });
 
   it('a restaurant reply on a resolved ticket reopens it and tells the assignee', async () => {

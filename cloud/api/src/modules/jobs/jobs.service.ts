@@ -9,6 +9,7 @@ import { WhatsAppOutboundWebhookService } from '../whatsapp-outbound/whatsapp-ou
 import { RestaurantPayoutsService } from '../payments/restaurant-payouts.service';
 import { DigestService } from '../digest/digest.service';
 import { RestaurantDigestService } from '../digest/restaurant-digest.service';
+import { SupportTicketsService } from '../support-tickets/support-tickets.service';
 
 export interface JobDefinition {
   name: string;
@@ -49,7 +50,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly whatsappOutbound: WhatsAppOutboundWebhookService,
     private readonly payouts: RestaurantPayoutsService,
     private readonly digest: DigestService,
-    private readonly restaurantDigest: RestaurantDigestService
+    private readonly restaurantDigest: RestaurantDigestService,
+    private readonly tickets: SupportTicketsService
   ) {}
 
   get schedulerEnabled(): boolean {
@@ -79,6 +81,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       { name: 'restaurant-payouts-eod', description: "Batch each restaurant's unclaimed collections into a payout for Super Admin to pay manually", run: () => this.payouts.runEodBatch() },
       { name: 'weekly-digest', description: 'Email the Platform Owner/Super Admins a weekly summary (restaurants, MRR, sync and backup health) -- a no-op until 7 days have passed since the last send', run: () => this.digest.sendIfDue() },
       { name: 'restaurant-daily-digest', description: "Email each opted-in restaurant's owner a daily summary at their chosen local hour -- a no-op outside that hour or once already sent today", run: () => this.restaurantDigest.sendDueDigests() },
+      { name: 'ticket-sla-escalation', description: 'Escalate any open ticket past its SLA deadline one priority tier (with a fresh deadline), or re-notify if already at URGENT', run: () => this.tickets.escalateOverdue() },
       ...this.extra
     ];
   }

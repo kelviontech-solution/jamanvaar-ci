@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query, Res, UseGuards, UsePi
 import type { Response } from 'express';
 import { PlatformUser, TicketStatus } from '@prisma/client';
 import { SupportTicketsService } from './support-tickets.service';
-import { createTicketSchema, updateTicketSchema, addCommentSchema, attachmentSchema } from './dto/ticket.dto';
+import { createTicketSchema, updateTicketSchema, addCommentSchema, attachmentSchema, bulkAssignSchema, mergeTicketSchema } from './dto/ticket.dto';
 import { sendAttachment } from './send-attachment';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
@@ -72,6 +72,24 @@ export class SupportTicketsController {
     @CurrentPlatformUser() actor: PlatformUser
   ) {
     return this.tickets.update(id, body, actor);
+  }
+
+  @Post('bulk-assign')
+  @UsePipes(new ZodValidationPipe(bulkAssignSchema))
+  bulkAssign(
+    @Body() body: ReturnType<typeof bulkAssignSchema.parse>,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
+    return this.tickets.bulkAssign(body, actor);
+  }
+
+  @Post('merge')
+  @UsePipes(new ZodValidationPipe(mergeTicketSchema))
+  merge(
+    @Body() body: ReturnType<typeof mergeTicketSchema.parse>,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
+    return this.tickets.merge(body, actor);
   }
 
   @Post(':id/kiosk-key')
