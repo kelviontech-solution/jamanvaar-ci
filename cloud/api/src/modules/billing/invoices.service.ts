@@ -43,6 +43,19 @@ export class InvoicesService {
   }
 
   /**
+   * security-audit critical #2: a subscription created without an explicit expiry fell back to a
+   * hardcoded "+30 days" (see SubscriptionsService.assign) no matter what the plan actually bills
+   * for -- so a plan with priceYearly set still got a 30-day invoice period while
+   * createInitialSubscriptionInvoice, in the very same call, charged that plan's full yearly
+   * amount against it (PRO: Rs.7,000 + GST for a 30-day invoice when the real monthly price is
+   * Rs.580). The period length and the amount must come from the same decision, not two
+   * independent guesses -- exposed here so the one caller that was guessing can stop.
+   */
+  billingCycleDaysFor(plan: { priceMonthly: number; priceYearly: number | null }): number {
+    return this.billingCycleFor(plan).periodDays;
+  }
+
+  /**
    * Statutory GST 18% calculation engine based on Indian tax jurisdiction.
    * Ahmedabad, Gujarat seller (Code 24):
    * - Buyer in Gujarat: CGST 9% + SGST 9% (Intra-state)

@@ -464,7 +464,18 @@ export function OnboardRestaurantPage() {
   const onlyQr=modulesForm.applications.length===1&&modulesForm.applications[0]==='QR_ORDERING';
 
   function handleSelectPlan(plan: Plan) {
-    setPlanForm((f) => ({ ...f, planId: plan.id }));
+    setPlanForm((f) => ({
+      ...f,
+      planId: plan.id,
+      // security-audit critical #2: the first invoice (InvoicesService.billingCycleFor) charges
+      // this plan's full annual price whenever priceYearly is set, no matter what duration is
+      // entered here -- so leaving this at the generic 30-day default (every plan's starting
+      // value) on a yearly-priced plan used to invoice a year's price for a 30-day period. Only
+      // override it for an ACTIVE license; TRIAL keeps its own duration (trialDefaultDays),
+      // exactly like the Subscription Status handler above already does.
+      durationDays: f.status === 'TRIAL' ? f.durationDays : plan.priceYearly != null ? '365' : '30',
+      billingCycle: plan.priceYearly != null ? 'yearly' : 'monthly'
+    }));
     // Applications pre-selected for a previously chosen plan must not carry over to this one.
     setModulesForm((m) => ({ ...m, applications: [] }));
     setActivationForm(f=>({...f,deviceTypes:[]}));
@@ -1216,6 +1227,18 @@ export function OnboardRestaurantPage() {
                   onChange={(e) => setPlanForm((f) => ({ ...f, durationDays: e.target.value }))}
                   required
                 />
+                {/* security-audit critical #2: the first invoice charges this plan's full annual
+                    price whenever it has one configured (priceYearly set), regardless of what's
+                    typed here — so a duration left at a short/default value on a yearly-priced
+                    plan invoices a year's price for that short period. Warn visibly instead of
+                    letting it ship silently mismatched. */}
+                {selectedPlan?.priceYearly != null && Number(planForm.durationDays) < 300 && planForm.status !== 'TRIAL' && (
+                  <p className="form-hint form-hint-warning">
+                    This plan has an annual price (₹{(selectedPlan.priceYearly / 100).toFixed(0)}) configured, so the
+                    first invoice will charge that full annual amount — but this validity is only{' '}
+                    {planForm.durationDays || 0} day(s). Set it to 365 to match, or pick a different plan.
+                  </p>
+                )}
               </div>
 
               <div className="field">
@@ -1225,8 +1248,11 @@ export function OnboardRestaurantPage() {
                   <option value="yearly">Annual Prepayment (10% Discount)</option>
                 </select>
                 <p className="form-hint">
-                  Not yet supported — the first invoice always charges the plan&rsquo;s monthly price regardless of
-                  this selection.
+                  Set automatically from the selected plan: {selectedPlan?.priceYearly != null
+                    ? 'this plan has an annual price, so the first invoice charges that full annual amount.'
+                    : "this plan has no annual price set, so the first invoice charges its monthly price."} Initial
+                  License Validity was set to match ({planForm.durationDays} days) — change it only if you also mean
+                  to change what gets charged.
                 </p>
               </div>
             </div>

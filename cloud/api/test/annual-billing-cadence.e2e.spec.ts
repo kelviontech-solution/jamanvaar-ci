@@ -75,4 +75,30 @@ describe('Annual billing cadence (Phase 5)', () => {
     expect(periodDays).toBeGreaterThan(28);
     expect(periodDays).toBeLessThan(32);
   });
+
+  it('security-audit critical #2: expiresAt is required, so SubscriptionsService.assign\'s own "+30 days" fallback is unreachable via the real API', async () => {
+    // Confirms the actual, narrower scope of the backend half of this fix: assignSubscriptionSchema
+    // requires expiresAt (futureDate(), not .optional()), so the fallback this fix corrected in
+    // subscriptions.service.ts can only ever run for an internal caller that bypasses this DTO, not
+    // for a request shaped like the real Quick Create / Onboard UI's. The actual reachable bug was in
+    // that UI itself (OnboardRestaurantPage.tsx: a plan's "Initial License Validity" defaulted to a
+    // flat 30 days regardless of whether the plan had an annual price) -- fixed there, with its own
+    // frontend test, not here. The backend does not independently reject a caller-supplied expiresAt
+    // that mismatches the plan's billing cycle; see this commit's message for why that was
+    // deliberately left alone rather than guessed at.
+    const restaurant = await auth(request(app.getHttpServer()).post('/api/v1/restaurants')).send({
+      name: `TEST No-ExpiresAt Bill ${stamp}`, mobile: `6${String(stamp + 2).slice(-9)}`, ownerName: 'Owner', ownerEmail: `noexpiresatbill-${stamp}@example.com`
+    });
+    createdRestaurantIds.push(restaurant.body.restaurant.id);
+
+    const plan = await auth(request(app.getHttpServer()).post('/api/v1/plans')).send({
+      tier: 'CORE', name: `TEST No-ExpiresAt Plan ${stamp}`, priceMonthly: 58000, priceYearly: 700000, maxBranches: 1, maxDevices: 5, maxUsers: 10, entitlements: {}
+    });
+    createdPlanIds.push(plan.body.id);
+
+    const sub = await auth(request(app.getHttpServer()).post('/api/v1/subscriptions')).send({
+      restaurantId: restaurant.body.restaurant.id, planId: plan.body.id, status: 'ACTIVE'
+    });
+    expect(sub.status).toBe(400);
+  });
 });

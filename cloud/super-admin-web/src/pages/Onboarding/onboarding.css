@@ -94,6 +94,11 @@
   margin-top: 4px;
 }
 
+.form-hint-warning {
+  color: var(--jv-error-text, #b42318);
+  font-weight: 700;
+}
+
 /* Plan Selection Cards */
 .plan-cards-grid {
   display: grid;

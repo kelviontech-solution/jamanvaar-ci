@@ -88,13 +88,18 @@ export class SubscriptionsService {
         plan.entitlements
       );
 
-      // Automatically generate first invoice for this subscription if plan price > 0 or status is ACTIVE
+      // Automatically generate first invoice for this subscription if plan price > 0 or status is ACTIVE.
+      // security-audit critical #2: a hardcoded "+30 days" fallback used to run regardless of
+      // which cycle this plan actually bills on, so a yearly-priced plan with no explicit
+      // expiresAt got a 30-day invoice period charged at the full yearly amount. The fallback now
+      // matches whatever createInitialSubscriptionInvoice is about to actually charge.
+      const fallbackDays = this.invoices.billingCycleDaysFor(plan);
       await this.invoices.createInitialSubscriptionInvoice(
         tx,
         sub.restaurantId,
         sub.id,
         plan.id,
-        sub.expiresAt ?? new Date(Date.now() + 30 * 86400000),
+        sub.expiresAt ?? new Date(Date.now() + fallbackDays * 86400000),
         new Date()
       );
 
