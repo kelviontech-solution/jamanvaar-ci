@@ -4,7 +4,16 @@ import type { PrinterRole, ReceiptPaperSize } from '@jamanvaar/types';
 import { PosPrinterService } from '../../services/printerService';
 import { RefreshCw, Plus, Check } from 'lucide-react';
 
-const ROLE_OPTIONS: PrinterRole[] = ['RECEIPT', 'KITCHEN', 'TANDOOR', 'BAR', 'DESSERT', 'REPORT', 'GENERAL'];
+const ROLE_OPTIONS: PrinterRole[] = ['GENERAL', 'RECEIPT', 'KITCHEN', 'TANDOOR', 'BAR', 'DESSERT', 'REPORT'];
+const ROLE_LABEL: Record<PrinterRole, string> = {
+  GENERAL: 'BOTH BILL + KOT',
+  RECEIPT: 'BILL / RECEIPT ONLY',
+  KITCHEN: 'KITCHEN / KOT ONLY',
+  TANDOOR: 'TANDOOR STATION',
+  BAR: 'BAR / BEVERAGES',
+  DESSERT: 'DESSERT STATION',
+  REPORT: 'REPORT PRINTER'
+};
 
 function label(found: DiscoveredPrinter): string {
   if (found.kind === 'SYSTEM') return found.name;
@@ -55,7 +64,10 @@ export const DetectedPrintersPanel: React.FC<{ onAdded: () => void; showToast: (
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
           <h3 className="font-bold text-sm text-jaman-navy">Find printers</h3>
-          <span className="text-[10px] text-slate-500">Looks for USB / Windows printers, network printers and serial ports</span>
+          <span className="text-[10px] text-slate-500">
+            USB: plug it in, then Scan. Bluetooth: pair it first in Windows Settings → Bluetooth &amp; devices,
+            then Scan — it will appear below like any other Windows printer. Network: Scan also checks for LAN printers by IP.
+          </span>
         </div>
         <button
           type="button"
@@ -96,7 +108,7 @@ export const DetectedPrintersPanel: React.FC<{ onAdded: () => void; showToast: (
                     >
                       {ROLE_OPTIONS.map((r) => (
                         <option key={r} value={r}>
-                          {r}
+                          {ROLE_LABEL[r]}
                         </option>
                       ))}
                     </select>

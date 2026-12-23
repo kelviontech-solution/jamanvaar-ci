@@ -106,6 +106,40 @@ export const PosSettingsView: React.FC = () => {
     }
   };
 
+  /**
+   * One printer, enabled for both Bill and KOT (the common single-printer setup): a real,
+   * explicit setting rather than only a silent fallback. GENERAL + Default is what
+   * PosPrinterService.getPrinterForRole()/getPrinterForStation() fall back to when no
+   * RECEIPT/KITCHEN-specific printer exists, so this printer wins both lookups for real.
+   * Turning it off instead reveals the normal per-printer role picker below, for a terminal
+   * that deliberately wants this one printer to serve only Bill or only Kitchen.
+   */
+  const handleSetBothRoles = (printerId: string, enableBoth: boolean) => {
+    const pr = db.configuredPrinters.find((p) => p.id === printerId);
+    if (!pr) return;
+    if (enableBoth) {
+      pr.role = 'GENERAL';
+      db.configuredPrinters.forEach((p) => (p.isDefault = p.id === printerId));
+      setTestPrintFeedback(`"${pr.name}" will print both bills and kitchen tickets.`);
+    } else {
+      pr.role = 'RECEIPT';
+      setTestPrintFeedback(`"${pr.name}" is now set to one role at a time — pick which one below.`);
+    }
+    db.notify();
+    setTimeout(() => setTestPrintFeedback(''), 3500);
+  };
+
+  /** Explicit control over which printer wins when two or more are connected but a particular
+   *  role (e.g. a BAR station) has no printer of its own assigned yet. */
+  const handleSetDefault = (printerId: string) => {
+    const pr = db.configuredPrinters.find((p) => p.id === printerId);
+    if (!pr) return;
+    db.configuredPrinters.forEach((p) => (p.isDefault = p.id === printerId));
+    db.notify();
+    setTestPrintFeedback(`"${pr.name}" set as the default printer for anything not otherwise assigned.`);
+    setTimeout(() => setTestPrintFeedback(''), 3500);
+  };
+
   const handleTestPrint = (printerName: string, paperSize: '80mm' | '58mm' = '80mm', printerId?: string) => {
     if (printerId) {
       PosPrinterService.printTestSlip(printerId, paperSize);
@@ -179,6 +213,37 @@ ESC/POS Command Engine Verified OK
     setDealerKeyInput('');
     setTimeout(() => setLicenseFeedback(''), 4000);
   };
+
+  /**
+   * Plain-language status of the printer setup, computed fresh from whatever's configured --
+   * the one thing an operator opening this page actually wants to know: "will my bill and my
+   * kitchen ticket print where I expect?"
+   */
+  const printerGuidance: { tone: 'ok' | 'warn'; text: string } = (() => {
+    const printers = db.configuredPrinters;
+    if (printers.length === 0) {
+      return {
+        tone: 'warn',
+        text: 'No printer connected yet. A USB printer, or a Bluetooth printer already paired in Windows, both show up the same way below — tap "Scan for Printers", then "Add".'
+      };
+    }
+    if (printers.length === 1) {
+      const solo = printers[0];
+      const both = solo.role === 'GENERAL' || !solo.role;
+      return both
+        ? { tone: 'ok', text: `Single printer mode: "${solo.name}" prints both the customer bill and the kitchen ticket (KOT). This is already on below — nothing else to set up.` }
+        : { tone: 'warn', text: `"${solo.name}" is set to ${solo.role} only — the other ticket type (bill or KOT) has nowhere to print. Turn on "Use for both" below unless that's deliberate.` };
+    }
+    const receiptPrinter = printers.find((p) => p.role === 'RECEIPT');
+    const kitchenPrinter = printers.find((p) => p.role === 'KITCHEN');
+    if (receiptPrinter && kitchenPrinter) {
+      return { tone: 'ok', text: `Bills print to "${receiptPrinter.name}"; kitchen tickets print to "${kitchenPrinter.name}".` };
+    }
+    return {
+      tone: 'warn',
+      text: `${printers.length} printers connected, but Bill and Kitchen roles aren't both assigned yet — pick a role for each printer below so bills and KOT go to the right one.`
+    };
+  })();
 
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-y-auto select-none space-y-5">
@@ -794,7 +859,7 @@ ESC/POS Command Engine Verified OK
                 <Printer className="w-5 h-5 text-jaman-saffronText" />
                 <div>
                   <h3 className="font-bold text-sm text-jaman-navy">Printers & Hardware Devices</h3>
-                  <span className="text-[10px] text-slate-500">Auto-detected Windows, USB & LAN Thermal Printers</span>
+                  <span className="text-[10px] text-slate-500">USB and Windows-paired Bluetooth printers both show up as "Windows" devices; LAN printers show up by IP</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -816,6 +881,35 @@ ESC/POS Command Engine Verified OK
                 </button>
               </div>
             </div>
+
+            {/* Plain-language status: will my bill and my KOT actually print where I expect? */}
+            <div className={`text-xs rounded-xl p-3 border ${printerGuidance.tone === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+              <strong>{printerGuidance.tone === 'ok' ? '✓ ' : '⚠ '}</strong>
+              {printerGuidance.text}
+            </div>
+
+            {/* Single-printer setup: an explicit, visible setting -- not just a silent fallback -- for the common case of one printer doing everything. */}
+            {db.configuredPrinters.length === 1 && (() => {
+              const solo = db.configuredPrinters[0];
+              const both = solo.role === 'GENERAL' || !solo.role;
+              return (
+                <div className="flex items-center justify-between gap-3 p-3 bg-jaman-cream rounded-xl border border-jaman-border">
+                  <div>
+                    <div className="font-bold text-xs text-jaman-navy">Use "{solo.name}" for both Bill and Kitchen (KOT)</div>
+                    <div className="text-[10px] text-slate-500">Recommended when there's only one printer on this terminal. Turn off to dedicate it to just one job instead.</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={both}
+                    onClick={() => handleSetBothRoles(solo.id, !both)}
+                    className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${both ? 'bg-jaman-saffron' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${both ? 'translate-x-5' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+              );
+            })()}
 
             <div className="space-y-2.5 text-xs max-h-[420px] overflow-y-auto pr-1">
               {db.configuredPrinters.map((pr) => (
@@ -864,8 +958,19 @@ ESC/POS Command Engine Verified OK
                       <option value="BAR">BAR / BEVERAGES PRINTER</option>
                       <option value="DESSERT">DESSERT PRINTER</option>
                       <option value="REPORT">REPORT PRINTER</option>
-                      <option value="GENERAL">GENERAL PRINTER</option>
+                      <option value="GENERAL">GENERAL (BILL + KOT)</option>
                     </select>
+
+                    {db.configuredPrinters.length > 1 && !pr.isDefault && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetDefault(pr.id)}
+                        title="Use this printer for anything not otherwise assigned a role"
+                        className="px-2.5 py-1.5 bg-white border border-slate-300 hover:border-jaman-saffron hover:text-jaman-saffronText rounded-xl font-black text-xs transition-all active:scale-95 shadow-2xs cursor-pointer"
+                      >
+                        Set Default
+                      </button>
+                    )}
 
                     <button
                       type="button"
