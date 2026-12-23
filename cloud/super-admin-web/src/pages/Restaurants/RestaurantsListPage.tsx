@@ -70,6 +70,12 @@ export function RestaurantsListPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [planFilter, setPlanFilter] = useState<PlanFilter>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('recent');
+  // security-audit (Phase 5): "separate test tenants" -- every e2e spec in this codebase names
+  // its fixtures "TEST <something>" by convention (125+ files), so a restaurant created by a
+  // test run is reliably identifiable this way without a new column. Off by default: this list
+  // is also where an operator goes to find and delete one, so hiding them by default would make
+  // that harder, not easier.
+  const [hideTestFixtures, setHideTestFixtures] = useState(false);
 
   // Bulk selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -135,6 +141,7 @@ export function RestaurantsListPage() {
     if (!restaurants) return [];
     const list = restaurants.filter((r) => {
       const sub = r.subscriptions?.[0];
+      if (hideTestFixtures && r.name.startsWith('TEST ')) return false;
       // Status filter
       if (statusFilter === 'ACTIVE' && r.status !== 'ACTIVE') return false;
       if (statusFilter === 'SUSPENDED' && r.status !== 'SUSPENDED') return false;
@@ -200,7 +207,7 @@ export function RestaurantsListPage() {
     });
 
     return list;
-  }, [restaurants, statusFilter, planFilter, search, sortBy]);
+  }, [restaurants, statusFilter, planFilter, search, sortBy, hideTestFixtures]);
 
   const activeCount = useMemo(() => restaurants?.filter((r) => r.status === 'ACTIVE').length || 0, [restaurants]);
   const suspendedCount = useMemo(() => restaurants?.filter((r) => r.status === 'SUSPENDED').length || 0, [restaurants]);
@@ -463,6 +470,11 @@ export function RestaurantsListPage() {
           <option value="devices_desc">Most Devices</option>
           <option value="status">Subscription Status</option>
         </select>
+
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, whiteSpace: 'nowrap' }}>
+          <input type="checkbox" checked={hideTestFixtures} onChange={(e) => setHideTestFixtures(e.target.checked)} />
+          Hide test fixtures
+        </label>
 
         {/* Clear Filters CTA if active */}
         {(search || statusFilter !== 'ALL' || planFilter !== 'ALL') && (
