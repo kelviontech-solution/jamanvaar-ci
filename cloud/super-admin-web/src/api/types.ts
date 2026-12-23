@@ -216,7 +216,7 @@ export interface Subscription {
 }
 
 export interface SubscriptionListItem extends Subscription {
-  restaurant: { id: string; name: string; status: string };
+  restaurant: { id: string; name: string; status: string; deletedAt?: string | null };
 }
 
 export interface RestaurantCore {

@@ -375,12 +375,19 @@ export function SubscriptionsListPage() {
                         </td>
                         <td>
                           <div className="row-actions">
-                            <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setRenewTarget(s)}>
-                              Renew
-                            </Button>
-                            <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setChangePlanTarget(s)}>
-                              Change Tier
-                            </Button>
+                            {/* security-audit: a deleted restaurant's subscription still listed
+                                here with Renew/Change Tier fully clickable -- there is nothing
+                                left to renew or re-tier once the restaurant itself is gone. */}
+                            {!s.restaurant.deletedAt && (
+                              <>
+                                <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setRenewTarget(s)}>
+                                  Renew
+                                </Button>
+                                <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setChangePlanTarget(s)}>
+                                  Change Tier
+                                </Button>
+                              </>
+                            )}
                             <Button
                               size="sm"
                               variant={s.status === 'SUSPENDED' ? 'primary' : 'danger'}

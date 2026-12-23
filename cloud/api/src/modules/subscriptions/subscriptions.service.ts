@@ -19,7 +19,10 @@ export class SubscriptionsService {
     return this.prisma.runAsPlatform((tx) =>
       tx.subscription.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { plan: true, restaurant: { select: { id: true, name: true, status: true } } }
+        // security-audit: a deleted restaurant's subscription still listed here with no way for
+        // the UI to tell -- Renew and Change Tier both looked fully usable on it. deletedAt was
+        // never selected at all; now it is, so the UI can hide those actions.
+        include: { plan: true, restaurant: { select: { id: true, name: true, status: true, deletedAt: true } } }
       })
     );
   }
@@ -28,7 +31,7 @@ export class SubscriptionsService {
     const sub = await this.prisma.runAsPlatform((tx) =>
       tx.subscription.findUnique({
         where: { id },
-        include: { plan: true, restaurant: { select: { id: true, name: true, status: true } } }
+        include: { plan: true, restaurant: { select: { id: true, name: true, status: true, deletedAt: true } } }
       })
     );
     if (!sub) throw new NotFoundException('Subscription not found');
