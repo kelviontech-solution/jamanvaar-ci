@@ -282,6 +282,66 @@ export class InvoicesService {
     return { marked: due.length };
   }
 
+  /**
+   * markOverdueInvoices only ever emails the owner once, at the exact moment ISSUED flips to
+   * PAST_DUE -- if they ignore it, nothing follows up. This is the manual counterpart: an
+   * operator, looking at a specific invoice that's been sitting unpaid, can send another
+   * reminder on demand. A cooldown (not a hard block) keeps a double-click or two operators
+   * both clicking "Remind" from the same minute from sending the owner two emails.
+   */
+  async sendReminder(id: string, actor: PlatformUser) {
+    const invoice = await this.prisma.runAsPlatform((tx) =>
+      tx.invoice.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          totalAmount: true,
+          status: true,
+          dueDate: true,
+          restaurantId: true,
+          restaurant: { select: { name: true, users: { where: { role: 'OWNER' }, select: { fullName: true, email: true } } } }
+        }
+      })
+    );
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    if (invoice.status === 'PAID' || invoice.status === 'VOID' || invoice.status === 'REFUNDED') {
+      throw new BadRequestException(`This invoice is already ${invoice.status.toLowerCase()} — there is nothing to remind the owner about.`);
+    }
+    const owner = invoice.restaurant.users[0];
+    if (!owner?.email) throw new BadRequestException('This restaurant has no owner email on file to send a reminder to.');
+
+    const lastReminder = await this.prisma.platformDb.auditLog.findFirst({
+      where: { action: 'INVOICE_PAYMENT_REMINDER_SENT', restaurantId: invoice.restaurantId, details: { path: ['invoiceId'], equals: invoice.id } },
+      orderBy: { createdAt: 'desc' }
+    });
+    const cooldownMs = 10 * 60 * 1000;
+    if (lastReminder && Date.now() - lastReminder.createdAt.getTime() < cooldownMs) {
+      throw new BadRequestException('A reminder for this invoice was just sent — wait a few minutes before sending another.');
+    }
+
+    const overdue = invoice.status === 'PAST_DUE' || invoice.dueDate < new Date();
+    await this.email.send(
+      owner.email,
+      overdue ? `Reminder: Invoice ${invoice.invoiceNumber} is overdue` : `Reminder: Invoice ${invoice.invoiceNumber} is due soon`,
+      `<p>Hi ${owner.fullName || 'there'},</p>
+       <p>This is a reminder that invoice <strong>${invoice.invoiceNumber}</strong> for <strong>${invoice.restaurant.name}</strong>
+       (₹${(invoice.totalAmount / 100).toLocaleString('en-IN')}) ${overdue ? 'is past its due date' : `is due on ${invoice.dueDate.toISOString().slice(0, 10)}`}.
+       Please arrange payment to avoid any interruption to your JAMANVAAR subscription.</p>`
+    );
+
+    await this.audit.log({
+      actorType: 'PLATFORM',
+      actorId: actor.id,
+      restaurantId: invoice.restaurantId,
+      action: 'INVOICE_PAYMENT_REMINDER_SENT',
+      category: 'BILLING',
+      details: { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, sentTo: owner.email }
+    });
+
+    return { ok: true, sentTo: owner.email };
+  }
+
   async getById(id: string) {
     return this.prisma.runAsPlatform(async (tx) => {
       const invoice = await tx.invoice.findUnique({

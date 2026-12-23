@@ -60,6 +60,11 @@ export class InvoicesController {
     return this.invoices.recordPayment(id, body, actor.id);
   }
 
+  @Post(':id/send-reminder')
+  sendReminder(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
+    return this.invoices.sendReminder(id, actor);
+  }
+
   @Patch(':id/status')
   @UsePipes(new ZodValidationPipe(updateInvoiceStatusSchema))
   updateStatus(

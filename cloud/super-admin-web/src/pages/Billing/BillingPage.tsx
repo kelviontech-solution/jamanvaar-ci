@@ -325,6 +325,19 @@ export function BillingPage() {
     }
   }
 
+  async function handleSendReminder(invoice: Invoice) {
+    setActionMenuInvoiceId(null);
+    setUpdatingStatusId(invoice.id);
+    try {
+      const res = await api.post<{ ok: boolean; sentTo: string }>(`/api/v1/invoices/${invoice.id}/send-reminder`, {});
+      showToast(`Reminder sent to ${res.sentTo} for invoice ${invoice.invoiceNumber}.`);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Could not send the reminder.');
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  }
+
   function getStatusTone(status: string): BadgeTone {
     switch (status) {
       case 'PAID':
@@ -856,6 +869,28 @@ export function BillingPage() {
                                     minWidth: 160
                                   }}
                                 >
+                                  {!isPaid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendReminder(inv)}
+                                      disabled={updatingStatusId === inv.id}
+                                      style={{
+                                        display: 'block',
+                                        width: '100%',
+                                        textAlign: 'left',
+                                        padding: '8px 12px',
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        background: 'none',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        color: 'var(--jv-slate-600)',
+                                        borderBottom: '1px solid var(--jv-line)'
+                                      }}
+                                    >
+                                      Send Payment Reminder
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateInvoiceStatus(inv, 'VOID')}
