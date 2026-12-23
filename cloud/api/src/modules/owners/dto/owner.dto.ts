@@ -12,6 +12,9 @@ export type UpdateOwnerDto = z.infer<typeof updateOwnerSchema>;
 // (setInitialPasswordSchema, activateOwnerSchema, tenantChangePasswordSchema -- see login.dto.ts's
 // own B2-048 comment).
 export const resetOwnerPasswordSchema = z.object({
-  password: strongPassword
+  password: strongPassword,
+  // security-audit high: this used to take no reason at all, so a password reset was
+  // indistinguishable in the audit log from routine support with no explanation.
+  reason: z.string().trim().min(5, 'A reason (at least 5 characters) is required').max(500)
 });
 export type ResetOwnerPasswordDto = z.infer<typeof resetOwnerPasswordSchema>;

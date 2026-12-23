@@ -48,6 +48,6 @@ export class OwnersController {
     @Body() body: ReturnType<typeof resetOwnerPasswordSchema.parse>,
     @CurrentPlatformUser() actor: PlatformUser
   ) {
-    return this.owners.resetPassword(id, body.password.trim(), actor);
+    return this.owners.resetPassword(id, body.password.trim(), body.reason, actor);
   }
 }

@@ -107,10 +107,15 @@ export function DeviceDetailPage() {
 
   async function handleSendCommand() {
     if (!id) return;
+    // security-audit high: this used to fall back to a generic "Super Admin remote lock" reason
+    // whenever the field was left empty, making the reason effectively optional for an action
+    // that can stop a POS mid-service -- the UI below now disables Send until one is typed, this
+    // is the server-side half of the same rule.
+    if (!commandReason.trim()) { showToast('A reason is required before dispatching this command.'); return; }
     setCommandPending(true);
     try {
       if (selectedCommand === 'LOCK') {
-        await api.post(`/api/v1/devices/${id}/lock`, { reason: commandReason || 'Super Admin remote lock' });
+        await api.post(`/api/v1/devices/${id}/lock`, { reason: commandReason.trim() });
       } else if (selectedCommand === 'UNLOCK') {
         await api.post(`/api/v1/devices/${id}/unlock`);
       } else if (selectedCommand === 'FORCE_LOGOUT') {
@@ -375,6 +380,21 @@ export function DeviceDetailPage() {
       {commandModalOpen && (
         <Modal title="Dispatch Remote Command" onClose={() => setCommandModalOpen(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* security-audit high: this modal used to give no device name, restaurant, or
+                consequence at all -- just a generic dropdown reused for 7 very different
+                commands, so "Lock Device" opened the exact same unlabeled box as "Request Full
+                Sync" and a POS could be stopped mid-service with nothing on screen to catch a
+                mis-click. */}
+            <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: '10px 12px', fontSize: 13 }}>
+              <strong>{device?.name || `Unnamed ${device?.type ?? 'terminal'}`}</strong> ({device?.type})
+              {device?.restaurant && <> &middot; <strong>{device.restaurant.name}</strong></>}
+            </div>
+            {selectedCommand === 'LOCK' && (
+              <div style={{ background: 'var(--jv-warning-soft)', border: '1px solid var(--jv-warn-line)', borderRadius: 8, padding: '10px 12px', fontSize: 12.5, color: 'var(--jv-warning-text)' }}>
+                This immediately stops this terminal from being used until it's unlocked again. Staff at the
+                restaurant cannot override it themselves.
+              </div>
+            )}
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--jv-text)' }}>
                 Command Action
@@ -402,10 +422,11 @@ export function DeviceDetailPage() {
 
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--jv-text)' }}>
-                Operational Reason / Note
+                Operational Reason / Note *
               </label>
               <input
                 type="text"
+                required
                 placeholder="e.g. Scheduled cache flush, or suspicious session detected"
                 value={commandReason}
                 onChange={(e) => setCommandReason(e.target.value)}
@@ -415,7 +436,12 @@ export function DeviceDetailPage() {
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
               <Button variant="ghost" onClick={() => setCommandModalOpen(false)}>Cancel</Button>
-              <Button variant="accent" onClick={handleSendCommand} disabled={commandPending}>
+              <Button
+                variant="accent"
+                onClick={handleSendCommand}
+                disabled={commandPending || !commandReason.trim()}
+                title={commandReason.trim() ? undefined : 'A reason is required'}
+              >
                 {commandPending ? 'Dispatching…' : 'Send Command Now'}
               </Button>
             </div>
@@ -424,22 +450,35 @@ export function DeviceDetailPage() {
       )}
 
       {/* Wipe Confirmation Modal */}
-      {wipeModalOpen && (
+      {wipeModalOpen && (() => {
+        // security-audit medium: the confirmation phrase used to be the same fixed
+        // "WIPE DEVICE DATA" string for every device -- easy to have memorized/pasted without
+        // actually reading which terminal this dialog is about. Now built from this specific
+        // device's own name (or, since most terminals are "Unnamed terminal", its restaurant and
+        // a few characters of its own id when there's no name to use), so typing it correctly
+        // requires looking at the right device.
+        const deviceLabel = device?.name?.trim() || `${device?.restaurant?.name ?? 'this restaurant'} ${device?.type ?? 'terminal'} ${id?.slice(-6) ?? ''}`.trim();
+        const requiredPhrase = `WIPE ${deviceLabel.toUpperCase()}`;
+        return (
         <Modal title="⚠️ Controlled Remote Device Wipe" onClose={() => setWipeModalOpen(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: '10px 12px', fontSize: 13 }}>
+              <strong>{device?.name || `Unnamed ${device?.type ?? 'terminal'}`}</strong> ({device?.type})
+              {device?.restaurant && <> &middot; <strong>{device.restaurant.name}</strong></>}
+            </div>
             <div style={{ background: 'var(--jv-error-soft)', border: '1px solid var(--jv-err-line)', borderRadius: 8, padding: 12, color: 'var(--jv-error-text)', fontSize: 13 }}>
               <strong>Extreme Caution:</strong> This will deauthorize the terminal, revoke active hardware tokens, and clear all cached client-side records on next check-in. Terminal will require a new activation key to reconnect.
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-                Type <code style={{ color: 'var(--jv-error-text)' }}>WIPE DEVICE DATA</code> to confirm:
+                Type <code style={{ color: 'var(--jv-error-text)' }}>{requiredPhrase}</code> to confirm:
               </label>
               <input
                 type="text"
                 value={wipeConfirmation}
                 onChange={(e) => setWipeConfirmation(e.target.value)}
-                placeholder="WIPE DEVICE DATA"
+                placeholder={requiredPhrase}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
               />
             </div>
@@ -448,7 +487,7 @@ export function DeviceDetailPage() {
               <Button variant="ghost" onClick={() => setWipeModalOpen(false)}>Cancel</Button>
               <Button
                 variant="danger"
-                disabled={wipeConfirmation !== 'WIPE DEVICE DATA' || wipePending}
+                disabled={wipeConfirmation !== requiredPhrase || wipePending}
                 onClick={handleExecuteWipe}
               >
                 {wipePending ? 'Dispatched…' : 'Confirm Remote Wipe'}
@@ -456,7 +495,8 @@ export function DeviceDetailPage() {
             </div>
           </div>
         </Modal>
-      )}
+        );
+      })()}
     </div>
   );
 }

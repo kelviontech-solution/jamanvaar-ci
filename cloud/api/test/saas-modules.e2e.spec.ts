@@ -286,9 +286,14 @@ describe('SaaS management modules: Plans, Subscriptions, Activation Keys, Device
       expect(common.status).toBe(400);
     });
 
-    it('accepts a strong reset password', async () => {
-      const res = await authed('post', `/api/v1/owners/${ownerId}/reset-password`).send({ password: 'Correct-Horse-9' });
+    it('accepts a strong reset password with a reason', async () => {
+      const res = await authed('post', `/api/v1/owners/${ownerId}/reset-password`).send({ password: 'Correct-Horse-9', reason: 'Owner locked out, verified by phone' });
       expect(res.status).toBe(201);
+    });
+
+    it('security-audit high: requires a reason, same as every other high-privilege reset this report added one to', async () => {
+      const res = await authed('post', `/api/v1/owners/${ownerId}/reset-password`).send({ password: 'Correct-Horse-10' });
+      expect(res.status).toBe(400);
     });
   });
 

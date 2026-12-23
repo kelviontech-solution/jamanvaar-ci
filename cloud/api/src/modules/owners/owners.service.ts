@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PlatformUser, TenantUserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { EmailService } from '../notifications/email.service';
 import { UpdateOwnerDto } from './dto/owner.dto';
 import * as bcrypt from 'bcryptjs';
 import { BCRYPT_COST } from '../../common/security/password-cost';
@@ -26,7 +27,8 @@ const OWNER_SELECT = {
 export class OwnersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    private readonly email: EmailService
   ) {}
 
   /**
@@ -107,8 +109,13 @@ export class OwnersService {
     });
   }
 
-  async resetPassword(id: string, newPassword: string, actor: PlatformUser) {
-    return this.prisma.runAsPlatform(async (tx) => {
+  // security-audit high: this silently changed an owner's real login credential with no reason
+  // recorded and no notice to the account holder -- indistinguishable, from the owner's side,
+  // from someone else taking over their account. `reason` is now required (enforced by the DTO)
+  // and logged, and the owner is emailed that this happened (best-effort: a failed send never
+  // blocks the actual support action, which is the real operation here).
+  async resetPassword(id: string, newPassword: string, reason: string, actor: PlatformUser) {
+    const { updated, existing } = await this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.user.findFirst({ where: { id } });
       if (!existing) throw new NotFoundException('User not found');
 
@@ -132,12 +139,24 @@ export class OwnersService {
           restaurantId: existing.restaurantId,
           action: 'OWNER_PASSWORD_RESET',
           category: 'AUTH',
-          details: { userId: id, email: existing.email }
+          details: { userId: id, email: existing.email, reason }
         },
         tx
       );
 
-      return updated;
+      return { updated, existing };
     });
+
+    if (existing.email) {
+      void this.email.send(
+        existing.email,
+        'Your JAMANVAAR password was reset by platform support',
+        `<p>Hello ${updated.fullName || ''},</p>
+         <p>A JAMANVAAR platform administrator reset the password on your account just now. If you requested this through support, no action is needed.</p>
+         <p><strong>If you did not request this</strong>, contact support immediately so we can secure your account.</p>`
+      ).catch(() => {});
+    }
+
+    return updated;
   }
 }

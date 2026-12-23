@@ -305,6 +305,7 @@ export function RestaurantDetailPage() {
   // Password reset modal state
   const [resetPasswordUser, setResetPasswordUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [resetPasswordReason, setResetPasswordReason] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
   const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
 
@@ -543,10 +544,10 @@ export function RestaurantDetailPage() {
 
   async function handleDeleteRestaurant(e: React.FormEvent) {
     e.preventDefault();
-    if (!restaurant) return;
+    if (!restaurant || !deleteReason.trim()) return;
     setDeleting(true);
     try {
-      await api.patch(`/api/v1/restaurants/${restaurant.id}/delete`, { reason: deleteReason.trim() || undefined });
+      await api.patch(`/api/v1/restaurants/${restaurant.id}/delete`, { reason: deleteReason.trim() });
       setDeleteModalOpen(false);
       navigate('/restaurants');
     } catch (err) {
@@ -677,16 +678,18 @@ export function RestaurantDetailPage() {
 
   async function handleResetPasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!resetPasswordUser || !newPasswordInput.trim()) return;
+    if (!resetPasswordUser || !newPasswordInput.trim() || !resetPasswordReason.trim()) return;
     setResetPasswordError(null);
     setResettingPassword(true);
     try {
       await api.post(`/api/v1/owners/${resetPasswordUser.id}/reset-password`, {
-        password: newPasswordInput.trim()
+        password: newPasswordInput.trim(),
+        reason: resetPasswordReason.trim()
       });
       showToast(`Password successfully reset for ${resetPasswordUser.email}`);
       setResetPasswordUser(null);
       setNewPasswordInput('');
+      setResetPasswordReason('');
       load();
     } catch (err) {
       // Shown inside the dialog: a toast appears behind it, so a rejected password looked like "nothing happened".
@@ -2529,12 +2532,15 @@ export function RestaurantDetailPage() {
               full at any time from Restaurants &gt; Deleted.
             </p>
             <div className="field">
-              <label>Reason (optional)</label>
+              {/* security-audit high: reason used to be optional with no other safeguard, for an
+                  action that blocks every terminal at once -- now required. */}
+              <label>Reason *</label>
               <input
                 type="text"
                 value={deleteReason}
                 onChange={(e) => setDeleteReason(e.target.value)}
                 placeholder="e.g. Owner requested closure — restaurant shut down"
+                required
                 autoFocus
               />
             </div>
@@ -2542,7 +2548,7 @@ export function RestaurantDetailPage() {
               <Button type="button" variant="ghost" onClick={() => setDeleteModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" disabled={deleting || !canWriteRestaurants}>
+              <Button type="submit" variant="danger" disabled={deleting || !deleteReason.trim() || !canWriteRestaurants}>
                 {deleting ? 'Deleting…' : 'Delete Restaurant'}
               </Button>
             </div>
@@ -2559,6 +2565,10 @@ export function RestaurantDetailPage() {
           <form onSubmit={handleResetPasswordSubmit} className="modal-form">
             <p className="muted" style={{ fontSize: 13, margin: '0 0 12px 0' }}>
               Enter a new secure password for <strong>{resetPasswordUser.email}</strong>. This immediately updates the PostgreSQL credentials and marks the account as ACTIVE.
+              {/* security-audit high: this used to give no indication the owner would (or wouldn't)
+                  find out -- a changed password is indistinguishable from an account takeover
+                  unless the account holder is told. An email now goes to them automatically. */}
+              {' '}The owner is emailed that their password was reset, so this isn't silent.
             </p>
 
             {resetPasswordError && (
@@ -2580,11 +2590,22 @@ export function RestaurantDetailPage() {
               />
             </div>
 
+            <div className="field">
+              <label>Reason *</label>
+              <input
+                type="text"
+                value={resetPasswordReason}
+                onChange={(e) => { setResetPasswordReason(e.target.value); setResetPasswordError(null); }}
+                placeholder="e.g. Owner locked out, verified by phone — ticket #1234"
+                required
+              />
+            </div>
+
             <div className="modal-actions" style={{ marginTop: 16 }}>
               <Button type="button" variant="ghost" onClick={() => setResetPasswordUser(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" disabled={resettingPassword || newPasswordInput.trim().length < 10 || !canWriteRestaurants}>
+              <Button type="submit" variant="primary" disabled={resettingPassword || newPasswordInput.trim().length < 10 || !resetPasswordReason.trim() || !canWriteRestaurants}>
                 {resettingPassword ? 'Saving…' : 'Set New Password'}
               </Button>
             </div>
