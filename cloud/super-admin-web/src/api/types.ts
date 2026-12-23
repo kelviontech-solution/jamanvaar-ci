@@ -806,6 +806,10 @@ export interface BillingSummary {
   /** Money collected over money billed. */
   collectionRatePercent?: number;
   ageing?: { '0-30': number; '31-60': number; '61-90': number; '90+': number };
+  /** False when the seller's GSTIN/bank/IFSC on every invoice are still the shipped placeholder
+   * values nobody has confirmed yet (security-audit critical #3). */
+  sellerDetailsConfirmed?: boolean;
+  sellerUnconfirmedFields?: string[];
 }
 
 /** The company issuing invoices and receipts, exactly as saved in Platform Settings (the API sends the current values). */

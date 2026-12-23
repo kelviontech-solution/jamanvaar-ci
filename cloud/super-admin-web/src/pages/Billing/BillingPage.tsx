@@ -466,6 +466,17 @@ export function BillingPage() {
         </div>
       )}
 
+      {/* security-audit critical #3: every statutory invoice prints these fields -- an operator
+          who never saved real values here has no other way to notice they're still the shipped
+          placeholders, not a confirmed bank account, IFSC or GSTIN. */}
+      {summary && summary.sellerDetailsConfirmed === false && (
+        <div className="banner banner-error" style={{ marginBottom: 12 }} role="alert">
+          <strong>Unconfirmed billing details:</strong> every invoice is printing placeholder
+          {summary.sellerUnconfirmedFields?.length ? ` ${summary.sellerUnconfirmedFields.join(', ')}` : ' bank/GSTIN'} values,
+          not your real ones. Open Platform Settings &gt; Billing Details and confirm them before anyone is asked to pay.
+        </div>
+      )}
+
       {/* Summary KPI Cards (Derived from real backend data) */}
       {loading ? (
         <div className="billing-metrics-grid">

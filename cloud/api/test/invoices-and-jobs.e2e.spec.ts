@@ -108,6 +108,12 @@ describe('Invoices listing, summary and scheduled jobs (BUG-051/053)', () => {
       const res = await api('get', '/api/v1/invoices/summary').query({ restaurantId: restaurantA });
       expect(res.body.ageing).toEqual({ '0-30': 11.8, '31-60': 11.8, '61-90': 0, '90+': 0 });
     });
+
+    it('security-audit critical #3: flags the seller GSTIN/bank/IFSC as unconfirmed while a fresh test database still has no platform.billing row saved', async () => {
+      const res = await api('get', '/api/v1/invoices/summary').query({ restaurantId: restaurantA });
+      expect(res.body.sellerDetailsConfirmed).toBe(false);
+      expect(res.body.sellerUnconfirmedFields).toEqual(expect.arrayContaining(['gstin', 'bankIfsc']));
+    });
   });
 
   describe('receivables', () => {

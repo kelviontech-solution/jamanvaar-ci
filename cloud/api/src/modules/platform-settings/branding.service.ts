@@ -2,6 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SETTING_DEFAULTS } from './setting-schemas';
 
+// security-audit critical #3: these ship as SETTING_DEFAULTS['platform.billing'] below and are
+// what seller() silently returns for any field an operator hasn't actually saved a value for --
+// format-valid (so nothing rejects them) but not a real bank account, IFSC or GSTIN. Printed on
+// every statutory invoice as if confirmed. sellerConfirmationStatus() compares against these so
+// the Billing page can warn loudly instead of an operator only noticing by accident.
+const PLACEHOLDER_BILLING_DEFAULTS = SETTING_DEFAULTS['platform.billing'] as Record<string, string>;
+
 export interface SellerEntity {
   name: string;
   legalName: string;
@@ -88,6 +95,23 @@ export class BrandingService {
 
   async branding(): Promise<PlatformBranding> {
     return (await this.load()).branding;
+  }
+
+  /**
+   * security-audit critical #3: whether the statutory fields on a real invoice (GSTIN, bank
+   * account, IFSC) are still the shipped placeholder values rather than ones an operator
+   * actually confirmed. Checked against the raw stored row, not the merged seller() result, so a
+   * field that was never saved at all (still exactly the placeholder) is distinguished from one
+   * that happens to be blank by choice.
+   */
+  async sellerConfirmationStatus(): Promise<{ confirmed: boolean; unconfirmedFields: string[] }> {
+    const row = await this.prisma.platformDb.platformSetting.findUnique({ where: { key: 'platform.billing' } });
+    const stored = (row?.value as Record<string, string> | undefined) ?? {};
+    const CRITICAL_FIELDS = ['gstin', 'bankName', 'bankAccountNumber', 'bankIfsc'] as const;
+    const unconfirmedFields = CRITICAL_FIELDS.filter(
+      (field) => (stored[field] ?? PLACEHOLDER_BILLING_DEFAULTS[field]) === PLACEHOLDER_BILLING_DEFAULTS[field]
+    );
+    return { confirmed: unconfirmedFields.length === 0, unconfirmedFields };
   }
 
   /** Appended to every transactional email so a recipient always knows who to contact. */

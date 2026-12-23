@@ -625,6 +625,10 @@ export class InvoicesService {
     const scope: Prisma.InvoiceWhereInput = restaurantId ? { restaurantId } : {};
     const unpaid = { status: { in: ['ISSUED', 'PAST_DUE'] as InvoiceStatus[] } };
     const ago = (days: number) => new Date(now.getTime() - days * 86400_000);
+    // security-audit critical #3: surfaced here so the Billing page can warn an operator that
+    // every invoice it lists still carries the shipped placeholder bank/GSTIN details, not ones
+    // anyone has actually confirmed.
+    const sellerStatus = await this.branding.sellerConfirmationStatus();
 
     return this.prisma.runAsPlatform(async (tx) => {
       const sum = (where: Prisma.InvoiceWhereInput) => tx.invoice.aggregate({ where, _sum: { totalAmount: true }, _count: { _all: true } });
@@ -659,7 +663,9 @@ export class InvoicesService {
           '31-60': rupees(b60._sum.totalAmount),
           '61-90': rupees(b90._sum.totalAmount),
           '90+': rupees(b90plus._sum.totalAmount)
-        }
+        },
+        sellerDetailsConfirmed: sellerStatus.confirmed,
+        sellerUnconfirmedFields: sellerStatus.unconfirmedFields
       };
     });
   }
