@@ -198,7 +198,7 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function ProtectedLayout() {
-  const { user, status, logout, can } = useAuth();
+  const { user, status, logout, can, idleLoggedOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -312,7 +312,7 @@ export function ProtectedLayout() {
     );
   }
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={idleLoggedOut ? { reason: 'idle-timeout' } : undefined} />;
   }
 
   async function handleLogout() {

@@ -38,6 +38,9 @@ interface AuthContextValue {
   verifyOtp: (otpToken: string, otp: string) => Promise<void>;
   resendOtp: (otpToken: string) => Promise<{ maskedEmail: string }>;
   logout: () => Promise<void>;
+  /** True once an idle timeout (not an explicit sign-out) is what ended the session — the login
+   * page reads this once to explain why it's showing again. */
+  idleLoggedOut: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -134,6 +137,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // security-audit: the only thing that ever ended a quiet session before was the refresh
+  // token's own absolute cap (7 days for Owner/Super Admin, 30 for everyone else) -- and that
+  // cap resets on every successful background refresh, so a tab left open and forgotten (not
+  // actually used, just sitting there) could keep renewing itself indefinitely. This adds a real
+  // idle timeout: no mouse/keyboard/touch/scroll activity for IDLE_TIMEOUT_MS signs the session
+  // out regardless of how fresh the refresh token still is.
+  const [idleLoggedOut, setIdleLoggedOut] = useState(false);
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+    let lastActivity = Date.now();
+    const markActive = () => { lastActivity = Date.now(); };
+    const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((e) => window.addEventListener(e, markActive, { passive: true }));
+    const interval = setInterval(() => {
+      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+        setIdleLoggedOut(true);
+        void logout();
+      }
+    }, 30_000);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, markActive));
+      clearInterval(interval);
+    };
+  }, [status, logout]);
+
   const hasPermission = useCallback((requiredRole: PlatformRole) => {
     if (!user) return false;
     const current = user.role ?? 'SUPER_ADMIN';
@@ -146,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
-  return <AuthContext.Provider value={{ user, status, hasPermission, can, requestLogin, verifyOtp, resendOtp, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, status, hasPermission, can, requestLogin, verifyOtp, resendOtp, logout, idleLoggedOut }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

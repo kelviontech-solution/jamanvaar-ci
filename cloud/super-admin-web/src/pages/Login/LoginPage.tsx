@@ -1,6 +1,6 @@
 import { API_BASE } from '../../api/client';
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { ApiError } from '../../api/client';
 import { AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -17,6 +17,15 @@ const inputClass =
 export function LoginPage() {
   const { user, requestLogin, verifyOtp, resendOtp } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // security-audit: shown once, from the state the idle-timeout logout (ProtectedLayout) leaves
+  // behind -- lazily read so it survives this component's own re-renders but doesn't come back
+  // on a later, unrelated navigation to /login.
+  const [idleTimeoutMessage] = useState<string | null>(() =>
+    (location.state as { reason?: string } | null)?.reason === 'idle-timeout'
+      ? 'You were signed out after a period of inactivity. Sign in again to continue.'
+      : null
+  );
   const [step, setStep] = useState<'CREDENTIALS' | 'OTP'>('CREDENTIALS');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -193,6 +202,13 @@ export function LoginPage() {
                 />
               </div>
             </div>
+
+            {idleTimeoutMessage && !error && (
+              <div className="text-xs font-bold text-[var(--jv-info-text)] bg-[var(--jv-accent-soft)] border border-[var(--jv-accent-border)] px-3.5 py-2.5 rounded-xl text-center flex items-center justify-center gap-2" role="status">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>{idleTimeoutMessage}</span>
+              </div>
+            )}
 
             {error && (
               <div className="text-xs font-bold text-[var(--jv-error-text)] bg-[var(--jv-error-soft)] border border-[rgba(220,38,38,0.3)] px-3.5 py-2.5 rounded-xl text-center flex items-center justify-center gap-2" role="alert">
