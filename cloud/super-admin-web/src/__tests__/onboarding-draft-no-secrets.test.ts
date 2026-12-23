@@ -32,12 +32,20 @@ describe('OnboardRestaurantPage: the resumable draft never persists owner secret
     expect(draftLiteral).not.toMatch(/ownerActivationToken/);
   });
 
-  it('resumeDraft regenerates a fresh password instead of restoring one from the draft', () => {
+  it('resumeDraft never restores a password from the draft (fresh for a new owner, blank once the account already exists)', () => {
     const start = src.indexOf('function resumeDraft()');
     expect(start).toBeGreaterThan(-1);
-    const block = src.slice(start, start + 700);
-    expect(block).toMatch(/setOwner\(\{\s*\.\.\.pendingDraft\.owner,\s*initialPassword:\s*generateSecurePassword\(\)\s*\}\)/);
+    const block = src.slice(start, start + 1100);
+    expect(block).toMatch(/setOwner\(\{\s*\.\.\.pendingDraft\.owner,\s*initialPassword:\s*alreadyCreated\s*\?\s*''\s*:\s*generateSecurePassword\(\)\s*\}\)/);
     expect(block).not.toMatch(/setOwnerActivationToken\(pendingDraft\.ownerActivationToken\)/);
+  });
+
+  it('the stored draft is sanitized and rewritten the moment it is loaded, not only on Resume/Discard', () => {
+    const start = src.indexOf("localStorage.getItem(ONBOARDING_DRAFT_KEY)");
+    expect(start).toBeGreaterThan(-1);
+    const block = src.slice(start, start + 1400);
+    expect(block).toMatch(/delete \(parsed as Record<string, unknown>\)\.ownerActivationToken/);
+    expect(block).toMatch(/localStorage\.setItem\(ONBOARDING_DRAFT_KEY, JSON\.stringify\(parsed\)\)/);
   });
 
   it('no other secret-shaped field was smuggled back into the persisted draft object', () => {

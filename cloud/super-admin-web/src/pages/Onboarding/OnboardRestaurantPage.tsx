@@ -285,9 +285,24 @@ export function OnboardRestaurantPage() {
     try {
       const raw = localStorage.getItem(ONBOARDING_DRAFT_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as OnboardingDraft;
+        const parsed = JSON.parse(raw) as OnboardingDraft & { owner?: Record<string, unknown> };
+        // security-audit: a draft saved before this file's own secret-stripping fix shipped can still
+        // be sitting in a browser's localStorage with a real initialPassword/ownerActivationToken in
+        // it. Reading it into state is not enough to protect it — the raw, un-sanitized JSON stays on
+        // disk until something overwrites it, which used to only happen on Resume or Discard, so a
+        // draft the admin never actioned kept a real password there indefinitely. Strip and rewrite
+        // immediately on load, before the admin does anything, so no secret outlives this read.
+        if (parsed?.owner && typeof parsed.owner === 'object' && 'initialPassword' in parsed.owner) {
+          delete parsed.owner.initialPassword;
+        }
+        if ('ownerActivationToken' in parsed) delete (parsed as Record<string, unknown>).ownerActivationToken;
+        try {
+          localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(parsed));
+        } catch {
+          // Storage full/unavailable — the in-memory copy below is still sanitized either way.
+        }
         if (parsed && parsed.step && parsed.step !== 'done') {
-          setPendingDraft(parsed);
+          setPendingDraft(parsed as OnboardingDraft);
           return;
         }
       }
