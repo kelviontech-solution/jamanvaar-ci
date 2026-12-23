@@ -109,10 +109,11 @@ export function ApplicationsPage() {
       setNewVersion(app.currentVersion ?? '1.0.0');
     }
     setNewPlatforms(app.supportedPlatforms || ['web']);
-    // Was left over from whatever channel the previous modal (possibly for a different app) was
-    // last set to — picking BETA, cancelling, then opening another app's publish modal silently
-    // kept BETA selected there too.
-    setNewChannel('STABLE');
+    // security-audit: defaults to BETA (staged), not STABLE (every device on the channel,
+    // immediately) -- publishing straight to every terminal must be a deliberate choice made in
+    // the form below, not whatever this reset left selected last. Promote to STABLE is its own,
+    // separately confirmed step once the BETA artifact has been verified (see the release list).
+    setNewChannel('BETA');
     setNewReleaseNotes('');
     setNewDownloadUrls({}); // Never accidentally republish the preceding version's artifact.
     setNewSignatures({});
@@ -125,6 +126,17 @@ export function ApplicationsPage() {
   async function handlePublishRelease(e: React.FormEvent) {
     e.preventDefault();
     if (!publishModalApp) return;
+
+    // security-audit: publishing straight to STABLE puts every device on the channel onto this
+    // version immediately -- the same action Promote to STABLE (above) already gates behind its
+    // own confirmation for an already-verified BETA artifact. A brand-new, unverified upload
+    // going straight to STABLE needs at least the same pause to reconsider.
+    if (newChannel === 'STABLE' && !(await confirm({
+      title: `Publish v${newVersion.trim()} straight to STABLE?`,
+      message: `Every device on ${publishModalApp.name}'s STABLE channel updates to this version as soon as it checks in — there is no staged rollout. Consider publishing to BETA first and promoting it once verified.`,
+      confirmLabel: 'Publish to STABLE',
+      danger: true
+    }))) return;
 
     setPublishing(true);
     setPublishError(null);
