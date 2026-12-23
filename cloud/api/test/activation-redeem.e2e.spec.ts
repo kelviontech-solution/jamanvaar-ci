@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, extractCookie } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('Activation code redemption (the other half of activation-keys generation)', () => {
@@ -262,5 +262,104 @@ describe('Activation code redemption (the other half of activation-keys generati
     });
     expect(audit).toBeTruthy();
     expect((audit!.details as Record<string, unknown>).deviceId).toBe(redeemRes.body.device.id);
+  });
+
+  // POS audit Phase 1 #3: a device token used to exist only as plaintext JSON a client
+  // persisted to localStorage. DeviceAuthGuard now also accepts it via an httpOnly cookie
+  // set at activation, so an updated client never has to write the raw value to storage a
+  // script can read, yet stays authenticated after a reload with no token in memory at all.
+  describe('device token cookie (POS audit Phase 1 #3)', () => {
+    it('sets an httpOnly device token cookie on successful redemption, matching the JSON body', async () => {
+      const code = await generateKey('ANY');
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code, deviceType: 'POS' });
+      expect(res.status).toBe(201);
+
+      const cookie = extractCookie(res.headers['set-cookie'], 'jamanvaar_device_token');
+      expect(cookie).toBe(res.body.deviceToken);
+      const setCookieHeader = res.headers['set-cookie'] as unknown as string[];
+      const rawSetCookie = setCookieHeader.find((c) => c.startsWith('jamanvaar_device_token='))!;
+      expect(rawSetCookie).toMatch(/HttpOnly/i);
+      expect(rawSetCookie).toMatch(/SameSite=Lax/i);
+    });
+
+    it('authenticates a device request via the cookie alone, with no Authorization header at all', async () => {
+      const code = await generateKey('ANY');
+      const redeemRes = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code, deviceType: 'POS' });
+      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token')!;
+
+      const withoutAnyAuth = await request(app.getHttpServer()).get('/api/v1/devices/me/restaurant');
+      expect(withoutAnyAuth.status).toBe(401);
+
+      const withCookieOnly = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/restaurant')
+        .set('Cookie', [`jamanvaar_device_token=${cookie}`]);
+      expect(withCookieOnly.status).toBe(200);
+    });
+
+    it('migrate-token-cookie sets the cookie from an existing Bearer token, for an already-activated client', async () => {
+      const code = await generateKey('ANY');
+      const redeemRes = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code, deviceType: 'KDS' });
+      const token = redeemRes.body.deviceToken as string;
+
+      const migrateRes = await request(app.getHttpServer())
+        .post('/api/v1/devices/me/migrate-token-cookie')
+        .set('Authorization', `Bearer ${token}`);
+      expect(migrateRes.status).toBe(201);
+      expect(extractCookie(migrateRes.headers['set-cookie'], 'jamanvaar_device_token')).toBe(token);
+
+      // Prove it's really usable on its own, the way a reloaded client with no token in
+      // memory yet would rely on it, not just that a Set-Cookie header was present.
+      const cookieOnly = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/restaurant')
+        .set('Cookie', [`jamanvaar_device_token=${token}`]);
+      expect(cookieOnly.status).toBe(200);
+    });
+
+    it('rejects migrate-token-cookie with no Authorization header', async () => {
+      const res = await request(app.getHttpServer()).post('/api/v1/devices/me/migrate-token-cookie');
+      expect(res.status).toBe(401);
+    });
+
+    it('rejects migrate-token-cookie with a bogus token, same as any other device call', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/devices/me/migrate-token-cookie')
+        .set('Authorization', 'Bearer not-a-real-device-token');
+      // The endpoint itself only extracts and sets the header's value -- it never
+      // validates it. DeviceAuthGuard is what rejects an invalid credential, same
+      // as every other device route, so this must fail the same way they do.
+      expect(res.status).toBe(401);
+    });
+
+    it('devices/me/token recovers the real token value via the cookie alone, for the client\'s own in-memory needs', async () => {
+      const code = await generateKey('ANY');
+      const redeemRes = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code, deviceType: 'POS' });
+      const token = redeemRes.body.deviceToken as string;
+      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token')!;
+
+      const viaHeader = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/token')
+        .set('Authorization', `Bearer ${token}`);
+      expect(viaHeader.status).toBe(200);
+      expect(viaHeader.body.deviceToken).toBe(token);
+
+      const viaCookieOnly = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/token')
+        .set('Cookie', [`jamanvaar_device_token=${cookie}`]);
+      expect(viaCookieOnly.status).toBe(200);
+      expect(viaCookieOnly.body.deviceToken).toBe(token);
+    });
+
+    it('rejects devices/me/token with no credential at all', async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/devices/me/token');
+      expect(res.status).toBe(401);
+    });
   });
 });

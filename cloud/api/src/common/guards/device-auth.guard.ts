@@ -9,6 +9,7 @@ import { requiredConsoleApps, enabledConsoleApps } from '../security/admin-produ
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { TENANT_JWT_AUDIENCE, TENANT_JWT_ISSUER, TenantAccessTokenPayload } from '../../modules/tenant-auth/tenant-auth.service';
+import { extractDeviceToken } from '../security/device-cookie';
 
 /**
  * Every device request used to run four queries (device + restaurant + branch, subscriptions, application entitlement) before
@@ -73,7 +74,7 @@ export class DeviceAuthGuard implements CanActivate {
     let authorizationPath: string;
     try { authorizationPath = decodeURIComponent((request.originalUrl ?? request.url ?? '').split('?')[0]).replace(/\/+$/, ''); }
     catch { throw new ForbiddenException('Invalid request path'); }
-    const token = this.extractBearerToken(request);
+    const token = extractDeviceToken(request);
     if (!token) {
       this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Missing device credential');
     }
@@ -258,11 +259,5 @@ export class DeviceAuthGuard implements CanActivate {
     }
     (request as Request & { device: Device }).device = scopedDevice as Device;
     return true;
-  }
-
-  private extractBearerToken(request: Request): string | null {
-    const header = request.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) return null;
-    return header.slice('Bearer '.length).trim() || null;
   }
 }
