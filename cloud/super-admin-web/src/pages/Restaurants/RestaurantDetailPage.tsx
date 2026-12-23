@@ -1556,7 +1556,7 @@ export function RestaurantDetailPage() {
           {modulesPricing && modulesPricing.modules.length > 0 && (
             <div style={{ margin: '14px 0', padding: '14px 16px', borderRadius: 12, background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)' }}>
               <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: 'var(--jv-text-muted)', marginBottom: 8 }}>
-                Product Modules &amp; Pricing — what these applications add up to today
+                Product Module Catalog — per-application list price, for reference only
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {modulesPricing.modules.map((m) => (
@@ -1565,9 +1565,22 @@ export function RestaurantDetailPage() {
                   </span>
                 ))}
                 <span style={{ fontSize: 13, fontWeight: 900, marginLeft: 'auto' }}>
-                  Total: ₹{(modulesPricing.totalMonthly / 100).toLocaleString('en-IN')}/mo
+                  À la carte sum: ₹{(modulesPricing.totalMonthly / 100).toLocaleString('en-IN')}/mo
                 </span>
               </div>
+              {/* security-audit: this box's total used to be labeled plainly "Total", right next to
+                  the real subscription plan price shown above -- two numbers for "what this
+                  restaurant pays" with no indication which one is actually billed. Only the plan's
+                  own price feeds invoices (see InvoicesService.billingCycleFor); this sum of each
+                  enabled app's individual catalog price is never charged and can differ from it,
+                  e.g. when apps are bundled into the plan's own price instead of billed separately. */}
+              {activeSub?.plan && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--jv-border)', fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                  This restaurant is actually billed <strong style={{ color: 'var(--jv-text)' }}>₹{(activeSub.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo</strong> for
+                  the <strong>{activeSub.plan.name}</strong> plan — the figure above is never charged; it only totals what each enabled
+                  app would cost bought individually, for comparison.
+                </div>
+              )}
             </div>
           )}
 
