@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ts } from '../../common/sql';
 import { toCsv } from '../../common/csv';
+import { buildReportPdfBuffer } from './report-pdf.util';
 import { deviceHealth, healthWhere } from '../../common/device-health';
 
 type DateRange = { from?: string; to?: string };
@@ -435,6 +436,20 @@ export class ReportsService {
   // the platform onboarding form) reaching every one of these CSVs with only a quote-escape
   // before this fix — no defense against CSV/formula injection. toCsv sanitizes every field.
   async generateCsv(reportType: string, range: DateRange = {}): Promise<string> {
+    const { headers, rows } = await this.reportRows(reportType, range);
+    return toCsv(headers, rows);
+  }
+
+  /** PDF twin of generateCsv: same report types, same rows -- just a different envelope for
+   *  someone who wants to print or email it rather than open it in a spreadsheet. */
+  async generatePdf(reportType: string, range: DateRange = {}): Promise<Buffer> {
+    const { headers, rows, title } = await this.reportRows(reportType, range);
+    const { from, to } = ReportsService.parseRange(range);
+    const subtitle = from || to ? `${from ? from.toISOString().slice(0, 10) : 'All time'} to ${to ? to.toISOString().slice(0, 10) : 'now'}` : 'All time';
+    return buildReportPdfBuffer({ title, subtitle, headers, rows });
+  }
+
+  private async reportRows(reportType: string, range: DateRange): Promise<{ headers: string[]; rows: (string | number)[][]; title: string }> {
     const { from, to } = ReportsService.parseRange(range);
     const createdAtFilter = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {};
     if (reportType === 'revenue') {
@@ -457,7 +472,7 @@ export class ReportsService {
         i.status,
         i.createdAt.toISOString()
       ]);
-      return toCsv(headers, rows);
+      return { headers, rows, title: 'Revenue Report' };
     }
 
     if (reportType === 'restaurants') {
@@ -476,7 +491,7 @@ export class ReportsService {
         r.subscriptions[0]?.plan.name ?? 'None',
         r.createdAt.toISOString()
       ]);
-      return toCsv(headers, rows);
+      return { headers, rows, title: 'Restaurant Cohorts Report' };
     }
 
     // Default subscriptions CSV
@@ -495,7 +510,7 @@ export class ReportsService {
       s.startDate.toISOString(),
       s.expiresAt.toISOString()
     ]);
-    return toCsv(headers, rows);
+    return { headers, rows, title: 'Subscriptions Report' };
   }
 
   async getRestaurantReport(restaurantId: string) {

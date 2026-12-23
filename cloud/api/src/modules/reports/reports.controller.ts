@@ -56,7 +56,19 @@ export class ReportsController {
   }
 
   @Get('export')
-  async exportCsv(@Res() res: Response, @Query('type') type: string = 'revenue', @Query('from') from?: string, @Query('to') to?: string) {
+  async exportReport(
+    @Res() res: Response,
+    @Query('type') type: string = 'revenue',
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('format') format: string = 'csv'
+  ) {
+    if (format === 'pdf') {
+      const pdf = await this.reportsService.generatePdf(type, { from, to });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename=jamanvaar_${type}_report_${Date.now()}.pdf`);
+      return res.send(pdf);
+    }
     const csvData = await this.reportsService.generateCsv(type, { from, to });
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename=jamanvaar_${type}_report_${Date.now()}.csv`);

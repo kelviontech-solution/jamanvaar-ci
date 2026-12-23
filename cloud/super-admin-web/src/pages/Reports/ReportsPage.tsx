@@ -141,7 +141,7 @@ interface SubscriptionReportData {
 }
 
 type ReportTab = 'revenue' | 'restaurants' | 'devices' | 'subscriptions';
-type DateRange = '7d' | '30d' | '90d' | 'all';
+type DateRange = '7d' | '30d' | '90d' | 'all' | 'custom';
 
 /** PAST_DUE -> "Past Due", ACTIVE -> "Active" -- the raw status enum, not fit to show a reader. */
 function humanizeStatus(status: string): string {
@@ -155,6 +155,10 @@ function humanizeStatus(status: string): string {
 export function ReportsPage() {
   const [activeTab, setActiveTab] = useState<ReportTab>('revenue');
   const [dateRange, setDateRange] = useState<DateRange>('30d');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [customFrom, setCustomFrom] = useState(todayIso);
+  const [customTo, setCustomTo] = useState(todayIso);
+  const [exportFormat, setExportFormat] = useState<'csv' | 'pdf'>('csv');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -177,6 +181,11 @@ export function ReportsPage() {
   // what the five report queries (and the CSV export) return, not just re-requests the same data.
   const rangeQuery = (range: DateRange): string => {
     if (range === 'all') return '';
+    if (range === 'custom') {
+      // The "to" date is inclusive of that whole calendar day, not just midnight at its start.
+      const toEnd = new Date(`${customTo}T23:59:59.999`);
+      return `?from=${encodeURIComponent(new Date(`${customFrom}T00:00:00`).toISOString())}&to=${encodeURIComponent(toEnd.toISOString())}`;
+    }
     const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
     const to = new Date();
     const from = new Date(to.getTime() - days * 86400_000);
@@ -209,8 +218,13 @@ export function ReportsPage() {
   };
 
   useEffect(() => {
+    // Only reload for a custom range once both ends are picked and don't invert -- otherwise
+    // every keystroke while typing the second date would re-fire five requests against a
+    // range that isn't finished being chosen yet.
+    if (dateRange === 'custom' && (!customFrom || !customTo || customFrom > customTo)) return;
     loadData();
-  }, [dateRange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateRange, customFrom, customTo]);
 
   const handleExport = async (type: string) => {
     setExporting(true);
@@ -220,11 +234,11 @@ export function ReportsPage() {
       // silently failed exports made right after a token refresh.
       const q = rangeQuery(dateRange);
       const sep = q ? '&' : '?';
-      const { blob, filename } = await api.download(`/api/v1/platform/reports/export?type=${type}${q ? sep + q.slice(1) : ''}`);
+      const { blob, filename } = await api.download(`/api/v1/platform/reports/export?type=${type}&format=${exportFormat}${q ? sep + q.slice(1) : ''}`);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename ?? `jamanvaar_${type}_report_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = filename ?? `jamanvaar_${type}_report_${new Date().toISOString().slice(0, 10)}.${exportFormat}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -259,15 +273,47 @@ export function ReportsPage() {
                 <option value="30d">Last 30 Days</option>
                 <option value="90d">Last Quarter (90d)</option>
                 <option value="all">All-Time Cohort</option>
+                <option value="custom">Custom range…</option>
               </select>
             </div>
+            {dateRange === 'custom' && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={customFrom}
+                  max={customTo}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  style={{ height: 36, padding: '0 8px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
+                />
+                <span className="muted" style={{ fontSize: 12 }}>to</span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={customTo}
+                  min={customFrom}
+                  max={todayIso}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  style={{ height: 36, padding: '0 8px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
+                />
+              </div>
+            )}
+            <select
+              aria-label="Export format"
+              value={exportFormat}
+              onChange={(e) => setExportFormat(e.target.value as 'csv' | 'pdf')}
+              style={{ height: 36, padding: '0 8px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
+            >
+              <option value="csv">CSV</option>
+              <option value="pdf">PDF</option>
+            </select>
             <Button
               variant="accent"
               icon={<Download className="w-4 h-4" />}
               disabled={exporting}
               onClick={() => handleExport(activeTab)}
             >
-              {exporting ? 'Exporting...' : `Export ${activeTab.toUpperCase()} CSV`}
+              {exporting ? 'Exporting...' : `Export ${activeTab.toUpperCase()} ${exportFormat.toUpperCase()}`}
             </Button>
           </div>
         }
