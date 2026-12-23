@@ -6,7 +6,8 @@ import {
   Button,
   Card,
   Modal,
-  SearchBar
+  SearchBar,
+  useAdminConfirm
 } from '../../components/ui';
 import {
   Activity,
@@ -22,6 +23,7 @@ import {
 import '../../components/shared.css';
 
 export function SyncMonitorPage() {
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [metrics, setMetrics] = useState<SyncMetrics | null>(null);
   const [logs, setLogs] = useState<SyncEventLog[]>([]);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
@@ -33,8 +35,17 @@ export function SyncMonitorPage() {
   // Selected conflict for inspection & resolution
   const [selectedConflict, setSelectedConflict] = useState<SyncConflict | null>(null);
   const [resolving, setResolving] = useState(false);
-  const [mergedVersionText, setMergedVersionText] = useState('');
-  const [mergeError, setMergeError] = useState<string | null>(null);
+  // security-audit: a free-form JSON textarea let an operator type ANY shape into the stored
+  // record, including keys that exist in neither version. Replaced with a per-field choice
+  // (local or cloud), restricted to the fields that actually differ -- nothing else can change.
+  const [fieldChoices, setFieldChoices] = useState<Record<string, 'local' | 'cloud'>>({});
+
+  function diffFields(conflict: SyncConflict): string[] {
+    const local = (conflict.localVersion ?? {}) as Record<string, unknown>;
+    const cloud = (conflict.cloudVersion ?? {}) as Record<string, unknown>;
+    const keys = new Set([...Object.keys(local), ...Object.keys(cloud)]);
+    return Array.from(keys).filter((k) => JSON.stringify(local[k]) !== JSON.stringify(cloud[k])).sort();
+  }
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -62,18 +73,26 @@ export function SyncMonitorPage() {
 
   async function handleResolveConflict(strategy: 'CLOUD_WINS' | 'LOCAL_WINS' | 'MANUAL_MERGE') {
     if (!selectedConflict) return;
-    let mergedVersion: Record<string, unknown> | undefined;
-    if (strategy === 'MANUAL_MERGE') {
-      setMergeError(null);
-      try {
-        const parsed = JSON.parse(mergedVersionText);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
-        mergedVersion = parsed;
-      } catch {
-        setMergeError('Enter valid JSON for the merged record before applying it.');
-        return;
-      }
-    }
+    const fields = diffFields(selectedConflict);
+    const local = (selectedConflict.localVersion ?? {}) as Record<string, unknown>;
+    const cloud = (selectedConflict.cloudVersion ?? {}) as Record<string, unknown>;
+
+    const mergedVersion =
+      strategy === 'MANUAL_MERGE'
+        ? { ...cloud, ...Object.fromEntries(fields.filter((f) => fieldChoices[f] === 'local').map((f) => [f, local[f]])) }
+        : undefined;
+
+    const summary =
+      strategy === 'CLOUD_WINS' ? `Every field (${fields.length || 'no'} differing) takes the cloud value. The terminal's local edits are discarded.`
+      : strategy === 'LOCAL_WINS' ? `Every field (${fields.length || 'no'} differing) takes the terminal's local value. The cloud's stored value is discarded.`
+      : `${fields.filter((f) => fieldChoices[f] === 'local').length} of ${fields.length} differing field(s) take the local value; the rest take cloud.`;
+    if (!(await confirm({
+      title: 'Apply this conflict resolution?',
+      message: `This permanently overwrites the stored ${selectedConflict.entityType} record. ${summary} This cannot be undone, and the conflict cannot be resolved again.`,
+      confirmLabel: 'Apply',
+      danger: true
+    }))) return;
+
     setResolving(true);
     try {
       await api.post(`/api/v1/platform/telemetry/conflicts/${selectedConflict.id}/resolve`, { strategy, mergedVersion });
@@ -266,8 +285,7 @@ export function SyncMonitorPage() {
                           size="sm"
                           onClick={() => {
                             setSelectedConflict(c);
-                            setMergedVersionText(JSON.stringify(c.localVersion, null, 2));
-                            setMergeError(null);
+                            setFieldChoices(Object.fromEntries(diffFields(c).map((f) => [f, 'cloud' as const])));
                           }}
                         >
                           <GitMerge className="w-3.5 h-3.5 mr-1" /> {c.resolution === 'PENDING' ? 'Inspect & Resolve' : 'View'}
@@ -290,26 +308,54 @@ export function SyncMonitorPage() {
               <strong>Conflict Cause:</strong> {selectedConflict.reason}
             </div>
 
-            {/* Side by side JSON Diff Preview */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: 12 }}>
-                <strong style={{ display: 'block', fontSize: 13, color: 'var(--jv-info-text)', marginBottom: 6 }}>
-                  📱 Local Edge Terminal Version
-                </strong>
-                <pre style={{ fontSize: 12, background: 'var(--jv-surface-card)', padding: 10, borderRadius: 6, border: '1px solid var(--jv-border-hover)', overflowX: 'auto' }}>
-                  {JSON.stringify(selectedConflict.localVersion, null, 2)}
-                </pre>
-              </div>
-
-              <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: 12 }}>
-                <strong style={{ display: 'block', fontSize: 13, color: '#15803d', marginBottom: 6 }}>
-                  ☁️ Authoritative Cloud Version
-                </strong>
-                <pre style={{ fontSize: 12, background: 'var(--jv-surface-card)', padding: 10, borderRadius: 6, border: '1px solid var(--jv-border-hover)', overflowX: 'auto' }}>
-                  {JSON.stringify(selectedConflict.cloudVersion, null, 2)}
-                </pre>
-              </div>
-            </div>
+            {/* Field-by-field diff -- only fields that actually differ, never the whole raw record. */}
+            {(() => {
+              const fields = diffFields(selectedConflict);
+              const local = (selectedConflict.localVersion ?? {}) as Record<string, unknown>;
+              const cloud = (selectedConflict.cloudVersion ?? {}) as Record<string, unknown>;
+              const show = (v: unknown) => (v === undefined ? '(not present)' : typeof v === 'string' ? v : JSON.stringify(v));
+              return fields.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--jv-text-muted)' }}>No fields differ between the two versions.</div>
+              ) : (
+                <div style={{ border: '1px solid var(--jv-border)', borderRadius: 8, overflow: 'hidden' }}>
+                  <table className="data-table" style={{ margin: 0 }}>
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>📱 Local (terminal)</th>
+                        <th>☁️ Cloud (authoritative)</th>
+                        <th>Use</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fields.map((f) => (
+                        <tr key={f}>
+                          <td style={{ fontWeight: 700, fontFamily: 'monospace', fontSize: 12 }}>{f}</td>
+                          <td style={{ fontSize: 12, fontFamily: 'monospace', maxWidth: 220, wordBreak: 'break-word' }}>{show(local[f])}</td>
+                          <td style={{ fontSize: 12, fontFamily: 'monospace', maxWidth: 220, wordBreak: 'break-word' }}>{show(cloud[f])}</td>
+                          <td>
+                            {selectedConflict.resolution === 'PENDING' ? (
+                              <div style={{ display: 'flex', gap: 10, fontSize: 12 }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <input type="radio" name={`field-${f}`} checked={fieldChoices[f] !== 'local'} onChange={() => setFieldChoices((prev) => ({ ...prev, [f]: 'cloud' }))} />
+                                  Cloud
+                                </label>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <input type="radio" name={`field-${f}`} checked={fieldChoices[f] === 'local'} onChange={() => setFieldChoices((prev) => ({ ...prev, [f]: 'local' }))} />
+                                  Local
+                                </label>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: 'var(--jv-text-muted)' }}>—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
 
             {/* Resolution Buttons */}
             {selectedConflict.resolution !== 'PENDING' ? (
@@ -320,48 +366,29 @@ export function SyncMonitorPage() {
             ) : (
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
-                  Select Authoritative Resolution Strategy:
+                  Choose per field above, or apply one version wholesale. Applying overwrites the stored record and asks you to confirm first.
                 </label>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
                     onClick={() => handleResolveConflict('CLOUD_WINS')}
                     disabled={resolving}
                   >
-                    Apply Cloud Wins
+                    Apply Cloud Wins (every field)
                   </Button>
                   <Button
                     variant="ghost"
                     onClick={() => handleResolveConflict('LOCAL_WINS')}
                     disabled={resolving}
                   >
-                    Accept Terminal Version (Local Wins)
+                    Accept Terminal Version (every field)
                   </Button>
-                </div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-                  Or edit the merged record and apply it directly:
-                </label>
-                <textarea
-                  value={mergedVersionText}
-                  onChange={(e) => {
-                    setMergedVersionText(e.target.value);
-                    setMergeError(null);
-                  }}
-                  rows={8}
-                  style={{ width: '100%', fontFamily: 'monospace', fontSize: 12, padding: 10, borderRadius: 6, border: '1px solid var(--jv-border-hover)', boxSizing: 'border-box' }}
-                />
-                {mergeError && (
-                  <div role="alert" style={{ color: 'var(--jv-error-text)', fontSize: 12, marginTop: 6 }}>
-                    {mergeError}
-                  </div>
-                )}
-                <div style={{ marginTop: 10 }}>
                   <Button
                     variant="ghost"
                     onClick={() => handleResolveConflict('MANUAL_MERGE')}
-                    disabled={resolving}
+                    disabled={resolving || diffFields(selectedConflict).length === 0}
                   >
-                    Apply Edited Merge
+                    Apply Per-Field Selection Above
                   </Button>
                 </div>
               </div>
@@ -369,6 +396,7 @@ export function SyncMonitorPage() {
           </div>
         </Modal>
       )}
+      {confirmDialog}
     </div>
   );
 }
