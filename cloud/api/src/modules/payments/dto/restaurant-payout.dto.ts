@@ -23,6 +23,11 @@ export const releasePayoutSchema = z.object({
 });
 export type ReleasePayoutDto = z.infer<typeof releasePayoutSchema>;
 
+export const approvePayoutSchema = z.object({
+  password: z.string().min(1).optional()
+});
+export type ApprovePayoutDto = z.infer<typeof approvePayoutSchema>;
+
 export const runEodBatchSchema = z.object({
   businessDate: z
     .string()

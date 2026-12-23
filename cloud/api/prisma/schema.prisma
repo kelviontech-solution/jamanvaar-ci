@@ -1575,6 +1575,10 @@ model RestaurantPayout {
   utr                  String?
   paidAt               DateTime?
   paidByPlatformUserId String?
+  /// Dual control for a large payout: who approved it (PENDING -> APPROVED), distinct from
+  /// whoever later marks it PAID -- see RestaurantPayoutsService.approve()/markPaid().
+  approvedAt               DateTime?
+  approvedByPlatformUserId String?
   holdReason           String?
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt

@@ -51,7 +51,7 @@ interface Payout {
 }
 
 type StatusFilter = 'ALL' | Payout['status'];
-type ModalAction = { payout: Payout; kind: 'mark-paid' | 'hold' | 'release' };
+type ModalAction = { payout: Payout; kind: 'mark-paid' | 'hold' | 'release' | 'approve' };
 
 function formatRupees(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -185,6 +185,9 @@ export function PayoutsListPage() {
         }
         await api.patch(`/api/v1/payments/payouts/${modal.payout.id}/mark-paid`, { utr: utr.trim(), password });
         showToast(`${modal.payout.restaurant.name}: payout marked PAID`);
+      } else if (modal.kind === 'approve') {
+        await api.patch(`/api/v1/payments/payouts/${modal.payout.id}/approve`, { password });
+        showToast(`${modal.payout.restaurant.name}: payout approved — a different admin can now mark it paid`);
       } else if (modal.kind === 'hold') {
         if (!holdReason.trim()) {
           showToast('A reason is required to put a payout on hold');
@@ -372,6 +375,9 @@ export function PayoutsListPage() {
                       </td>
                       <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
+                          {p.status === 'PENDING' && (
+                            <Button size="sm" variant="ghost" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to approve payouts"} onClick={() => { setModal({ payout: p, kind: 'approve' }); setPassword(''); }}>Approve</Button>
+                          )}
                           {(p.status === 'PENDING' || p.status === 'APPROVED' || p.status === 'ON_HOLD') && (
                             <Button size="sm" variant="accent" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to mark payouts paid"} onClick={() => { setModal({ payout: p, kind: 'mark-paid' }); setUtr(''); setTransferConfirmed(false); setPassword(''); }}>Mark paid</Button>
                           )}
@@ -402,11 +408,12 @@ export function PayoutsListPage() {
         <div className="modal-backdrop" role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
           <div style={{ background: 'var(--jv-surface-card)', borderRadius: 12, padding: 20, width: 360 }}>
             <div style={{ fontWeight: 700, marginBottom: 8 }}>
-              {modal.kind === 'mark-paid' ? 'Mark payout PAID' : modal.kind === 'hold' ? 'Put payout on hold' : 'Release payout'}
+              {modal.kind === 'mark-paid' ? 'Mark payout PAID' : modal.kind === 'approve' ? 'Approve payout for payment' : modal.kind === 'hold' ? 'Put payout on hold' : 'Release payout'}
             </div>
             <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>
               {modal.payout.restaurant.name} — {formatRupees(modal.payout.netAmount)} ({modal.payout.businessDate})
               {modal.kind === 'mark-paid' && ' — only confirm this after you have actually sent the bank transfer.'}
+              {modal.kind === 'approve' && ' — confirms this payout is correct and ready to pay. A different admin will still need to mark it paid.'}
             </div>
             {modal.kind === 'mark-paid' && (
               <input

@@ -39,6 +39,39 @@ export class RestaurantPayoutsService {
     return key;
   }
 
+  /** A payout at or above this (paise) needs a second admin's approval before it can be marked
+   *  paid -- below it, the single-admin flow that already existed is unchanged. Default ₹1,00,000. */
+  private dualControlThresholdPaise(): number {
+    const raw = this.config.get<string>('PAYOUT_DUAL_CONTROL_THRESHOLD_PAISE');
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10_000_000;
+  }
+
+  /**
+   * Dual control for a large payout: a second admin confirms it's correct and ready to pay
+   * (PENDING -> APPROVED) before anyone can mark it PAID -- see markPaid()'s own threshold
+   * check, which refuses a large payout that skipped this step, and refuses the same person
+   * doing both. Below the threshold this step is optional (markPaid still accepts PENDING).
+   */
+  async approve(id: string, actor: PlatformUser, password?: string) {
+    await requireStepUpPassword(actor, password);
+    return this.prisma.runAsPlatform(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "RestaurantPayout" WHERE id = ${id} FOR UPDATE`;
+      const payout = await tx.restaurantPayout.findUnique({ where: { id } });
+      if (!payout) throw new NotFoundException('Payout not found');
+      if (payout.status !== 'PENDING') throw new ForbiddenException(`Only a PENDING payout can be approved (this one is ${payout.status})`);
+      const updated = await tx.restaurantPayout.update({
+        where: { id },
+        data: { status: 'APPROVED', approvedAt: new Date(), approvedByPlatformUserId: actor.id }
+      });
+      await this.audit.log(
+        { actorType: 'PLATFORM', actorId: actor.id, restaurantId: payout.restaurantId, action: 'PAYOUT_APPROVED_FOR_PAYMENT', category: 'PAYMENTS', details: { payoutId: id, netAmount: payout.netAmount } },
+        tx
+      );
+      return updated;
+    });
+  }
+
   /**
    * Super Admin confirms (or rejects) a restaurant's bank details are real — the one gate the EOD batch checks
    * before a restaurant's collections become payable. A restaurant can never set this on itself (no tenant-facing
@@ -217,6 +250,17 @@ export class RestaurantPayoutsService {
       if (payout.status === 'PAID') throw new ConflictException('This payout is already marked paid');
       if (payout.status !== 'PENDING' && payout.status !== 'APPROVED') {
         throw new ForbiddenException(`Cannot mark a payout PAID from status ${payout.status}`);
+      }
+      const threshold = this.dualControlThresholdPaise();
+      if (payout.netAmount >= threshold) {
+        if (payout.status !== 'APPROVED') {
+          throw new ForbiddenException(
+            `This payout is ₹${(payout.netAmount / 100).toLocaleString('en-IN')}, at or above the ₹${(threshold / 100).toLocaleString('en-IN')} dual-control threshold -- a second admin must approve it before it can be marked paid.`
+          );
+        }
+        if (payout.approvedByPlatformUserId === actor.id) {
+          throw new ForbiddenException('A different admin must mark this payout paid than the one who approved it.');
+        }
       }
       const bank = await tx.restaurantPaymentConnection.findUnique({ where: { restaurantId: payout.restaurantId } });
       if (bank?.bankVerificationStatus !== 'VERIFIED') throw new ConflictException('Verify the payout bank details before recording the transfer');

@@ -13,6 +13,8 @@ import {
   HoldPayoutDto,
   releasePayoutSchema,
   ReleasePayoutDto,
+  approvePayoutSchema,
+  ApprovePayoutDto,
   runEodBatchSchema,
   RunEodBatchDto
 } from './dto/restaurant-payout.dto';
@@ -57,6 +59,12 @@ export class RestaurantPayoutsController {
   @UsePipes(new ZodValidationPipe(markPayoutPaidSchema))
   markPaid(@Param('id') id: string, @Body() body: MarkPayoutPaidDto, @CurrentPlatformUser() actor: PlatformUser) {
     return this.payouts.markPaid(id, body.utr, actor, body.password);
+  }
+
+  @Patch(':id/approve')
+  @UsePipes(new ZodValidationPipe(approvePayoutSchema))
+  approve(@Param('id') id: string, @Body() body: ApprovePayoutDto, @CurrentPlatformUser() actor: PlatformUser) {
+    return this.payouts.approve(id, actor, body.password);
   }
 
   @Patch(':id/hold')
