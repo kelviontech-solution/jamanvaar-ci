@@ -185,7 +185,8 @@ export function ApplicationsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Applications & Ecosystem</h1>
+          {/* security-audit: matches the sidebar's own "Applications & Releases" label. */}
+          <h1 className="page-title">Applications & Releases</h1>
           <p className="page-subtitle">
             Central software release registry and client application distribution across POS, Restaurant Admin, Captain, KDS, and Kiosk.
           </p>

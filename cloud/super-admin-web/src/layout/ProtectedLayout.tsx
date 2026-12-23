@@ -172,7 +172,10 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/backups', label: 'Backups & Recovery', icon: Database },
       { to: '/system-health', label: 'System health', icon: HeartPulse },
       { to: '/status-history', label: 'Status History', icon: AlertTriangle },
-      { to: '/sandboxes', label: 'Staging Sandboxes', icon: Boxes }
+      // security-audit: "Sandboxes" implied a usable, isolated test environment; the real feature
+      // is a point-in-time snapshot of a restaurant's menu/branch setup saved for reference (see
+      // SandboxesPage's own title and subtitle) -- renamed the menu entry to match what it is.
+      { to: '/sandboxes', label: 'Restaurant Configuration Snapshots', icon: Boxes }
     ]
   },
   {

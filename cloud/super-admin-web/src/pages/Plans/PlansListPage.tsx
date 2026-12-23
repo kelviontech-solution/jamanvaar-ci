@@ -104,7 +104,8 @@ export function PlansListPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">SaaS Plans</h1>
+          {/* security-audit: matches the sidebar's own "Plans & included features" label. */}
+          <h1 className="page-title">Plans & Included Features</h1>
           <p className="page-subtitle">
             Authoritative plans governing feature access, pricing, and hardware quotas — never hardcoded in client applications.
           </p>

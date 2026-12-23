@@ -238,7 +238,9 @@ export function DevicesListPage() {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Device Fleet / MDM Control Center</h1>
+          {/* security-audit: matches the sidebar's own "Devices" label -- was a different name
+              ("Device Fleet / MDM Control Center") for the same destination. */}
+          <h1 className="page-title">Devices</h1>
           <p className="page-subtitle">
             Terminal health, remote locking and fleet commands. Online means it checked in within the last 2 minutes; degraded within 15.
           </p>

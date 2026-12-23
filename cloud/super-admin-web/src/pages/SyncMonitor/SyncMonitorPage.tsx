@@ -117,7 +117,8 @@ export function SyncMonitorPage() {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Real-Time Telemetry & Sync Observability</h1>
+          {/* security-audit: matches the sidebar's own "Sync & Conflict Monitor" label. */}
+          <h1 className="page-title">Sync & Conflict Monitor</h1>
           <p className="page-subtitle">
             Authoritative platform sync telemetry, order replication latency, LAN mesh health, and multi-version conflict resolution.
           </p>
