@@ -113,6 +113,10 @@ export function BackupsPage() {
   const [restoreModalTarget, setRestoreModalTarget] = useState<any | null>(null);
   const [restorePreviewJob, setRestorePreviewJob] = useState<any | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  // The preview modal is read-only. Restoring (which unconditionally overwrites current data) is
+  // a separate, typed-confirmation step — opened from the preview, never triggered by one click.
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restoreConfirmText, setRestoreConfirmText] = useState('');
 
   // Scheduled backup/retention/verification jobs run automatically (see jobs.service.ts) but had
   // no visibility anywhere in Super Admin — an operator had no way to tell whether retention or
@@ -151,6 +155,8 @@ export function BackupsPage() {
         { confirmed: true }
       );
       showToast(`Restored ${res.restored.syncedEntities} menu/data records and ${res.restored.syncedOrders} orders. A safety snapshot of the previous state was taken first.`);
+      setRestoreConfirmOpen(false);
+      setRestoreConfirmText('');
       setRestoreModalTarget(null);
       setRestorePreviewJob(null);
       load();
@@ -560,17 +566,23 @@ export function BackupsPage() {
         </div>
       )}
 
-      {/* Restore preview: what is inside the backup. Restoring from the cloud is not available yet (BUG-073). */}
+      {/* Preview: read-only. It never restores anything by itself — Restore is a separate,
+          typed-confirmation step opened from here (see restoreConfirmOpen below). */}
       {restoreModalTarget && (
         <Modal
-          title="Restore backup"
+          title="Preview backup (read-only)"
           onClose={() => setRestoreModalTarget(null)}
           footer={
             <>
               <Button variant="ghost" onClick={() => setRestoreModalTarget(null)}>Close</Button>
               {restorePreviewJob?.previewSummary?.restorableInCloud && (
-                <Button variant="accent" disabled={restoring || !canWrite} title={canWrite ? undefined : "You don't have permission to restore backups"} onClick={handleConfirmRestore}>
-                  {restoring ? 'Restoring…' : 'Restore this data'}
+                <Button
+                  variant="accent"
+                  disabled={!canWrite}
+                  title={canWrite ? undefined : "You don't have permission to restore backups"}
+                  onClick={() => { setRestoreConfirmText(''); setRestoreConfirmOpen(true); }}
+                >
+                  Restore…
                 </Button>
               )}
             </>
@@ -628,6 +640,52 @@ export function BackupsPage() {
           </div>
         </Modal>
       )}
+
+      {/* Restore confirmation: a separate, typed-confirmation step. Restoring unconditionally
+          overwrites current data for every record type the backup covers, so a click alone is
+          not enough — the operator must type the restaurant's name to proceed. */}
+      {restoreConfirmOpen && restoreModalTarget && (() => {
+        const requiredPhrase = restoreModalTarget.restaurantName.trim().toUpperCase();
+        const matched = restoreConfirmText.trim().toUpperCase() === requiredPhrase;
+        return (
+          <Modal
+            title="Confirm restore"
+            onClose={() => { setRestoreConfirmOpen(false); setRestoreConfirmText(''); }}
+            footer={
+              <>
+                <Button variant="ghost" disabled={restoring} onClick={() => { setRestoreConfirmOpen(false); setRestoreConfirmText(''); }}>
+                  Cancel
+                </Button>
+                <Button variant="danger" disabled={!matched || restoring} onClick={handleConfirmRestore}>
+                  {restoring ? 'Restoring…' : 'Restore this data'}
+                </Button>
+              </>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="banner banner-error" role="alert">
+                This takes a fresh safety snapshot of <strong>{restoreModalTarget.restaurantName}</strong> as it is now, then
+                unconditionally overwrites its current menu/data records and orders with what is in this backup — including
+                anything changed after the backup was taken. Its terminals pick up the change on their next sync. This cannot
+                be undone from here; only the safety snapshot taken first can reverse it.
+              </div>
+              <div className="form-field">
+                <label htmlFor="restore-confirm-input">
+                  Type <strong>{requiredPhrase}</strong> to confirm
+                </label>
+                <input
+                  id="restore-confirm-input"
+                  type="text"
+                  value={restoreConfirmText}
+                  onChange={(e) => setRestoreConfirmText(e.target.value)}
+                  placeholder={requiredPhrase}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Trigger Snapshot Modal */}
       {showTriggerModal && (
