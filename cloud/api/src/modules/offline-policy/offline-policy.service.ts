@@ -88,12 +88,15 @@ export class OfflinePolicyService {
         orderBy: { lastSeenAt: 'asc' },
         take: 500
       });
-      if (state !== 'locked' || devices.length === 0) return devices;
+      // security-audit: this page never shows (or needs) deviceTokenHash — matches the same
+      // scrub devices.service.ts already applies to every device row it returns.
+      const scrubbed = devices.map((d) => ({ ...d, deviceTokenHash: undefined }));
+      if (state !== 'locked' || devices.length === 0) return scrubbed;
 
       const extensions = await tx.offlineExtension.findMany({
         where: { status: 'ACTIVE', validUntil: { gt: new Date() }, restaurantId: { in: [...new Set(devices.map((d) => d.restaurantId))] } }
       });
-      return devices.filter(
+      return scrubbed.filter(
         (d) => !extensions.some((e) => e.restaurantId === d.restaurantId && (!e.deviceId || e.deviceId === d.id) && (!e.branchId || e.branchId === d.branchId))
       );
     });
