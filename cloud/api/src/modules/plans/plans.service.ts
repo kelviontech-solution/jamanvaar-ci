@@ -34,13 +34,25 @@ export class PlansService {
    */
   list(opts: { excludeTestFixtures?: boolean } = {}) {
     return this.prisma
-      .runAsPlatform((tx) =>
-        tx.plan.findMany({
+      .runAsPlatform(async (tx) => {
+        const plans = await tx.plan.findMany({
           where: opts.excludeTestFixtures ? { name: { not: { startsWith: 'TEST ' } } } : undefined,
           orderBy: { createdAt: 'asc' },
           include: { _count: { select: { subscriptions: true } } }
-        })
-      )
+        });
+        // security-audit: `_count.subscriptions` above counts every subscription this plan ever
+        // had, including long-expired ones -- showing that figure as "N restaurants affected" by
+        // a deactivation would overstate it. This counts only restaurants currently subscribed
+        // (deactivating a plan only blocks NEW subscriptions from choosing it; see setStatus
+        // below, which never touches an existing one).
+        const grouped = await tx.subscription.groupBy({
+          by: ['planId'],
+          where: { status: { in: ['TRIAL', 'ACTIVE', 'PAST_DUE'] } },
+          _count: { _all: true }
+        });
+        const activeCounts = new Map(grouped.map((g) => [g.planId, g._count._all]));
+        return plans.map((p) => ({ ...p, activeSubscriptionCount: activeCounts.get(p.id) ?? 0 }));
+      })
       .then((plans) => Promise.all(plans.map((p) => this.withDefaultApps(p))));
   }
 

@@ -72,6 +72,9 @@ export interface Plan {
   status: 'ACTIVE' | 'INACTIVE';
   createdAt: string;
   _count?: { subscriptions: number };
+  /** Restaurants with a TRIAL/ACTIVE/PAST_DUE subscription on this plan right now (not the
+   * all-time total in _count.subscriptions). Deactivating never changes an existing one. */
+  activeSubscriptionCount?: number;
 }
 
 export interface PlanDetail extends Plan {

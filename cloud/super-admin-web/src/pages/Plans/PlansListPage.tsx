@@ -304,7 +304,8 @@ export function PlansListPage() {
           message={
             confirmTarget.action === 'activate'
               ? `Make "${confirmTarget.plan.name}" available for new restaurant subscriptions?`
-              : `Deactivating "${confirmTarget.plan.name}" will prevent new subscriptions from selecting this plan.`
+              : `Deactivating "${confirmTarget.plan.name}" prevents new subscriptions from selecting this plan. ` +
+                `${confirmTarget.plan.activeSubscriptionCount ?? 0} restaurant(s) are currently subscribed to it and keep their subscription exactly as it is — this does not change, suspend or renew any of them.`
           }
           tone={confirmTarget.action === 'activate' ? 'primary' : 'danger'}
           isPending={actionPending}
