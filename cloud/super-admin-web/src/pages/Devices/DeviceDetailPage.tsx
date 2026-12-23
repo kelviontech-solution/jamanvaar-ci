@@ -411,6 +411,7 @@ export function DeviceDetailPage() {
                 <option value="CLEAR_CACHE">Clear Application Cache</option>
                 <option value="REQUEST_HEALTH">Request Diagnostic Health Check</option>
                 <option value="RESTART_APP">Request Application Restart</option>
+                <option value="APP_UPDATE">Check For App Update</option>
               </select>
             </div>
 

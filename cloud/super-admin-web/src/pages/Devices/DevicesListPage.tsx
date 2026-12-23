@@ -100,6 +100,52 @@ export function DevicesListPage() {
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  // Bulk fleet actions: selecting terminals across restaurants and dispatching one command
+  // (e.g. "check for update now") to all of them, instead of opening each terminal's own
+  // MDM page one at a time to do the same thing.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkCommand, setBulkCommand] = useState<'REQUEST_SYNC' | 'APP_UPDATE' | 'REQUEST_HEALTH' | 'CLEAR_CACHE' | 'RESTART_APP'>('APP_UPDATE');
+  const [bulkReason, setBulkReason] = useState('');
+  const [bulkPending, setBulkPending] = useState(false);
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleSelectAllOnPage = () =>
+    setSelectedIds((prev) => {
+      const pageIds = devices.items.map((d) => d.id);
+      const allSelected = pageIds.length > 0 && pageIds.every((id) => prev.has(id));
+      if (allSelected) return new Set([...prev].filter((id) => !pageIds.includes(id)));
+      return new Set([...prev, ...pageIds]);
+    });
+  async function handleBulkCommand() {
+    if (selectedIds.size === 0 || !bulkReason.trim()) return;
+    setBulkPending(true);
+    const ids = [...selectedIds];
+    let succeeded = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await api.post(`/api/v1/devices/${id}/commands`, { commandType: bulkCommand, payload: { reason: bulkReason.trim() } });
+        succeeded += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkPending(false);
+    setSelectedIds(new Set());
+    setBulkReason('');
+    showToast(
+      failed === 0
+        ? `Command queued for ${succeeded} terminal${succeeded === 1 ? '' : 's'} (an offline one runs it the next time it checks in)`
+        : `Queued for ${succeeded}, failed for ${failed}`
+    );
+    reload();
+  }
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
@@ -314,6 +360,40 @@ export function DevicesListPage() {
         <span className="muted" style={{ fontSize: 13 }}>{active.total} {view === 'RESTAURANTS' ? 'restaurant' : 'device'}{active.total === 1 ? '' : 's'}</span>
       </div>
 
+      {view !== 'RESTAURANTS' && selectedIds.size > 0 && (
+        <div className="banner" role="note" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <strong>{selectedIds.size} terminal{selectedIds.size === 1 ? '' : 's'} selected</strong>
+          <select
+            value={bulkCommand}
+            onChange={(e) => setBulkCommand(e.target.value as typeof bulkCommand)}
+            aria-label="Bulk command"
+            style={{ height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
+          >
+            <option value="APP_UPDATE">Check for app update</option>
+            <option value="REQUEST_SYNC">Request full sync</option>
+            <option value="REQUEST_HEALTH">Request diagnostic health check</option>
+            <option value="CLEAR_CACHE">Clear application cache</option>
+            <option value="RESTART_APP">Request application restart</option>
+          </select>
+          <input
+            value={bulkReason}
+            onChange={(e) => setBulkReason(e.target.value)}
+            placeholder="Reason (required)"
+            style={{ height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid var(--jv-border-hover)', fontSize: 13, minWidth: 220 }}
+          />
+          <Button
+            variant="accent"
+            size="sm"
+            disabled={bulkPending || !bulkReason.trim()}
+            title={bulkReason.trim() ? undefined : 'A reason is required'}
+            onClick={handleBulkCommand}
+          >
+            {bulkPending ? 'Dispatching…' : `Send to ${selectedIds.size}`}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
+        </div>
+      )}
+
       <Card style={{ marginTop: 16 }}>
         {active.loading && active.items.length === 0 ? (
           <SkeletonTable rows={5} cols={6} />
@@ -369,6 +449,14 @@ export function DevicesListPage() {
             <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--jv-border-subtle)', textAlign: 'left', color: 'var(--jv-text-muted)' }}>
+                  <th style={{ padding: '12px 14px', width: 36 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all terminals on this page"
+                      checked={devices.items.length > 0 && devices.items.every((d) => selectedIds.has(d.id))}
+                      onChange={toggleSelectAllOnPage}
+                    />
+                  </th>
                   <th style={{ padding: '12px 14px' }}>Terminal</th>
                   <th style={{ padding: '12px 14px' }}>Type</th>
                   <th style={{ padding: '12px 14px' }}>Restaurant &amp; branch</th>
@@ -382,6 +470,9 @@ export function DevicesListPage() {
               <tbody>
                 {devices.items.map((d) => (
                   <tr key={d.id} style={{ borderBottom: '1px solid var(--jv-border-subtle)' }}>
+                    <td style={{ padding: '14px' }}>
+                      <input type="checkbox" aria-label={`Select ${d.name || 'terminal'}`} checked={selectedIds.has(d.id)} onChange={() => toggleSelected(d.id)} />
+                    </td>
                     <td style={{ padding: '14px' }}>
                       {editing?.id === d.id ? (
                         <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
