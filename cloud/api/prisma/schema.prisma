@@ -1901,11 +1901,19 @@ model PlatformIncident {
   updates     Json
   startedAt   DateTime  @default(now())
   resolvedAt  DateTime?
-  createdById String
-  createdBy   PlatformUser @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  /// Null for a SYSTEM-opened incident -- nobody opened it by hand.
+  createdById String?
+  createdBy   PlatformUser? @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  /// MANUAL (opened from the incidents page) | SYSTEM (opened by a scheduled health check).
+  source      String    @default("MANUAL")
+  /// Stable key for a SYSTEM-opened incident (e.g. "jobs:renewals", "disk"), so the next
+  /// health-check run finds and updates/resolves the SAME incident instead of opening a new
+  /// one every time the same underlying problem is still ongoing. Null for a MANUAL incident.
+  checkKey    String?
   createdAt   DateTime  @default(now())
 
   @@index([startedAt])
+  @@index([checkKey])
 }
 
 // ---------------------------------------------------------------------------

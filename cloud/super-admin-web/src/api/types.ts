@@ -489,7 +489,10 @@ export interface PlatformIncident {
   updates: IncidentUpdateEntry[];
   startedAt: string;
   resolvedAt: string | null;
-  createdBy: { id: string; fullName: string; email: string };
+  /** Null for a SYSTEM-opened incident -- nobody opened it by hand. */
+  createdBy: { id: string; fullName: string; email: string } | null;
+  source: 'MANUAL' | 'SYSTEM';
+  checkKey: string | null;
 }
 
 export interface PlatformAnnouncement {
@@ -611,6 +614,13 @@ export interface AuditLogPage {
   limit: number;
 }
 
+export interface HealthCheckResult {
+  key: string;
+  label: string;
+  status: 'OK' | 'WARNING' | 'CRITICAL';
+  detail: string;
+}
+
 export interface SystemHealth {
   api: 'UP';
   database: 'UP' | 'DOWN';
@@ -620,6 +630,7 @@ export interface SystemHealth {
   nodeVersion: string;
   arch: string;
   platform: string;
+  checks: HealthCheckResult[];
 }
 
 export interface Session {

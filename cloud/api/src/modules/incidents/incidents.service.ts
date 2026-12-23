@@ -46,6 +46,43 @@ export class IncidentsService {
     );
   }
 
+  /**
+   * For a scheduled health check, not a human: opens a new SYSTEM incident for this checkKey,
+   * or if one is already open (not yet RESOLVED), adds an update to it instead of opening a
+   * second one for the same ongoing problem every time the check runs.
+   */
+  async openOrUpdate(checkKey: string, title: string, severity: 'MINOR' | 'MAJOR' | 'CRITICAL', message: string) {
+    const existing = await this.prisma.runAsPlatform((tx) =>
+      tx.platformIncident.findFirst({ where: { checkKey, status: { not: 'RESOLVED' } }, orderBy: { startedAt: 'desc' } })
+    );
+    if (existing) {
+      const entry: IncidentUpdateEntry = { status: existing.status, message, at: new Date().toISOString() };
+      const updates = [...(existing.updates as unknown as IncidentUpdateEntry[]), entry];
+      return this.prisma.runAsPlatform((tx) => tx.platformIncident.update({ where: { id: existing.id }, data: { updates: updates as unknown as Prisma.InputJsonValue } }));
+    }
+    const firstUpdate: IncidentUpdateEntry = { status: 'INVESTIGATING', message, at: new Date().toISOString() };
+    const incident = await this.prisma.runAsPlatform((tx) =>
+      tx.platformIncident.create({
+        data: { title, severity, status: 'INVESTIGATING', updates: [firstUpdate] as unknown as Prisma.InputJsonValue, source: 'SYSTEM', checkKey }
+      })
+    );
+    await this.audit.log({ actorType: 'SYSTEM', action: 'INCIDENT_AUTO_OPENED', category: 'INCIDENTS', details: { incidentId: incident.id, checkKey, title, severity } });
+    return incident;
+  }
+
+  /** The check behind checkKey is healthy again: close out whatever SYSTEM incident is still open for it. */
+  async autoResolve(checkKey: string, message: string) {
+    const existing = await this.prisma.runAsPlatform((tx) => tx.platformIncident.findFirst({ where: { checkKey, status: { not: 'RESOLVED' } } }));
+    if (!existing) return null;
+    const entry: IncidentUpdateEntry = { status: 'RESOLVED', message, at: new Date().toISOString() };
+    const updates = [...(existing.updates as unknown as IncidentUpdateEntry[]), entry];
+    const resolved = await this.prisma.runAsPlatform((tx) =>
+      tx.platformIncident.update({ where: { id: existing.id }, data: { status: 'RESOLVED', resolvedAt: new Date(), updates: updates as unknown as Prisma.InputJsonValue } })
+    );
+    await this.audit.log({ actorType: 'SYSTEM', action: 'INCIDENT_AUTO_RESOLVED', category: 'INCIDENTS', details: { incidentId: resolved.id, checkKey } });
+    return resolved;
+  }
+
   async addUpdate(id: string, dto: AddIncidentUpdateDto, actor: PlatformUser) {
     const existing = await this.prisma.runAsPlatform((tx) => tx.platformIncident.findUnique({ where: { id } }));
     if (!existing) throw new NotFoundException('Incident not found');

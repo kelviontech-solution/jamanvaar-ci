@@ -7,6 +7,7 @@ import { AuditModule } from '../audit/audit.module';
 @Module({
   imports: [PlatformAuthModule, AuditModule],
   controllers: [IncidentsController],
-  providers: [IncidentsService]
+  providers: [IncidentsService],
+  exports: [IncidentsService]
 })
 export class IncidentsModule {}

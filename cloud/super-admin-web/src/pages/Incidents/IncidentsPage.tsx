@@ -170,9 +170,10 @@ export function IncidentsPage() {
                       <strong style={{ fontSize: 15 }}>{inc.title}</strong>
                       <Badge tone={SEVERITY_TONE[inc.severity]}>{inc.severity}</Badge>
                       <Badge tone={STATUS_TONE[inc.status]}>{inc.status}</Badge>
+                      {inc.source === 'SYSTEM' && <Badge tone="neutral">Auto-detected</Badge>}
                     </div>
                     <span style={{ fontSize: 11, color: 'var(--jv-text-light)' }}>
-                      Opened by {inc.createdBy.fullName} · {new Date(inc.startedAt).toLocaleString('en-IN')}
+                      {inc.source === 'SYSTEM' ? 'Opened automatically by a health check' : `Opened by ${inc.createdBy?.fullName ?? 'a teammate'}`} · {new Date(inc.startedAt).toLocaleString('en-IN')}
                       {inc.resolvedAt ? ` · Resolved ${new Date(inc.resolvedAt).toLocaleString('en-IN')}` : ''}
                     </span>
                   </div>

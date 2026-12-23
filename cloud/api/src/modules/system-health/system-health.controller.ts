@@ -1,8 +1,6 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
-import { PrismaService } from '../../prisma/prisma.service';
-
-const START_TIME = Date.now();
+import { SystemHealthService } from './system-health.service';
 
 /** Safe sign-in-screen liveness probe. Database and device details remain behind platform auth. */
 @Controller('api/v1/health')
@@ -12,37 +10,25 @@ export class PublicHealthController {
 }
 
 /**
- * Every field here is a fact this process can actually check right now —
- * no synthetic "99.9% uptime" numbers, and no sync/device health, since
- * this phase has no sync engine or registered devices to report on yet.
+ * Every top-level field is a fact this process can actually check right now. `checks` adds
+ * payments/sync/scheduled-jobs/disk-space, each with a status an operator can act on --
+ * see SystemHealthService for what each one actually measures and why.
  */
 @Controller('api/v1/platform/system-health')
 @UseGuards(PlatformAuthGuard)
 export class SystemHealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly health: SystemHealthService) {}
 
   @Get()
-  async check() {
-    let database: 'UP' | 'DOWN' = 'DOWN';
-    let databaseLatencyMs: number | null = null;
-    try {
-      const start = Date.now();
-      await this.prisma.$queryRaw`SELECT 1`;
-      databaseLatencyMs = Date.now() - start;
-      database = 'UP';
-    } catch {
-      database = 'DOWN';
-    }
+  check() {
+    return this.health.check();
+  }
 
-    return {
-      api: 'UP' as const,
-      database,
-      databaseLatencyMs,
-      uptimeSeconds: Math.round((Date.now() - START_TIME) / 1000),
-      timestamp: new Date().toISOString(),
-      nodeVersion: process.version,
-      arch: process.arch,
-      platform: process.platform
-    };
+  /** Runs the same checks as GET, but also opens/updates/resolves the matching incident for
+   *  each one -- for an operator who wants to force a check right now instead of waiting for
+   *  the next scheduled run. */
+  @Post('run-checks')
+  runChecks() {
+    return this.health.runChecksAndOpenIncidents();
   }
 }
