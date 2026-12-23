@@ -223,6 +223,18 @@ export function RestaurantDetailPage() {
   const canWriteOps = can('ops', 'write');
   const canWriteCatalog = can('catalog', 'write');
   const canWriteSubscriptions = can('subscriptions', 'write');
+  // security-audit: an activation code is masked in this page's two key lists until the operator
+  // deliberately reveals it; reveal and copy are each logged (see ActivationKeysListPage, which
+  // has the same pattern).
+  const [revealedKeyIds, setRevealedKeyIds] = useState<Set<string>>(new Set());
+  const logKeyCodeAccess = (ids: string[], action: 'REVEALED' | 'COPIED') => {
+    if (ids.length === 0) return;
+    api.post('/api/v1/activation-keys/code-access-log', { ids, action }).catch(() => {});
+  };
+  const revealKeyCode = (id: string) => {
+    logKeyCodeAccess([id], 'REVEALED');
+    setRevealedKeyIds((prev) => new Set(prev).add(id));
+  };
   const [restaurant, setRestaurant] = useState<RestaurantDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1138,14 +1150,24 @@ export function RestaurantDetailPage() {
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--jv-surface-card)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: '8px 12px' }}>
                         <span className="mono" style={{ fontSize: 15, fontWeight: 800, color: 'var(--jv-text)', letterSpacing: '0.04em' }}>
-                          {k.code ?? `•••• ${k.codeLast4 ?? ''}`}
+                          {k.code && revealedKeyIds.has(k.id) ? k.code : `•••• ${k.codeLast4 ?? ''}`}
                         </span>
-                        {k.code && (
-                          <CopyButton
-                            text={k.code}
-                            onResult={(ok) => showToast(ok ? `Copied key "${k.code}" to clipboard!` : 'Could not copy automatically. Select the key and press Ctrl+C.')}
-                          />
-                        )}
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {k.code && !revealedKeyIds.has(k.id) && (
+                            <button type="button" className="btn-icon-only" title="Reveal code" aria-label="Reveal code" onClick={() => revealKeyCode(k.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--jv-text-muted)' }}>
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {k.code && revealedKeyIds.has(k.id) && (
+                            <CopyButton
+                              text={k.code}
+                              onResult={(ok) => {
+                                if (ok) logKeyCodeAccess([k.id], 'COPIED');
+                                showToast(ok ? `Copied key "${k.code}" to clipboard!` : 'Could not copy automatically. Select the key and press Ctrl+C.');
+                              }}
+                            />
+                          )}
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--jv-text-muted)' }}>
@@ -1812,12 +1834,20 @@ export function RestaurantDetailPage() {
                     <tr key={k.id}>
                       <td className="mono" style={{ fontWeight: 800, color: 'var(--jv-text)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>{k.code ?? `•••• ${k.codeLast4 ?? ''}`}</span>
-                          {k.code && (
+                          <span>{k.code && revealedKeyIds.has(k.id) ? k.code : `•••• ${k.codeLast4 ?? ''}`}</span>
+                          {k.code && !revealedKeyIds.has(k.id) && (
+                            <button type="button" className="btn-icon-only" title="Reveal code" aria-label="Reveal code" onClick={() => revealKeyCode(k.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--jv-text-muted)' }}>
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {k.code && revealedKeyIds.has(k.id) && (
                             <CopyButton
                               text={k.code}
                               title="Copy activation code"
-                              onResult={(ok) => showToast(ok ? `Copied activation key "${k.code}" to clipboard!` : 'Could not copy automatically. Select the key and press Ctrl+C.')}
+                              onResult={(ok) => {
+                                if (ok) logKeyCodeAccess([k.id], 'COPIED');
+                                showToast(ok ? `Copied activation key "${k.code}" to clipboard!` : 'Could not copy automatically. Select the key and press Ctrl+C.');
+                              }}
                             />
                           )}
                         </div>

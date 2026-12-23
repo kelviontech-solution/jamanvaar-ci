@@ -14,7 +14,7 @@ import {
   SearchBar,
   SkeletonTable
 } from '../../components/ui';
-import { KeyRound, Plus, Download } from 'lucide-react';
+import { KeyRound, Plus, Download, Eye, EyeOff } from 'lucide-react';
 import { exportRowsToCsv } from '../../lib/csvExport';
 import { fetchAllPages } from '../../lib/fetchAll';
 import { useDebounced, usePagedList } from '../../hooks/usePagedList';
@@ -71,6 +71,18 @@ export function ActivationKeysListPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkPending, setBulkPending] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // security-audit: a live code is masked in the table even though it may already be in the
+  // response (devices:write callers get it per the existing RBAC contract) -- revealing it is a
+  // deliberate, separately logged act, not something that happens just by loading the page.
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  const logCodeAccess = (ids: string[], action: 'REVEALED' | 'COPIED' | 'EXPORTED') => {
+    if (ids.length === 0) return;
+    api.post('/api/v1/activation-keys/code-access-log', { ids, action }).catch(() => {});
+  };
+  const revealCode = (k: ActivationKey) => {
+    logCodeAccess([k.id], 'REVEALED');
+    setRevealedIds((prev) => new Set(prev).add(k.id));
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -208,6 +220,7 @@ export function ActivationKeysListPage() {
     setExporting(true);
     try {
       const { rows, truncated } = await fetchAllPages<ActivationKey>('/api/v1/activation-keys', keysFilters);
+      logCodeAccess(rows.filter((k) => k.code).map((k) => k.id), 'EXPORTED');
       exportRowsToCsv(`jamanvaar_activation_keys_${new Date().toISOString().slice(0, 10)}.csv`, rows, [
         { header: 'Code (usable keys only)', value: (k) => k.code ?? '' },
         { header: 'Last 4', value: (k) => k.codeLast4 ?? '' },
@@ -434,7 +447,33 @@ export function ActivationKeysListPage() {
                     <tr key={k.id}>
                       <td><input type="checkbox" aria-label={`Select key ${codeText(k)}`} checked={selectedIds.has(k.id)} onChange={() => toggleSelected(k.id)} /></td>
                       <td>
-                        <span className="mono" style={{ fontWeight: 800, color: k.code ? 'var(--jv-text)' : 'var(--jv-text-light)', fontSize: 14, letterSpacing: '0.02em' }}>{codeText(k)}</span>
+                        <span className="mono" style={{ fontWeight: 800, color: k.code && revealedIds.has(k.id) ? 'var(--jv-text)' : 'var(--jv-text-light)', fontSize: 14, letterSpacing: '0.02em' }}>
+                          {k.code && revealedIds.has(k.id) ? k.code : `•••• ${k.codeLast4 ?? ''}`}
+                        </span>
+                        {k.code && !revealedIds.has(k.id) && (
+                          <button
+                            type="button"
+                            className="btn-icon-only"
+                            onClick={() => revealCode(k)}
+                            title="Reveal code"
+                            aria-label="Reveal code"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', marginLeft: 6, verticalAlign: 'middle', color: 'var(--jv-text-muted)' }}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {k.code && revealedIds.has(k.id) && (
+                          <button
+                            type="button"
+                            className="btn-icon-only"
+                            onClick={() => setRevealedIds((prev) => { const next = new Set(prev); next.delete(k.id); return next; })}
+                            title="Hide code"
+                            aria-label="Hide code"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', marginLeft: 6, verticalAlign: 'middle', color: 'var(--jv-text-muted)' }}
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {k.label && <div className="muted" style={{ fontSize: 12 }}>{k.label}</div>}
                       </td>
                       <td>
@@ -450,11 +489,14 @@ export function ActivationKeysListPage() {
                       <td>{new Date(k.expiresAt).toLocaleDateString('en-IN')}</td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
-                          {k.code && (
+                          {k.code && revealedIds.has(k.id) && (
                             <CopyButton
                               text={k.code}
                               title="Copy code"
-                              onResult={(ok) => showToast(ok ? `Copied code "${k.code}" to clipboard` : 'Could not copy automatically. Select the code and press Ctrl+C.')}
+                              onResult={(ok) => {
+                                if (ok) logCodeAccess([k.id], 'COPIED');
+                                showToast(ok ? `Copied code "${k.code}" to clipboard` : 'Could not copy automatically. Select the code and press Ctrl+C.');
+                              }}
                             />
                           )}
                           {revocable(k) && (

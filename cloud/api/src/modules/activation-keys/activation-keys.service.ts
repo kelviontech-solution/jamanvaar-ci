@@ -677,6 +677,31 @@ export class ActivationKeysService {
     return { deleted, skipped };
   }
 
+  /**
+   * security-audit: the UI masks a live code until the operator deliberately reveals, copies or
+   * exports it. This is purely a trail of that deliberate act -- whether the caller is even
+   * allowed to see a live code at all is unchanged (still devices:write, same as list()/getById()).
+   */
+  async logCodeAccess(ids: string[], action: 'REVEALED' | 'COPIED' | 'EXPORTED', actor: PlatformUser) {
+    if (permissionsForRole(actor.role as PlatformRoleName).devices !== 'write') {
+      throw new ForbiddenException('Not permitted to view activation key codes');
+    }
+    const keys = await this.prisma.runAsPlatform((tx) =>
+      tx.activationKey.findMany({ where: { id: { in: ids } }, select: { id: true, restaurantId: true } })
+    );
+    for (const key of keys) {
+      await this.audit.log({
+        actorType: 'PLATFORM',
+        actorId: actor.id,
+        restaurantId: key.restaurantId,
+        action: `ACTIVATION_KEY_CODE_${action}`,
+        category: 'ACTIVATION',
+        details: { activationKeyId: key.id }
+      });
+    }
+    return { logged: keys.length };
+  }
+
   async bulkReactivate(ids: string[], actor: PlatformUser) {
     let reactivated = 0;
     let skipped = 0;

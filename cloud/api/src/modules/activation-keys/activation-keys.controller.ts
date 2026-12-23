@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, UsePipes } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { ActivationKeysService } from './activation-keys.service';
-import { bulkKeysSchema, bulkRevokeKeysSchema, generateActivationKeySchema, reactivateKeySchema, sendActivationKeysEmailSchema } from './dto/activation-key.dto';
+import { bulkKeysSchema, bulkRevokeKeysSchema, codeAccessLogSchema, generateActivationKeySchema, reactivateKeySchema, sendActivationKeysEmailSchema } from './dto/activation-key.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
@@ -45,6 +45,19 @@ export class ActivationKeysController {
   @UsePipes(new ZodValidationPipe(sendActivationKeysEmailSchema))
   sendEmail(@Body() body: ReturnType<typeof sendActivationKeysEmailSchema.parse>, @CurrentPlatformUser() actor: PlatformUser) {
     return this.activationKeys.sendEmail(body.ids, actor);
+  }
+
+  /**
+   * The list/detail endpoints still return a live code to a devices:write caller (an
+   * established, tested RBAC contract — see rbac.e2e.spec.ts), but the UI now masks it until
+   * the operator deliberately reveals, copies or exports it. This records that deliberate act,
+   * so "who actually looked at this live credential and when" has a trail even though
+   * generating/seeing it was already permission-gated.
+   */
+  @Post('code-access-log')
+  @UsePipes(new ZodValidationPipe(codeAccessLogSchema))
+  logCodeAccess(@Body() body: ReturnType<typeof codeAccessLogSchema.parse>, @CurrentPlatformUser() actor: PlatformUser) {
+    return this.activationKeys.logCodeAccess(body.ids, body.action, actor);
   }
 
   @Get('quota-preview')

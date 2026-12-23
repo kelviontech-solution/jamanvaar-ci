@@ -261,7 +261,9 @@ export function SupportPage() {
                   className="result-item-card"
                   onClick={() => loadDiagnostics(k.restaurantId)}
                 >
-                  <div style={{ fontWeight: 600, fontFamily: 'monospace' }}>{k.code}</div>
+                  {/* security-audit: a search snippet is not the place to reveal a live code -- open
+                      the restaurant's own Activation Keys page to reveal and copy it deliberately. */}
+                  <div style={{ fontWeight: 600, fontFamily: 'monospace' }}>{`•••• ${k.codeLast4 ?? ''}`}</div>
                   <Badge tone={k.status === 'ACTIVE' ? 'success' : 'neutral'}>{k.status}</Badge>
                 </div>
               ))}

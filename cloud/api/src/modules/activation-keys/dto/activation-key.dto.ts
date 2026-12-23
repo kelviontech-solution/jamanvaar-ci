@@ -54,3 +54,10 @@ export const reactivateKeySchema = z.object({
   expiresAt: z.coerce.date().refine((d) => d.getTime() > Date.now(), { message: 'expiresAt must be in the future' }).optional()
 });
 export type ReactivateKeyDto = z.infer<typeof reactivateKeySchema>;
+
+/** security-audit: records that an operator revealed, copied or exported a live activation code. */
+export const codeAccessLogSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'At least one activation key id is required').max(500),
+  action: z.enum(['REVEALED', 'COPIED', 'EXPORTED'])
+});
+export type CodeAccessLogDto = z.infer<typeof codeAccessLogSchema>;

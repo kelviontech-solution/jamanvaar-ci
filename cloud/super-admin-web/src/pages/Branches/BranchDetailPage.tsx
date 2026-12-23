@@ -26,7 +26,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Activity,
-  ChevronRight
+  ChevronRight,
+  Eye
 } from 'lucide-react';
 import '../../components/card-grid.css';
 import '../../components/shared.css';
@@ -59,6 +60,12 @@ export function BranchDetailPage() {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [staff, setStaff] = useState<TenantUser[] | null>(null);
   const [keys, setKeys] = useState<ActivationKey[] | null>(null);
+  // security-audit: masked until deliberately revealed, same pattern as ActivationKeysListPage.
+  const [revealedKeyIds, setRevealedKeyIds] = useState<Set<string>>(new Set());
+  const revealKeyCode = (id: string) => {
+    api.post('/api/v1/activation-keys/code-access-log', { ids: [id], action: 'REVEALED' }).catch(() => {});
+    setRevealedKeyIds((prev) => new Set(prev).add(id));
+  };
   const [auditLogs, setAuditLogs] = useState<AuditLogPage | null>(null);
   const [tabLoading, setTabLoading] = useState(false);
 
@@ -547,7 +554,20 @@ export function BranchDetailPage() {
                 <tbody>
                   {keys.map((k) => (
                     <tr key={k.id}>
-                      <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{k.code}</td>
+                      <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                        {k.code && revealedKeyIds.has(k.id) ? (
+                          k.code
+                        ) : k.code ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ color: 'var(--jv-text-light)' }}>{`•••• ${k.codeLast4 ?? ''}`}</span>
+                            <button type="button" className="btn-icon-only" title="Reveal code" aria-label="Reveal code" onClick={() => revealKeyCode(k.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--jv-text-muted)' }}>
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ) : (
+                          `•••• ${k.codeLast4 ?? ''}`
+                        )}
+                      </td>
                       <td>{k.allowedDeviceType}</td>
                       <td><Badge tone={statusTone(k.status)} pulse={k.status === 'ACTIVE'}>{k.status}</Badge></td>
                       <td style={{ fontSize: 12 }}>{new Date(k.expiresAt).toLocaleDateString('en-IN')}</td>
