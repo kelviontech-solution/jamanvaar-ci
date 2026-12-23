@@ -587,7 +587,10 @@ export interface AuditLogRow {
   id: string;
   actorType: 'PLATFORM' | 'TENANT' | 'SYSTEM';
   actorId: string | null;
+  actorName?: string;
+  actorRole?: string;
   restaurantId: string | null;
+  restaurantName?: string;
   action: string;
   category: string;
   details: Record<string, unknown> | null;

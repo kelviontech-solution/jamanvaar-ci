@@ -44,16 +44,7 @@ export function AuditLogsPage() {
   const [page, setPage] = useState(1);
 
   // Detail inspection modal
-  const [selectedLog, setSelectedLog] = useState<{
-    id: string;
-    action: string;
-    category: string;
-    actorType: string;
-    actorId?: string | null;
-    restaurantId?: string | null;
-    createdAt: string;
-    metadata?: any;
-  } | null>(null);
+  const [selectedLog, setSelectedLog] = useState<AuditLogPage['rows'][number] | null>(null);
 
   const [exporting, setExporting] = useState(false);
 
@@ -112,7 +103,10 @@ export function AuditLogsPage() {
         { header: 'Action', value: (r) => r.action },
         { header: 'Category', value: (r) => r.category },
         { header: 'Actor Type', value: (r) => r.actorType },
+        { header: 'Actor Name', value: (r) => r.actorName || '' },
+        { header: 'Actor Role', value: (r) => r.actorRole || '' },
         { header: 'Actor ID', value: (r) => r.actorId || '' },
+        { header: 'Restaurant Name', value: (r) => r.restaurantName || '' },
         { header: 'Restaurant ID', value: (r) => r.restaurantId || '' },
         { header: 'Timestamp', value: (r) => new Date(r.createdAt).toISOString() }
       ]);
@@ -260,7 +254,7 @@ export function AuditLogsPage() {
                       <th style={{ minWidth: 320 }}>Event & Operational Activity</th>
                       <th>Category</th>
                       <th>Actor</th>
-                      <th>Tenant Context</th>
+                      <th>Restaurant</th>
                       <th>Timestamp</th>
                       <th style={{ textAlign: 'right' }}>Inspect</th>
                     </tr>
@@ -294,19 +288,29 @@ export function AuditLogsPage() {
                             <span className={`badge badge-${event.badgeTone}`}>{event.category}</span>
                           </td>
                           <td>
-                            <span
-                              className={`badge ${
-                                row.actorType === 'PLATFORM'
-                                  ? 'badge-accent'
-                                  : row.actorType === 'SYSTEM'
-                                  ? 'badge-neutral'
-                                  : 'badge-gold'
-                              }`}
-                            >
-                              {row.actorType}
-                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              <span
+                                className={`badge ${
+                                  row.actorType === 'PLATFORM'
+                                    ? 'badge-accent'
+                                    : row.actorType === 'SYSTEM'
+                                    ? 'badge-neutral'
+                                    : 'badge-gold'
+                                }`}
+                              >
+                                {row.actorType}
+                              </span>
+                              {row.actorName && (
+                                <span style={{ fontSize: 12 }}>
+                                  {row.actorName}
+                                  {row.actorRole && <span className="muted"> · {row.actorRole}</span>}
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="mono muted">{row.restaurantId ? row.restaurantId.slice(0, 10) + '…' : '—'}</td>
+                          <td className="muted" style={{ fontSize: 12.5 }}>
+                            {row.restaurantName ?? (row.restaurantId ? row.restaurantId.slice(0, 10) + '…' : '—')}
+                          </td>
                           <td style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
                             {new Date(row.createdAt).toLocaleDateString('en-IN', {
                               day: 'numeric',
@@ -373,21 +377,36 @@ export function AuditLogsPage() {
               <dd><Badge tone="neutral">{selectedLog.category}</Badge></dd>
               <dt>Actor Type</dt>
               <dd><span className="badge badge-accent">{selectedLog.actorType}</span></dd>
-              <dt>Actor ID</dt>
-              <dd className="mono">{selectedLog.actorId || 'Platform Service'}</dd>
+              <dt>Actor</dt>
+              <dd>
+                {selectedLog.actorName ? (
+                  <>
+                    <strong>{selectedLog.actorName}</strong>
+                    {selectedLog.actorRole && <span className="muted" style={{ marginLeft: 6 }}>({selectedLog.actorRole})</span>}
+                  </>
+                ) : (
+                  <span className="mono">{selectedLog.actorId || 'Platform Service'}</span>
+                )}
+              </dd>
               <dt>Target Restaurant</dt>
-              <dd className="mono">{selectedLog.restaurantId || 'Platform Global'}</dd>
+              <dd>
+                {selectedLog.restaurantName ? (
+                  <strong>{selectedLog.restaurantName}</strong>
+                ) : (
+                  <span className="mono">{selectedLog.restaurantId || 'Platform Global'}</span>
+                )}
+              </dd>
               <dt>Event Timestamp</dt>
               <dd>{new Date(selectedLog.createdAt).toLocaleString('en-IN')}</dd>
             </dl>
 
-            {selectedLog.metadata && (
+            {selectedLog.details && (
               <div style={{ marginTop: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-text-secondary)', marginBottom: 6 }}>
-                  Event Payload Metadata:
+                  Event Payload Details (reason, before/after values, and other recorded context):
                 </div>
                 <pre style={{ background: 'var(--jv-surface-subtle)', padding: 12, borderRadius: 8, fontSize: 12, fontFamily: 'monospace', overflowX: 'auto', border: '1px solid var(--jv-border)' }}>
-                  {JSON.stringify(selectedLog.metadata, null, 2)}
+                  {JSON.stringify(selectedLog.details, null, 2)}
                 </pre>
               </div>
             )}

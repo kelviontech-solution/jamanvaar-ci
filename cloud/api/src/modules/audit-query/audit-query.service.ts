@@ -43,7 +43,46 @@ export class AuditQueryService {
       this.prisma.platformDb.auditLog.count({ where })
     ]);
 
-    return { rows, total, page: filters.page, limit: filters.limit };
+    const enrichedRows = await this.enrichRows(rows);
+    return { rows: enrichedRows, total, page: filters.page, limit: filters.limit };
+  }
+
+  // security-audit: the raw row only carried actorId/restaurantId (opaque UUIDs) -- an
+  // operator reviewing the trail had to separately look each one up to know who did
+  // something or to which restaurant. Batch-resolves the names in one extra round trip
+  // per entity kind, not one query per row.
+  private async enrichRows<T extends { actorType: AuditActorType; actorId: string | null; restaurantId: string | null }>(
+    rows: T[]
+  ): Promise<Array<T & { actorName?: string; actorRole?: string; restaurantName?: string }>> {
+    const platformActorIds = [...new Set(rows.filter((r) => r.actorType === 'PLATFORM' && r.actorId).map((r) => r.actorId as string))];
+    const tenantActorIds = [...new Set(rows.filter((r) => r.actorType === 'TENANT' && r.actorId).map((r) => r.actorId as string))];
+    const restaurantIds = [...new Set(rows.filter((r) => r.restaurantId).map((r) => r.restaurantId as string))];
+
+    const [platformUsers, tenantUsers, restaurants] = await Promise.all([
+      platformActorIds.length
+        ? this.prisma.platformDb.platformUser.findMany({ where: { id: { in: platformActorIds } }, select: { id: true, fullName: true, role: true } })
+        : Promise.resolve([]),
+      tenantActorIds.length
+        ? this.prisma.platformDb.user.findMany({ where: { id: { in: tenantActorIds } }, select: { id: true, fullName: true, role: true } })
+        : Promise.resolve([]),
+      restaurantIds.length
+        ? this.prisma.platformDb.restaurant.findMany({ where: { id: { in: restaurantIds } }, select: { id: true, name: true } })
+        : Promise.resolve([])
+    ]);
+
+    const platformById = new Map(platformUsers.map((u) => [u.id, u]));
+    const tenantById = new Map(tenantUsers.map((u) => [u.id, u]));
+    const restaurantById = new Map(restaurants.map((r) => [r.id, r.name]));
+
+    return rows.map((row) => {
+      const actor = row.actorType === 'PLATFORM' ? platformById.get(row.actorId ?? '') : row.actorType === 'TENANT' ? tenantById.get(row.actorId ?? '') : undefined;
+      return {
+        ...row,
+        actorName: actor?.fullName,
+        actorRole: actor?.role,
+        restaurantName: row.restaurantId ? restaurantById.get(row.restaurantId) : undefined
+      };
+    });
   }
 
   distinctCategories() {
