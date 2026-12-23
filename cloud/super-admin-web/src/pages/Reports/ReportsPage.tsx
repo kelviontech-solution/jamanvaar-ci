@@ -54,7 +54,10 @@ function MiniBarChart({
       </div>
       <div className="mini-bar-chart">
         {data.map((d) => {
-          const heightPct = Math.max(15, Math.round((d.value / maxValue) * 100));
+          // security-audit: a 15%-minimum floor applied even to a genuine zero, so a bar with no
+          // value at all still showed a solid colored pillar -- only floors a real, nonzero value
+          // that would otherwise round away to nothing.
+          const heightPct = d.value === 0 ? 0 : Math.max(15, Math.round((d.value / maxValue) * 100));
           return (
             <div key={d.label} className="chart-bar-wrap">
               <span className="chart-bar-val">{formatValue(d.value)}</span>

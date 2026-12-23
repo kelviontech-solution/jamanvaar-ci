@@ -364,7 +364,11 @@ export function DashboardPage() {
                     { month: 'Sep', count: summary.totalRestaurants }
                   ]).map((g, idx) => {
                     const maxCount = Math.max(1, ...(summary.trends?.growth?.map((t) => t.count) ?? [5]));
-                    const heightPct = Math.max(15, Math.round((g.count / maxCount) * 100));
+                    // security-audit: a 15%-minimum floor applied even to a genuine zero, so a
+                    // month with no onboarding at all still showed a solid colored bar -- same
+                    // visual weight as a month that actually had activity. Only floors a real,
+                    // nonzero value that would otherwise round away to nothing.
+                    const heightPct = g.count === 0 ? 0 : Math.max(15, Math.round((g.count / maxCount) * 100));
                     return (
                       <div key={idx} className="chart-bar-wrap">
                         <span className="chart-bar-val">{g.count}</span>
@@ -402,7 +406,9 @@ export function DashboardPage() {
                     { month: 'Sep', revenue: summary.mrr }
                   ]).map((r, idx) => {
                     const maxRev = Math.max(1, ...(summary.trends?.revenue?.map((t) => t.revenue) ?? [summary.mrr || 10000]));
-                    const heightPct = Math.max(15, Math.round((r.revenue / maxRev) * 100));
+                    // security-audit: same fix as the growth chart above -- a month with ₹0
+                    // revenue no longer shows a solid colored bar as if it earned something.
+                    const heightPct = r.revenue === 0 ? 0 : Math.max(15, Math.round((r.revenue / maxRev) * 100));
                     return (
                       <div key={idx} className="chart-bar-wrap">
                         <span className="chart-bar-val">₹{r.revenue >= 1000 ? `${(r.revenue / 1000).toFixed(0)}k` : r.revenue}</span>
