@@ -156,16 +156,49 @@ export function TicketThread({ ticket, onChanged, onError }: { ticket: SupportTi
             )
           )}
         </div>
+        {/* security-audit: a single checkbox that silently flips visibility risked a reply typed in
+            one mode being posted in the other (an internal note exposed to the restaurant, or a
+            reply the restaurant never sees). Two explicit tabs replace it -- switching modes clears
+            the draft, so nothing typed for one audience can be sent to the other by mistake. */}
+        <div role="tablist" aria-label="Compose mode" style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!internal}
+            onClick={() => { if (internal) { setInternal(false); setBody(''); } }}
+            style={{
+              padding: '6px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+              border: !internal ? '1.5px solid var(--jv-accent-border, #3B82F6)' : '1px solid var(--jv-border)',
+              background: !internal ? 'rgba(59, 130, 246, 0.12)' : 'var(--jv-surface-card)',
+              color: !internal ? 'var(--jv-info-text, #1D4ED8)' : 'var(--jv-text-muted)'
+            }}
+          >
+            Reply to restaurant
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={internal}
+            onClick={() => { if (!internal) { setInternal(true); setBody(''); } }}
+            style={{
+              padding: '6px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
+              border: internal ? '1.5px solid #F59E0B' : '1px solid var(--jv-border)',
+              background: internal ? 'rgba(245, 158, 11, 0.14)' : 'var(--jv-surface-card)',
+              color: internal ? '#92400E' : 'var(--jv-text-muted)'
+            }}
+          >
+            <Lock className="w-3 h-3" /> Internal note
+          </button>
+        </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder={internal ? 'Internal note (the restaurant will not see this)…' : 'Reply to the restaurant…'} />
+          <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder={internal ? 'Internal note — the restaurant will never see this…' : 'Reply to the restaurant…'} />
           <Button variant="accent" onClick={post} disabled={saving || !body.trim()}>
-            {internal ? 'Add note' : 'Post'}
+            {internal ? 'Add note' : 'Send reply'}
           </Button>
         </div>
-        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, marginTop: 6 }}>
-          <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
-          Internal note, not shown to the restaurant
-        </label>
+        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+          {internal ? 'Visible only to platform staff.' : 'Visible to the restaurant.'}
+        </div>
       </div>
     </div>
   );
