@@ -21,7 +21,7 @@ import { RenewSubscriptionModal } from './RenewSubscriptionModal';
 import { ChangePlanModal } from './ChangePlanModal';
 import { useAuth } from '../../auth/AuthContext';
 
-type SubStatusFilter = 'ALL' | 'ACTIVE' | 'SUSPENDED' | 'TRIAL' | 'EXPIRED';
+type SubStatusFilter = 'ALL' | 'ACTIVE' | 'SUSPENDED' | 'TRIAL' | 'PAST_DUE' | 'EXPIRED';
 
 export function SubscriptionsListPage() {
   // B2-052 item 2: Finance legitimately has subscriptions write; Read-Only/Support/Ops don't.
@@ -160,6 +160,11 @@ export function SubscriptionsListPage() {
   const activeCount = useMemo(() => subs?.filter((s) => s.status === 'ACTIVE').length || 0, [subs]);
   const suspendedCount = useMemo(() => subs?.filter((s) => s.status === 'SUSPENDED').length || 0, [subs]);
   const trialCount = useMemo(() => subs?.filter((s) => s.status === 'TRIAL').length || 0, [subs]);
+  // security-audit medium: chips covered only 3 of the 5 real statuses (Active/Trial/Suspended),
+  // so up to 10 of 21 subscriptions here (anything PAST_DUE or EXPIRED) had no chip to find or
+  // filter by at all -- "ALL" was the only way to even see them.
+  const pastDueCount = useMemo(() => subs?.filter((s) => s.status === 'PAST_DUE').length || 0, [subs]);
+  const expiredCount = useMemo(() => subs?.filter((s) => s.status === 'EXPIRED').length || 0, [subs]);
 
   return (
     <div>
@@ -211,6 +216,8 @@ export function SubscriptionsListPage() {
             { id: 'ALL', label: 'All', count: subs?.length },
             { id: 'ACTIVE', label: 'Active', count: activeCount },
             { id: 'TRIAL', label: 'Trial', count: trialCount },
+            { id: 'PAST_DUE', label: 'Past Due', count: pastDueCount },
+            { id: 'EXPIRED', label: 'Expired', count: expiredCount },
             { id: 'SUSPENDED', label: 'Suspended', count: suspendedCount }
           ]}
         />
@@ -325,7 +332,17 @@ export function SubscriptionsListPage() {
                 <tbody>
                   {filteredSubs.map((s) => {
                     const isPremiumTier = s.plan.tier === 'PRO' || s.plan.tier === 'ENTERPRISE';
-                    const isExpired = new Date(s.expiresAt).getTime() < Date.now();
+                    // security-audit high #7: this used to relabel the badge itself "EXPIRED"
+                    // purely from expiresAt < now, overriding whatever the server's own status
+                    // actually said (PAST_DUE, or even still ACTIVE if the daily job hasn't run
+                    // yet) -- so this page could show "EXPIRED" for the exact same subscription
+                    // Restaurant Health showed as "payment past due", using a different,
+                    // undocumented definition of "expired" than the one the server's own status
+                    // transitions use (a 3-day grace period before PAST_DUE, see
+                    // InvoicesService.checkAndGenerateRenewals). Kept only for the renewal-date
+                    // cell's own highlight, which is legitimately just "is this date in the past"
+                    // and never overrides the status badge.
+                    const isPastExpiryDate = new Date(s.expiresAt).getTime() < Date.now();
                     return (
                       <tr key={s.id}>
                         <td>
@@ -346,13 +363,13 @@ export function SubscriptionsListPage() {
                           ₹{(s.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo
                         </td>
                         <td>
-                          <Badge tone={isExpired ? 'error' : statusTone(s.status)} pulse={s.status === 'ACTIVE' && !isExpired}>
-                            {isExpired ? 'EXPIRED' : s.status}
+                          <Badge tone={statusTone(s.status)} pulse={s.status === 'ACTIVE'}>
+                            {s.status}
                           </Badge>
                         </td>
                         <td>{new Date(s.startDate).toLocaleDateString('en-IN')}</td>
                         <td>
-                          <span style={{ fontWeight: isExpired ? 700 : 500, color: isExpired ? '#ef4444' : 'inherit' }}>
+                          <span style={{ fontWeight: isPastExpiryDate ? 700 : 500, color: isPastExpiryDate ? '#ef4444' : 'inherit' }}>
                             {new Date(s.expiresAt).toLocaleDateString('en-IN')}
                           </span>
                         </td>

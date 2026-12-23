@@ -826,7 +826,17 @@ export function RestaurantsListPage() {
                       <td style={{ fontWeight: 600 }}>{r._count.branches}</td>
                       <td style={{ fontWeight: 600 }}>{r._count.devices}</td>
                       <td>
-                        <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                        {/* security-audit: the card grid view already warns when a subscription's
+                            own status disagrees with the restaurant's account status; this table
+                            view (the default on a wide screen) didn't, so the exact same
+                            "20 Active" + "10 EXPIRED subscriptions" disagreement the audit found
+                            was invisible here specifically. */}
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                          {r.subscriptions?.[0] && r.subscriptions[0].status !== 'ACTIVE' && r.subscriptions[0].status !== r.status && (
+                            <Badge tone={statusTone(r.subscriptions[0].status)}>Sub: {r.subscriptions[0].status}</Badge>
+                          )}
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>

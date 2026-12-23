@@ -137,7 +137,8 @@ export class ReportsService {
       neverSeenDevices,
       totalSubscriptions,
       activeSubscriptions,
-      invoiceTotals
+      invoiceTotals,
+      mrrSubscriptions
     ] = await Promise.all([
       this.prisma.platformDb.restaurant.count({ where: { deletedAt: null } }),
       this.prisma.platformDb.restaurant.count({ where: { status: 'ACTIVE', deletedAt: null } }),
@@ -156,16 +157,20 @@ export class ReportsService {
       this.prisma.platformDb.device.count({ where: healthWhere('never_seen') }),
       this.prisma.platformDb.subscription.count(),
       this.prisma.platformDb.subscription.count({ where: { status: 'ACTIVE' } }),
-      this.prisma.platformDb.invoice.groupBy({ by: ['status'], _sum: { totalAmount: true } })
+      this.prisma.platformDb.invoice.groupBy({ by: ['status'], _sum: { totalAmount: true } }),
+      // security-audit high #7: this used to be its own raw-SQL query, counting only status
+      // 'ACTIVE' at a flat priceMonthly -- a different definition of MRR than Margins used on its
+      // own page. Both now read ReportsService.MRR_SUBSCRIPTION_STATUSES/monthlyEquivalentPaise.
+      this.prisma.platformDb.subscription.findMany({
+        where: { status: { in: [...ReportsService.MRR_SUBSCRIPTION_STATUSES] } },
+        select: { plan: { select: { priceMonthly: true, priceYearly: true } } }
+      })
     ]);
 
     const collectedPaise = invoiceTotals.find((i) => i.status === 'PAID')?._sum.totalAmount ?? 0;
     const outstandingPaise = invoiceTotals.filter((i) => ['ISSUED', 'PAST_DUE', 'DRAFT'].includes(i.status))
       .reduce((sum, i) => sum + (i._sum.totalAmount ?? 0), 0);
-    const mrr = await this.prisma.runAsPlatform((tx) => tx.$queryRaw<Array<{ amount: number }>>(Prisma.sql`
-      SELECT COALESCE(SUM(p."priceMonthly"), 0)::float8 AS amount
-      FROM "Subscription" s JOIN "Plan" p ON p.id = s."planId" WHERE s.status = 'ACTIVE'`));
-    const mrrPaise = Number(mrr[0]?.amount ?? 0);
+    const mrrPaise = mrrSubscriptions.reduce((sum, s) => sum + ReportsService.monthlyEquivalentPaise(s.plan), 0);
     const arrPaise = mrrPaise * 12;
 
     return {
@@ -208,26 +213,33 @@ export class ReportsService {
     const dateFilter = from || to ? { createdAt } : {};
     const [invoices, totals] = await Promise.all([
       this.prisma.platformDb.invoice.findMany({ where: dateFilter, include: { plan: true, restaurant: true }, orderBy: { createdAt: 'desc' }, take: 10 }),
-      this.prisma.runAsPlatform((tx) => tx.$queryRaw<Array<{ tier: string; revenue: number; count: number }>>(Prisma.sql`
-        SELECT p.tier::text AS tier, SUM(i."totalAmount")::float8 AS revenue, COUNT(*)::int AS count
+      // security-audit high: this used to GROUP BY p.tier alone, so a KIOSK-family plan sharing a
+      // tier name with a RESTAURANT-family plan (e.g. both called "PRO") had its invoices silently
+      // merged into the same row -- hardcoded-labeled "JAMANVAAR {tier}" regardless, so a real
+      // KIOSK PRO invoice's revenue was counted but shown as if it were JAMANVAAR PRO's. Grouping
+      // by (productFamily, tier) keeps every actual plan family visible as its own row.
+      this.prisma.runAsPlatform((tx) => tx.$queryRaw<Array<{ productFamily: string; tier: string; revenue: number; count: number }>>(Prisma.sql`
+        SELECT p."productFamily"::text AS "productFamily", p.tier::text AS tier, SUM(i."totalAmount")::float8 AS revenue, COUNT(*)::int AS count
         FROM "Invoice" i JOIN "Plan" p ON p.id = i."planId"
         WHERE (${from ?? null}::timestamptz IS NULL OR i."createdAt" >= ${from ?? null})
           AND (${to ?? null}::timestamptz IS NULL OR i."createdAt" <= ${to ?? null})
-        GROUP BY p.tier`))
+        GROUP BY p."productFamily", p.tier`))
     ]);
     // Tier price labels used to be hardcoded (CORE ₹5,000 / PRO ₹7,000) regardless of what plans
     // actually exist now — stale the moment a plan's price changes, and silently wrong for any
-    // tier beyond those two. Derived here from the live Plan catalog instead.
-    const planPrices = await this.prisma.platformDb.plan.groupBy({ by: ['tier'], _avg: { priceMonthly: true } });
-    const priceByTier = new Map(planPrices.map((p) => [p.tier, Math.round((p._avg.priceMonthly ?? 0) / 100)]));
+    // tier beyond those two. Derived here from the live Plan catalog instead, also split by
+    // product family so a KIOSK plan never borrows a RESTAURANT plan's average price or vice versa.
+    const planPrices = await this.prisma.platformDb.plan.groupBy({ by: ['productFamily', 'tier'], _avg: { priceMonthly: true } });
+    const priceByFamilyTier = new Map(planPrices.map((p) => [`${p.productFamily}:${p.tier}`, Math.round((p._avg.priceMonthly ?? 0) / 100)]));
     return {
       period: { from: from?.toISOString() ?? null, to: to?.toISOString() ?? null },
       byPlan: totals.map((t) => ({
         tier: t.tier,
-        name: `JAMANVAAR ${t.tier}`,
+        productFamily: t.productFamily,
+        name: t.productFamily === 'KIOSK' ? `KIOSK ${t.tier}` : `JAMANVAAR ${t.tier}`,
         revenue: Math.round(Number(t.revenue ?? 0) / 100),
         count: t.count,
-        priceMonthly: priceByTier.get(t.tier as never) ?? null
+        priceMonthly: priceByFamilyTier.get(`${t.productFamily}:${t.tier}`) ?? null
       })),
       recentInvoices: invoices.slice(0, 10).map((i) => ({
         id: i.id,
@@ -239,6 +251,25 @@ export class ReportsService {
         issuedAt: i.createdAt.toISOString()
       }))
     };
+  }
+
+  /**
+   * security-audit high #7 / cross-cutting "same measure calculated differently": Dashboard used
+   * to count only status 'ACTIVE' subscriptions at their flat priceMonthly; Margins counted
+   * 'TRIAL' + 'ACTIVE' + 'PAST_DUE' at the same flat priceMonthly -- two different definitions of
+   * "Monthly Recurring Revenue" shown on two different pages (Rs.5,320 vs Rs.14,170 in the audit's
+   * evidence), and neither one accounted for a plan with an annual price (priceYearly), which this
+   * one normalizes to its monthly-equivalent instead of silently treating it as priceMonthly.
+   *
+   * Definition used everywhere now: a TRIAL subscription is not yet real recurring revenue (no
+   * money is actually recurring), and a SUSPENDED or EXPIRED one no longer is -- only ACTIVE and
+   * PAST_DUE count (a late-paying customer is still a subscriber until they're actually suspended
+   * or expired, which already has its own separate "past due" signal elsewhere in the product).
+   */
+  static readonly MRR_SUBSCRIPTION_STATUSES = ['ACTIVE', 'PAST_DUE'] as const;
+
+  static monthlyEquivalentPaise(plan: { priceMonthly: number; priceYearly: number | null }): number {
+    return plan.priceYearly != null ? Math.round(plan.priceYearly / 12) : plan.priceMonthly;
   }
 
   private static readonly COST_SETTING_KEY = 'reports.assumedMonthlyCostPerRestaurantPaise';
@@ -255,8 +286,8 @@ export class ReportsService {
     const [subscriptions, setting] = await Promise.all([
       this.prisma.runAsPlatform((tx) =>
         tx.subscription.findMany({
-          where: { status: { in: ['TRIAL', 'ACTIVE', 'PAST_DUE'] } },
-          include: { plan: { select: { id: true, name: true, tier: true, priceMonthly: true } } }
+          where: { status: { in: [...ReportsService.MRR_SUBSCRIPTION_STATUSES] } },
+          include: { plan: { select: { id: true, name: true, tier: true, priceMonthly: true, priceYearly: true } } }
         })
       ),
       this.prisma.runAsPlatform((tx) => tx.platformSetting.findUnique({ where: { key: ReportsService.COST_SETTING_KEY } }))
@@ -268,7 +299,7 @@ export class ReportsService {
       if (!sub.plan) continue;
       const row = byPlan.get(sub.plan.id) ?? { planId: sub.plan.id, name: sub.plan.name, tier: sub.plan.tier, restaurantCount: 0, mrrPaise: 0 };
       row.restaurantCount += 1;
-      row.mrrPaise += sub.plan.priceMonthly;
+      row.mrrPaise += ReportsService.monthlyEquivalentPaise(sub.plan);
       byPlan.set(sub.plan.id, row);
     }
 

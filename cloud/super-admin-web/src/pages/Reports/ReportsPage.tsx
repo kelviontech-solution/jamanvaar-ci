@@ -81,7 +81,7 @@ interface SummaryData {
 }
 
 interface RevenueData {
-  byPlan: Array<{ tier: string; name: string; revenue: number; count: number; priceMonthly: number | null }>;
+  byPlan: Array<{ tier: string; productFamily?: string; name: string; revenue: number; count: number; priceMonthly: number | null }>;
   recentInvoices: Array<{
     id: string;
     invoiceNumber: string;
@@ -372,8 +372,11 @@ export function ReportsPage() {
                     <div className="plan-revenue-val">₹{p.revenue.toLocaleString('en-IN')}</div>
                     <div className="plan-card-footer">
                       <span>{p.count} Invoices generated</span>
+                      {/* security-audit medium: this is an average across every plan sharing this
+                          tier, not any one plan's actual listed price -- labeled "avg" so it never
+                          reads as a specific plan's price again. */}
                       {p.priceMonthly !== null && (
-                        <span className="plan-price-tag">₹{p.priceMonthly.toLocaleString('en-IN')}/mo</span>
+                        <span className="plan-price-tag">avg ₹{p.priceMonthly.toLocaleString('en-IN')}/mo</span>
                       )}
                     </div>
                   </Card>
