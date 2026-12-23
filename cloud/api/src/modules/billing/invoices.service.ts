@@ -372,6 +372,12 @@ export class InvoicesService {
     });
   }
 
+  // security-audit (Phase 1 decision): deliberately does NOT block on sellerConfirmationStatus()
+  // (unconfirmed GSTIN/bank/IFSC) -- getBillingSummary() already surfaces that as a loud,
+  // role="alert" banner on the Billing page. For a SaaS platform, refusing to invoice at all
+  // over an unconfirmed seller field would stop revenue collection entirely, a worse outcome
+  // than a loudly-flagged placeholder value an operator is actively being told to go fix. If
+  // this is ever revisited, it should be a conscious choice, not an oversight.
   async create(dto: CreateInvoiceDto, actor?: PlatformUser | { id: string }) {
     return this.prisma.runAsPlatform(async (tx) => {
       const restaurant = await tx.restaurant.findUnique({ where: { id: dto.restaurantId } });
