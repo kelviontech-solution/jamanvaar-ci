@@ -23,6 +23,30 @@ describe('computeHealthScore', () => {
     expect(result.score).toBe(60);
     expect(result.tone).toBe('watch');
     expect(result.reasons).toContain('Subscription suspended');
+    expect(result.breakdown).toContainEqual({ category: 'subscription', label: 'Subscription suspended', points: -40 });
+  });
+
+  // security-audit (Phase 5): "health score breakdown" -- a restaurant with no bank account
+  // added yet lost 5 points with NO entry in reasons[] at all, so the "Why" column on the
+  // board never explained that deduction. breakdown[] now carries every deduction, reasoned or not.
+  it('breakdown includes a deduction that reasons[] never mentioned (no bank account added yet)', () => {
+    const result = computeHealthScore({ ...HEALTHY, bankVerificationStatus: null });
+    expect(result.score).toBe(95);
+    expect(result.reasons).toEqual([]);
+    expect(result.breakdown).toContainEqual({ category: 'billing', label: 'No payout bank account added yet', points: -5 });
+  });
+
+  it('breakdown sums to the same total the score itself dropped by', () => {
+    const result = computeHealthScore({
+      subscriptionStatus: 'PAST_DUE',
+      bankVerificationStatus: 'PENDING',
+      activeDeviceCount: 4,
+      unhealthyDeviceCount: 2,
+      openSupportTickets: 3,
+      pendingSyncConflicts: 1
+    });
+    const totalPenalty = result.breakdown.reduce((sum, f) => sum + f.points, 0);
+    expect(100 + totalPenalty).toBe(result.score);
   });
 
   it('every terminal offline is a heavier penalty than half offline', () => {

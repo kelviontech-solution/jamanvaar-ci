@@ -503,6 +503,12 @@ export interface PlatformAnnouncement {
   createdBy: { id: string; fullName: string; email: string };
 }
 
+export interface HealthScoreFactor {
+  category: 'subscription' | 'billing' | 'devices' | 'support' | 'sync';
+  label: string;
+  points: number;
+}
+
 export interface RestaurantHealthRow {
   restaurantId: string;
   name: string;
@@ -510,6 +516,7 @@ export interface RestaurantHealthRow {
   score: number;
   tone: 'healthy' | 'watch' | 'at_risk';
   reasons: string[];
+  breakdown: HealthScoreFactor[];
 }
 
 export interface RestaurantHealthBoard {
