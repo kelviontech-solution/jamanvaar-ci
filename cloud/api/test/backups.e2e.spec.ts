@@ -413,6 +413,24 @@ describe('Real off-device backups (S3-compatible storage)', () => {
       expect(res.body.previewSummary.willRestore).toEqual({ syncedEntities: 0, syncedOrders: 0 });
     });
 
+    it('testRestore reports a cloud-administered snapshot as restorable, without creating a restore job or safety snapshot', async () => {
+      const before = await prisma.runAsPlatform((tx) => tx.backup.count({ where: { restaurantId } }));
+      const res = await post(`/api/v1/platform/backups/${snapshotBackupId}/test-restore`, {});
+      expect(res.status).toBe(201);
+      expect(res.body.ok).toBe(true);
+      expect(res.body.wouldRestore).toMatchObject({ syncedEntities: 0, syncedOrders: 0, paymentEntries: 0 });
+      expect(await prisma.runAsPlatform((tx) => tx.backup.count({ where: { restaurantId } }))).toBe(before);
+    });
+
+    it('testRestore refuses a terminal-origin backup at the plan stage, the same reason preview-restore gives', async () => {
+      const upload = await authed('post', '/api/v1/tenant/me/backups', tenantToken).send({ data: { orders: [{ id: 'local-test-restore' }], customers: [] } });
+      const res = await post(`/api/v1/platform/backups/${upload.body.id}/test-restore`, {});
+      expect(res.status).toBe(201);
+      expect(res.body.ok).toBe(false);
+      expect(res.body.stage).toBe('plan');
+      expect(res.body.message).toMatch(/Restaurant Admin/);
+    });
+
     it('a backup uploaded from a terminal cannot be restored by the cloud, and says so instead of claiming success', async () => {
       const upload = await authed('post', '/api/v1/tenant/me/backups', tenantToken).send({ data: { orders: [{ id: 'local-1' }], customers: [] } });
       expect(upload.status).toBe(201);

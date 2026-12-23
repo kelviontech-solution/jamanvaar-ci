@@ -540,6 +540,146 @@ export class BackupsService {
     return job;
   }
 
+  /**
+   * The actual writes a restore performs, against a live (or, from testRestore(), rolled-back)
+   * tenant transaction. Extracted out of executeRestore() so testRestore() can run the exact
+   * same logic instead of a second, divergent copy that could silently drift from what a real
+   * restore does -- a "test" that doesn't exercise the real code path proves nothing.
+   */
+  private async applyRestoreWrites(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    data: { syncedEntities?: Array<Record<string, unknown>>; syncedOrders?: Array<Record<string, unknown>>; orderPaymentEntries?: Array<Record<string, unknown>> },
+    trustedFinancialEvidence: boolean
+  ) {
+    for (const id of [...new Set((data.syncedOrders ?? []).map((o) => String(o.externalOrderId)))].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order:' + restaurantId + ':' + id}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'entity:' + restaurantId}))`;
+    let syncedEntities = 0;
+    let syncedOrders = 0;
+    let protectedOrders = 0;
+    let paymentEntries = 0;
+    let protectedEntities = 0;
+    for (const e of data.syncedEntities ?? []) {
+      if (COMPLETE_RECOVERY_ENTITY_TYPES.has(String(e.entityType))) { protectedEntities++; continue; }
+      await tx.syncedEntity.upsert({
+        where: { restaurantId_entityType_externalId: { restaurantId, entityType: String(e.entityType), externalId: String(e.externalId) } },
+        create: { restaurantId, entityType: String(e.entityType), externalId: String(e.externalId), payload: e.payload as Prisma.InputJsonValue, syncVersion: 1 },
+        update: { payload: e.payload as Prisma.InputJsonValue, syncVersion: { increment: 1 } }
+      });
+      syncedEntities++;
+    }
+    for (const o of data.syncedOrders ?? []) {
+      const externalOrderId = String(o.externalOrderId);
+      const existing = await tx.syncedOrder.findUnique({ where: { restaurantId_externalOrderId: { restaurantId, externalOrderId } } });
+      // An old snapshot must never reverse a newer collection/refund or delete its audit trail.
+      if (existing && (COLLECTED_ORDER_STATUSES.has(existing.paymentStatus ?? '') || await tx.orderPaymentEntry.count({ where: { restaurantId, orderId: existing.id } }))) {
+        protectedOrders++;
+        continue;
+      }
+      const entries = (data.orderPaymentEntries ?? []).filter(entry => entry.orderId === o.id);
+      if (entries.length && !trustedFinancialEvidence) {
+        throw new ConflictException('Confirmed collection evidence can only be restored from an authenticated server snapshot for this restaurant');
+      }
+      if (entries.some(entry => entry.restaurantId !== restaurantId || !['COLLECTION', 'REFUND'].includes(String(entry.kind)) || !Number.isSafeInteger(entry.amount) || Number(entry.amount) <= 0)) {
+        throw new ConflictException('Backup has invalid or cross-restaurant collection evidence');
+      }
+      const balance = paymentBalance(Number(o.totalAmount), entries.map(entry => ({ kind: String(entry.kind), amount: Number(entry.amount) })));
+      if (COLLECTED_ORDER_STATUSES.has(String(o.paymentStatus)) && balance.outstandingPaise !== 0) {
+        throw new ConflictException('This snapshot lacks confirmed collection evidence for a settled order. Use a complete database recovery; do not reconstruct financial history from a payment status alone');
+      }
+      if ((o.paymentStatus === 'PARTIALLY_REFUNDED' && (balance.refundedPaise <= 0 || balance.refundedPaise >= balance.totalPaise)) ||
+          (o.paymentStatus === 'REFUNDED' && balance.refundedPaise !== balance.totalPaise)) {
+        throw new ConflictException('Backup refund state does not match its confirmed refund evidence');
+      }
+      const originalMeta = o.meta && typeof o.meta === 'object' && !Array.isArray(o.meta) ? o.meta as Record<string, unknown> : {};
+      if (entries.length && typeof originalMeta.refundAmountPaise === 'number' && originalMeta.refundAmountPaise !== balance.refundedPaise) {
+        throw new ConflictException('Backup refund amount does not match its confirmed refund evidence');
+      }
+      if (o.branchId && !await tx.branch.findFirst({ where: { id: String(o.branchId), restaurantId } })) {
+        throw new ConflictException('Restore the original branch before restoring its orders');
+      }
+      const device = o.deviceId ? await tx.device.findFirst({ where: { id: String(o.deviceId), restaurantId }, select: { id: true } }) : null;
+      const fields = {
+        seq: await nextSyncSequence(tx, restaurantId), orderType: String(o.orderType), status: String(o.status), tableId: (o.tableId as string) ?? null, tableLabel: (o.tableLabel as string) ?? null,
+        items: o.items as Prisma.InputJsonValue, subtotal: Number(o.subtotal), taxAmount: Number(o.taxAmount), discountAmount: Number(o.discountAmount ?? 0),
+        totalAmount: Number(o.totalAmount), notes: (o.notes as string) ?? null, paymentStatus: (o.paymentStatus as string) ?? null, paymentMethod: (o.paymentMethod as string) ?? null,
+        meta: entries.length ? { ...originalMeta, refundAmountPaise: balance.refundedPaise, paymentAllocationSummary: { collectedPaise: balance.collectedPaise, outstandingPaise: balance.outstandingPaise } } as Prisma.InputJsonValue : (o.meta as Prisma.InputJsonValue) ?? undefined, branchId: (o.branchId as string) ?? null,
+        source: typeof o.source === 'string' ? o.source : 'POS', publicOrderId: typeof o.publicOrderId === 'string' ? o.publicOrderId : null,
+        qrCodeId: typeof o.qrCodeId === 'string' ? o.qrCodeId : null, menuVersion: typeof o.menuVersion === 'number' ? o.menuVersion : null,
+        deviceId: device?.id ?? null, ...(typeof o.createdAt === 'string' ? { createdAt: new Date(o.createdAt) } : {})
+      };
+      const saved = await tx.syncedOrder.upsert({
+        where: { restaurantId_externalOrderId: { restaurantId, externalOrderId: String(o.externalOrderId) } },
+        create: { ...(typeof o.id === 'string' ? { id: o.id } : {}), restaurantId, externalOrderId, syncVersion: 1, ...fields },
+        update: { ...fields, syncVersion: { increment: 1 } }
+      });
+      for (const entry of entries) {
+        const reference = String(entry.reference);
+        const prior = await tx.orderPaymentEntry.findUnique({ where: { reference } });
+        if (prior) {
+          if (prior.restaurantId !== restaurantId || prior.orderId !== saved.id || prior.kind !== entry.kind || prior.amount !== entry.amount) throw new ConflictException('Backup payment reference conflicts with live financial history');
+          continue;
+        }
+        await tx.orderPaymentEntry.create({ data: {
+          ...(typeof entry.id === 'string' ? { id: entry.id } : {}), restaurantId, branchId: saved.branchId, orderId: saved.id,
+          kind: String(entry.kind), amount: Number(entry.amount), currency: typeof entry.currency === 'string' ? entry.currency : 'INR',
+          method: String(entry.method), reference, actorId: typeof entry.actorId === 'string' ? entry.actorId : null,
+          evidence: (entry.evidence as Prisma.InputJsonValue) ?? undefined,
+          ...(typeof entry.createdAt === 'string' ? { createdAt: new Date(entry.createdAt) } : {})
+        } });
+        paymentEntries++;
+      }
+      syncedOrders++;
+    }
+    return { syncedEntities, syncedOrders, protectedOrders, paymentEntries, protectedEntities };
+  }
+
+  /**
+   * "Tested restore": proves a backup would actually apply -- not just that its bytes are
+   * intact (inspectStoredBackup already checked that) -- by running the exact same write logic
+   * a real restore uses, inside a transaction that is always rolled back at the end, win or
+   * lose. Nothing is ever kept: a constraint violation, a missing branch, a financial-integrity
+   * check failing are all caught here, for real, against the live schema's current state,
+   * without writing a single row that survives. Never requires `confirmed` the way
+   * executeRestore does -- there is nothing here to confirm away.
+   */
+  async testRestore(backupId: string, actor: PlatformUser) {
+    const backup = await this.prisma.runAsPlatform((tx) => tx.backup.findUnique({ where: { id: backupId }, include: { restaurant: true } }));
+    if (!backup) throw new NotFoundException('Backup not found');
+
+    const inspected = await this.inspectStoredBackup(backup);
+    if (!inspected.ok) {
+      await this.audit.log({ actorType: 'PLATFORM', actorId: actor.id, restaurantId: backup.restaurantId, action: 'BACKUP_RESTORE_TEST_FAILED', category: 'BACKUP', details: { backupId, stage: 'integrity', message: inspected.note } });
+      return { ok: false, stage: 'integrity' as const, message: inspected.note };
+    }
+    const plan = this.restorePlan(inspected.parsed);
+    if (!plan.restorableInCloud) {
+      return { ok: false, stage: 'plan' as const, message: plan.notRestored[0] ?? 'This backup cannot be restored into the cloud database.' };
+    }
+
+    const data = inspected.parsed as { syncedEntities?: Array<Record<string, unknown>>; syncedOrders?: Array<Record<string, unknown>>; orderPaymentEntries?: Array<Record<string, unknown>> };
+    const trustedFinancialEvidence = this.trustedFinancialSnapshot(inspected.parsed, backup.restaurantId);
+
+    const ROLLBACK = Symbol('dry-run-rollback');
+    let outcome: { syncedEntities: number; syncedOrders: number; protectedOrders: number; paymentEntries: number; protectedEntities: number } | undefined;
+    try {
+      await this.prisma.runAsTenant(backup.restaurantId, async (tx) => {
+        outcome = await this.applyRestoreWrites(tx, backup.restaurantId, data, trustedFinancialEvidence);
+        // Every write above is real and already executed against this transaction -- throwing
+        // here is what makes Prisma roll all of it back instead of committing it.
+        throw ROLLBACK;
+      });
+    } catch (err) {
+      if (err !== ROLLBACK) {
+        await this.audit.log({ actorType: 'PLATFORM', actorId: actor.id, restaurantId: backup.restaurantId, action: 'BACKUP_RESTORE_TEST_FAILED', category: 'BACKUP', details: { backupId, stage: 'apply', message: err instanceof Error ? err.message : String(err) } });
+        return { ok: false, stage: 'apply' as const, message: err instanceof Error ? err.message : 'The restore would fail.' };
+      }
+    }
+
+    await this.audit.log({ actorType: 'PLATFORM', actorId: actor.id, restaurantId: backup.restaurantId, action: 'BACKUP_RESTORE_TEST_PASSED', category: 'BACKUP', details: { backupId, wouldRestore: outcome } });
+    return { ok: true as const, wouldRestore: outcome };
+  }
+
   async executeRestore(jobId: string, confirmed: boolean, actor: PlatformUser) {
     if (!confirmed) throw new BadRequestException('Restore must be explicitly confirmed');
 
@@ -572,88 +712,7 @@ export class BackupsService {
       const data = inspected.parsed as { syncedEntities?: Array<Record<string, unknown>>; syncedOrders?: Array<Record<string, unknown>>; orderPaymentEntries?: Array<Record<string, unknown>> };
       const trustedFinancialEvidence = this.trustedFinancialSnapshot(inspected.parsed, job.restaurantId);
 
-      const restored = await this.prisma.runAsTenant(job.restaurantId, async (tx) => {
-        for (const id of [...new Set((data.syncedOrders ?? []).map((o) => String(o.externalOrderId)))].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order:' + job.restaurantId + ':' + id}))`;
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'entity:' + job.restaurantId}))`;
-        let syncedEntities = 0;
-        let syncedOrders = 0;
-        let protectedOrders = 0;
-        let paymentEntries = 0;
-        let protectedEntities = 0;
-        for (const e of data.syncedEntities ?? []) {
-          if (COMPLETE_RECOVERY_ENTITY_TYPES.has(String(e.entityType))) { protectedEntities++; continue; }
-          await tx.syncedEntity.upsert({
-            where: { restaurantId_entityType_externalId: { restaurantId: job.restaurantId, entityType: String(e.entityType), externalId: String(e.externalId) } },
-            create: { restaurantId: job.restaurantId, entityType: String(e.entityType), externalId: String(e.externalId), payload: e.payload as Prisma.InputJsonValue, syncVersion: 1 },
-            update: { payload: e.payload as Prisma.InputJsonValue, syncVersion: { increment: 1 } }
-          });
-          syncedEntities++;
-        }
-        for (const o of data.syncedOrders ?? []) {
-          const externalOrderId = String(o.externalOrderId);
-          const existing = await tx.syncedOrder.findUnique({ where: { restaurantId_externalOrderId: { restaurantId: job.restaurantId, externalOrderId } } });
-          // An old snapshot must never reverse a newer collection/refund or delete its audit trail.
-          if (existing && (COLLECTED_ORDER_STATUSES.has(existing.paymentStatus ?? '') || await tx.orderPaymentEntry.count({ where: { restaurantId: job.restaurantId, orderId: existing.id } }))) {
-            protectedOrders++;
-            continue;
-          }
-          const entries = (data.orderPaymentEntries ?? []).filter(entry => entry.orderId === o.id);
-          if (entries.length && !trustedFinancialEvidence) {
-            throw new ConflictException('Confirmed collection evidence can only be restored from an authenticated server snapshot for this restaurant');
-          }
-          if (entries.some(entry => entry.restaurantId !== job.restaurantId || !['COLLECTION', 'REFUND'].includes(String(entry.kind)) || !Number.isSafeInteger(entry.amount) || Number(entry.amount) <= 0)) {
-            throw new ConflictException('Backup has invalid or cross-restaurant collection evidence');
-          }
-          const balance = paymentBalance(Number(o.totalAmount), entries.map(entry => ({ kind: String(entry.kind), amount: Number(entry.amount) })));
-          if (COLLECTED_ORDER_STATUSES.has(String(o.paymentStatus)) && balance.outstandingPaise !== 0) {
-            throw new ConflictException('This snapshot lacks confirmed collection evidence for a settled order. Use a complete database recovery; do not reconstruct financial history from a payment status alone');
-          }
-          if ((o.paymentStatus === 'PARTIALLY_REFUNDED' && (balance.refundedPaise <= 0 || balance.refundedPaise >= balance.totalPaise)) ||
-              (o.paymentStatus === 'REFUNDED' && balance.refundedPaise !== balance.totalPaise)) {
-            throw new ConflictException('Backup refund state does not match its confirmed refund evidence');
-          }
-          const originalMeta = o.meta && typeof o.meta === 'object' && !Array.isArray(o.meta) ? o.meta as Record<string, unknown> : {};
-          if (entries.length && typeof originalMeta.refundAmountPaise === 'number' && originalMeta.refundAmountPaise !== balance.refundedPaise) {
-            throw new ConflictException('Backup refund amount does not match its confirmed refund evidence');
-          }
-          if (o.branchId && !await tx.branch.findFirst({ where: { id: String(o.branchId), restaurantId: job.restaurantId } })) {
-            throw new ConflictException('Restore the original branch before restoring its orders');
-          }
-          const device = o.deviceId ? await tx.device.findFirst({ where: { id: String(o.deviceId), restaurantId: job.restaurantId }, select: { id: true } }) : null;
-          const fields = {
-            seq: await nextSyncSequence(tx, job.restaurantId), orderType: String(o.orderType), status: String(o.status), tableId: (o.tableId as string) ?? null, tableLabel: (o.tableLabel as string) ?? null,
-            items: o.items as Prisma.InputJsonValue, subtotal: Number(o.subtotal), taxAmount: Number(o.taxAmount), discountAmount: Number(o.discountAmount ?? 0),
-            totalAmount: Number(o.totalAmount), notes: (o.notes as string) ?? null, paymentStatus: (o.paymentStatus as string) ?? null, paymentMethod: (o.paymentMethod as string) ?? null,
-            meta: entries.length ? { ...originalMeta, refundAmountPaise: balance.refundedPaise, paymentAllocationSummary: { collectedPaise: balance.collectedPaise, outstandingPaise: balance.outstandingPaise } } as Prisma.InputJsonValue : (o.meta as Prisma.InputJsonValue) ?? undefined, branchId: (o.branchId as string) ?? null,
-            source: typeof o.source === 'string' ? o.source : 'POS', publicOrderId: typeof o.publicOrderId === 'string' ? o.publicOrderId : null,
-            qrCodeId: typeof o.qrCodeId === 'string' ? o.qrCodeId : null, menuVersion: typeof o.menuVersion === 'number' ? o.menuVersion : null,
-            deviceId: device?.id ?? null, ...(typeof o.createdAt === 'string' ? { createdAt: new Date(o.createdAt) } : {})
-          };
-          const saved = await tx.syncedOrder.upsert({
-            where: { restaurantId_externalOrderId: { restaurantId: job.restaurantId, externalOrderId: String(o.externalOrderId) } },
-            create: { ...(typeof o.id === 'string' ? { id: o.id } : {}), restaurantId: job.restaurantId, externalOrderId, syncVersion: 1, ...fields },
-            update: { ...fields, syncVersion: { increment: 1 } }
-          });
-          for (const entry of entries) {
-            const reference = String(entry.reference);
-            const prior = await tx.orderPaymentEntry.findUnique({ where: { reference } });
-            if (prior) {
-              if (prior.restaurantId !== job.restaurantId || prior.orderId !== saved.id || prior.kind !== entry.kind || prior.amount !== entry.amount) throw new ConflictException('Backup payment reference conflicts with live financial history');
-              continue;
-            }
-            await tx.orderPaymentEntry.create({ data: {
-              ...(typeof entry.id === 'string' ? { id: entry.id } : {}), restaurantId: job.restaurantId, branchId: saved.branchId, orderId: saved.id,
-              kind: String(entry.kind), amount: Number(entry.amount), currency: typeof entry.currency === 'string' ? entry.currency : 'INR',
-              method: String(entry.method), reference, actorId: typeof entry.actorId === 'string' ? entry.actorId : null,
-              evidence: (entry.evidence as Prisma.InputJsonValue) ?? undefined,
-              ...(typeof entry.createdAt === 'string' ? { createdAt: new Date(entry.createdAt) } : {})
-            } });
-            paymentEntries++;
-          }
-          syncedOrders++;
-        }
-        return { syncedEntities, syncedOrders, protectedOrders, paymentEntries, protectedEntities };
-      });
+      const restored = await this.prisma.runAsTenant(job.restaurantId, (tx) => this.applyRestoreWrites(tx, job.restaurantId, data, trustedFinancialEvidence));
 
       const updated = await this.prisma.runAsPlatform((tx) =>
         tx.backupRestoreJob.update({

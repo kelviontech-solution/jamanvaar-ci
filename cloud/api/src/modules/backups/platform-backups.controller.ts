@@ -98,6 +98,14 @@ export class PlatformBackupsFleetController {
     return this.backups.previewRestore(backupId, targetType || 'STAGING_PREVIEW', actor);
   }
 
+  @Post(':backupId/test-restore')
+  testRestore(
+    @Param('backupId') backupId: string,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
+    return this.backups.testRestore(backupId, actor);
+  }
+
   @Post('restore-jobs/:jobId/confirm')
   confirmRestore(
     @Param('jobId') jobId: string,

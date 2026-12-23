@@ -201,6 +201,59 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     expect((await api('post', `/api/v1/platform/backups/restore-jobs/${preview.body.id}/confirm`).send({ confirmed: true })).status).toBe(409);
   });
 
+  // security-audit (Phase 5): "off-site backups with tested restore" -- verify/checksum only
+  // ever proved the bytes were intact, never that the restore itself would actually apply
+  // (a constraint violation, a missing branch reference etc. were invisible to it). testRestore
+  // runs the real restore write path inside a transaction that is always rolled back.
+  it('testRestore proves a healthy backup would apply, and changes nothing for real', async () => {
+    const snap = await api('post', `/api/v1/platform/backups/${restaurantId}/trigger`);
+    const backupId = snap.body.id;
+
+    const entitiesBefore = await prisma.runAsPlatform((tx) => tx.syncedEntity.count({ where: { restaurantId } }));
+    const ordersBefore = await prisma.runAsPlatform((tx) => tx.syncedOrder.count({ where: { restaurantId } }));
+    const backupsBefore = await prisma.runAsPlatform((tx) => tx.backup.count({ where: { restaurantId } }));
+
+    const res = await api('post', `/api/v1/platform/backups/${backupId}/test-restore`).send({});
+    expect(res.status).toBe(201);
+    expect(res.body.ok).toBe(true);
+    // syncedEntities/syncedOrders count what the dry run actually applied (an already-settled
+    // order with confirmed collection evidence is "protected", not re-applied) -- what matters
+    // here is that every entity/order in the snapshot is accounted for as applied or protected.
+    expect(res.body.wouldRestore.syncedEntities + res.body.wouldRestore.protectedEntities).toBe(entitiesBefore);
+    expect(res.body.wouldRestore.syncedOrders + res.body.wouldRestore.protectedOrders).toBe(ordersBefore);
+
+    // Nothing was actually written: no change to live data, and -- unlike a real confirmed
+    // restore -- no safety snapshot was taken, because there was nothing to protect against.
+    expect(await prisma.runAsPlatform((tx) => tx.syncedEntity.count({ where: { restaurantId } }))).toBe(entitiesBefore);
+    expect(await prisma.runAsPlatform((tx) => tx.syncedOrder.count({ where: { restaurantId } }))).toBe(ordersBefore);
+    expect(await prisma.runAsPlatform((tx) => tx.backup.count({ where: { restaurantId } }))).toBe(backupsBefore);
+
+    const logged = await prisma.runAsPlatform((tx) => tx.auditLog.findFirst({ where: { action: 'BACKUP_RESTORE_TEST_PASSED', restaurantId }, orderBy: { createdAt: 'desc' } }));
+    expect(logged).toBeTruthy();
+
+    // The real thing still works normally afterward -- the rolled-back dry run left no residue.
+    const preview = await api('post', `/api/v1/platform/backups/${backupId}/preview-restore`).send({ targetType: 'PRODUCTION_RESTORE' });
+    expect(preview.body.previewSummary.restorableInCloud).toBe(true);
+  });
+
+  it('testRestore reports a tampered backup as failing at the integrity stage, not a false pass', async () => {
+    const snap = await api('post', `/api/v1/platform/backups/${restaurantId}/trigger`);
+    const row = await prisma.runAsPlatform((tx) => tx.backup.findUniqueOrThrow({ where: { id: snap.body.id } }));
+    const file = filesOnDisk().find((f) => f.endsWith(row.storageKey.split('/').pop()!))!;
+    const original = readFileSync(file);
+    const damaged = Buffer.from(original);
+    damaged[damaged.length - 5] ^= 0xff;
+    require('fs').writeFileSync(file, damaged);
+    try {
+      const res = await api('post', `/api/v1/platform/backups/${row.id}/test-restore`).send({});
+      expect(res.status).toBe(201);
+      expect(res.body.ok).toBe(false);
+      expect(res.body.stage).toBe('integrity');
+    } finally {
+      require('fs').writeFileSync(file, original);
+    }
+  });
+
   it('preserves a newer live refund instead of overwriting it with an older snapshot', async () => {
     const snapshot = await api('post', `/api/v1/platform/backups/${restaurantId}/trigger`);
     await prisma.runAsPlatform(async tx => {

@@ -25,7 +25,8 @@ import {
   CheckCircle2,
   ShieldCheck,
   Eye,
-  Plus
+  Plus,
+  FlaskConical
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import './backups.css';
@@ -107,6 +108,7 @@ export function BackupsPage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [testingRestoreId, setTestingRestoreId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Restore Preview & Confirmation State
@@ -164,6 +166,22 @@ export function BackupsPage() {
       showToast(e instanceof ApiError ? e.message : 'Restore failed');
     } finally {
       setRestoring(false);
+    }
+  };
+
+  const handleTestRestore = async (backup: any) => {
+    setTestingRestoreId(backup.id);
+    try {
+      const res = await api.post<{ ok: boolean; stage?: string; message?: string }>(`/api/v1/platform/backups/${backup.id}/test-restore`, {});
+      showToast(
+        res.ok
+          ? 'Test restore passed: it ran the real restore inside a transaction that was then rolled back, so nothing live changed.'
+          : `Test restore failed at the ${res.stage} stage: ${res.message}`
+      );
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Failed to test this backup');
+    } finally {
+      setTestingRestoreId(null);
     }
   };
 
@@ -507,6 +525,17 @@ export function BackupsPage() {
                             aria-label="Verify SHA256 checksum"
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="btn-icon-only"
+                            disabled={testingRestoreId === b.id || !canWrite}
+                            onClick={() => handleTestRestore(b)}
+                            title={canWrite ? 'Test restore — runs the real restore, then rolls it back; nothing live changes' : "You don't have permission to test restores"}
+                            aria-label="Test restore"
+                          >
+                            <FlaskConical className="w-3.5 h-3.5" />
                           </Button>
                           <Button
                             variant="ghost"
