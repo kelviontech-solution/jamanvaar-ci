@@ -5,7 +5,7 @@ import { Logger } from '@nestjs/common';
 import { redactUrl, requestIdFrom } from './common/request-context';
 import { installBodyParsers } from './common/body-limits';
 import cookieParser from 'cookie-parser';
-import helmet from 'helmet';
+import { applySecurityHeaders } from './common/security-headers';
 import { AppModule } from './app.module';
 import { corsFor, qrOriginsFrom } from './common/cors';
 
@@ -27,12 +27,8 @@ async function bootstrap() {
   if (trustProxy !== undefined && trustProxy !== '') app.getHttpAdapter().getInstance().set('trust proxy', Number(trustProxy));
   const config = app.get(ConfigService);
 
-  // HTTP Security Headers (SEC-012 fix)
-  app.use(
-    helmet({
-      crossOriginResourcePolicy: { policy: 'cross-origin' }
-    })
-  );
+  // HTTP Security Headers (SEC-012 fix) — see common/security-headers.ts.
+  applySecurityHeaders(app);
   app.use(cookieParser());
 
   // NestJS's default Logger only prints bootstrap events (module init, route

@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import * as bcrypt from 'bcryptjs';
 import { AppModule } from '../src/app.module';
 import { installBodyParsers } from '../src/common/body-limits';
+import { applySecurityHeaders } from '../src/common/security-headers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EmailService } from '../src/modules/notifications/email.service';
 import { StaffSessionService } from '../src/modules/entity-sync/staff-session.service';
@@ -60,9 +61,12 @@ export async function createTestApp(
   let builder = Test.createTestingModule({ imports: [AppModule] });
   if (configure) builder = configure(builder);
   const moduleRef = await builder.compile();
-  // Same body parsers and size limits as the real server (see common/body-limits.ts).
+  // Same body parsers, size limits and security headers as the real server (see
+  // common/body-limits.ts and common/security-headers.ts) -- a header fix main.ts applies
+  // but this helper doesn't is only ever proven by hand, never by the e2e suite.
   const app = moduleRef.createNestApplication({ bodyParser: false });
   installBodyParsers(app);
+  applySecurityHeaders(app);
   app.use(cookieParser());
   await app.init();
 
