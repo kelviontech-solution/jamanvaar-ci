@@ -513,6 +513,13 @@ export class ReportsService {
 
       const branchesCount = restaurant.branches.length;
       const devicesCount = restaurant.devices.length;
+      // security-audit high: this was shown on the page as "{activeDevices} / {devicesCount}
+      // Online", directly above "{offlineDevices} offline / standby" -- but activeDevices only
+      // ever meant registration status (not REVOKED/PENDING), not real connectivity, so a
+      // restaurant could read "6 / 6 Online" while the very next line said "5 offline / standby"
+      // for the same six terminals. activeDevices is kept (something else may read it) but the
+      // page now gets a real onlineDevices, using the same deviceHealth() check offlineDevices
+      // already used, so the two numbers describe the same thing and can't contradict each other.
       const activeDevices = restaurant.devices.filter((d) => d.status === 'ACTIVE').length;
       // B2-058: was `devicesCount - activeDevices`, which lumps REVOKED devices in with genuinely
       // offline ones ("15 offline / standby" was actually 14 revoked devices from one test probe
@@ -520,6 +527,7 @@ export class ReportsService {
       // fix already exists as the shared `deviceHealth()` helper — this screen's own metric just
       // wasn't using it). Only devices that are ACTIVE but stale/silent count as offline here now.
       const now = new Date();
+      const onlineDevices = restaurant.devices.filter((d) => deviceHealth(d, now) === 'online').length;
       const offlineDevices = restaurant.devices.filter((d) => deviceHealth(d, now) === 'offline' || deviceHealth(d, now) === 'degraded').length;
 
       const deviceTypeBreakdown: Record<string, number> = {};
@@ -571,6 +579,7 @@ export class ReportsService {
           branchesCount,
           devicesCount,
           activeDevices,
+          onlineDevices,
           offlineDevices,
           deviceTypeBreakdown,
           totalInvoices,

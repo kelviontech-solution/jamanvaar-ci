@@ -85,9 +85,12 @@ export function MaintenanceModeCard({ settings, saving, setSaving, onSaved }: {
     loadMaintenanceHistory();
     // Cheap: the device list's own healthCounts aggregate is computed platform-wide regardless
     // of page size, so asking for one row still returns the real total.
-    api.get<{ extra?: { healthCounts?: Record<string, number> } }>('/api/v1/devices?pageSize=1')
+    // security-audit low: this read res.extra?.healthCounts, but GET /devices returns
+    // healthCounts at the top level (no "extra" wrapper) -- res.extra was always undefined, so
+    // this silently always showed "0 of 0 terminals are online" no matter how many really were.
+    api.get<{ healthCounts?: Record<string, number> }>('/api/v1/devices?page=1&pageSize=1')
       .then((res) => {
-        const h = res.extra?.healthCounts ?? {};
+        const h = res.healthCounts ?? {};
         const online = h.online ?? 0;
         const degraded = h.degraded ?? 0;
         const offline = (h.offline ?? 0) + (h.never_seen ?? 0);
@@ -124,6 +127,13 @@ export function MaintenanceModeCard({ settings, saving, setSaving, onSaved }: {
       savedMaintenance.banner !== statusBanner ||
       savedMaintenance.startsAt !== startsAt ||
       savedMaintenance.endsAt !== endsAt);
+
+  // security-audit high: this status line used to read "Saved and active" purely from the saved
+  // on/off toggle, ignoring its own endsAt -- the exact same window readActivePlatformNotice()
+  // (what every real terminal actually checks) already respects, so terminals correctly stopped
+  // showing the notice once its window ended while this page kept claiming it was still live.
+  const savedWindowHasEnded = Boolean(savedMaintenance?.endsAt) && new Date(savedMaintenance!.endsAt).getTime() <= Date.now();
+  const maintenanceIsLive = Boolean(savedMaintenance?.on) && !savedWindowHasEnded;
 
   return (
     <Card className="settings-card">
@@ -181,15 +191,17 @@ export function MaintenanceModeCard({ settings, saving, setSaving, onSaved }: {
 
         <div
           role="status"
-          style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: maintenanceDirty ? '#B45309' : savedMaintenance?.on ? '#047857' : 'inherit' }}
+          style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: maintenanceDirty ? '#B45309' : maintenanceIsLive ? '#047857' : savedWindowHasEnded ? '#B45309' : 'inherit' }}
         >
           {maintenanceDirty
             ? 'You have unsaved changes: restaurants still see the previous state until you press Save.'
-            : savedMaintenance?.on
+            : maintenanceIsLive
               ? 'Saved and active — each terminal picks it up on its own next check-in, not instantly.'
-              : 'Off: no notice is being shown to restaurants.'}
+              : savedWindowHasEnded
+                ? `Expired — its window ended ${new Date(savedMaintenance!.endsAt).toLocaleString('en-IN')}. Terminals already stopped showing it; the toggle below is still ON only in storage. Turn it off or set a new window.`
+                : 'Off: no notice is being shown to restaurants.'}
         </div>
-        {savedMaintenance?.on && fleetReach && (
+        {maintenanceIsLive && fleetReach && (
           <div className="muted" style={{ fontSize: 12 }}>
             {fleetReach.online} of {fleetReach.total} terminals are online right now and will show this within a
             minute. {fleetReach.offline > 0 && (

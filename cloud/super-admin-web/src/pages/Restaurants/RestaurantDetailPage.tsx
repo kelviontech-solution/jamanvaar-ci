@@ -2151,7 +2151,7 @@ export function RestaurantDetailPage() {
                 <div style={{ padding: 16, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Terminal Fleet Health</div>
                   <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--jv-success-text)', marginTop: 4 }}>
-                    {reportsData.metrics.activeDevices} / {reportsData.metrics.devicesCount} Online
+                    {reportsData.metrics.onlineDevices} / {reportsData.metrics.devicesCount} Online
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--jv-text-muted)', marginTop: 2 }}>
                     {reportsData.metrics.offlineDevices} offline / standby

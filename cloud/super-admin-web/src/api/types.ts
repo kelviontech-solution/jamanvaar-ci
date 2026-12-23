@@ -1148,6 +1148,7 @@ export interface RestaurantReport {
     branchesCount: number;
     devicesCount: number;
     activeDevices: number;
+    onlineDevices: number;
     offlineDevices: number;
     deviceTypeBreakdown: Record<string, number>;
     totalInvoices: number;
