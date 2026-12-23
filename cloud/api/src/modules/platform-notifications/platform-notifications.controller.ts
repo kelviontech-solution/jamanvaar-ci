@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
@@ -18,9 +18,10 @@ export class PlatformNotificationsController {
     @Query('unread') unread?: string,
     @Query('severity') severity?: string,
     @Query('type') type?: string,
-    @Query('restaurantId') restaurantId?: string
+    @Query('restaurantId') restaurantId?: string,
+    @Query('includeResolved') includeResolved?: string
   ) {
-    return this.notifications.list(actor.id, actor.role as PlatformRoleName | null, { page, pageSize, unread, severity, type, restaurantId });
+    return this.notifications.list(actor.id, actor.role as PlatformRoleName | null, { page, pageSize, unread, severity, type, restaurantId, includeResolved });
   }
 
   @Get('unread-count')
@@ -36,5 +37,13 @@ export class PlatformNotificationsController {
   @Post(':id/read')
   read(@CurrentPlatformUser() actor: PlatformUser, @Param('id') id: string) {
     return this.notifications.markRead(actor.id, actor.role as PlatformRoleName | null, id);
+  }
+
+  @Post(':id/snooze')
+  snooze(@CurrentPlatformUser() actor: PlatformUser, @Param('id') id: string, @Body() body: { days?: number }) {
+    const days = Number(body?.days);
+    if (!Number.isFinite(days) || days <= 0 || days > 30) throw new BadRequestException('days must be between 1 and 30');
+    const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    return this.notifications.snooze(actor.id, actor.role as PlatformRoleName | null, id, until);
   }
 }

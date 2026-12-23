@@ -29,19 +29,44 @@ const TYPE_LABELS: Record<string, string> = {
 };
 const SEVERITY_TONE: Record<NotificationSeverity, BadgeTone> = { CRITICAL: 'error', WARNING: 'warning', INFO: 'neutral' };
 
+/** Restaurant name or "Platform-wide", preserving the order each first appears in. */
+function groupByRestaurant(items: PlatformNotification[]): Array<{ key: string; label: string; items: PlatformNotification[] }> {
+  const groups: Array<{ key: string; label: string; items: PlatformNotification[] }> = [];
+  const byKey = new Map<string, { key: string; label: string; items: PlatformNotification[] }>();
+  for (const n of items) {
+    const key = n.restaurantId ?? '__platform__';
+    const label = n.restaurantId ? n.restaurantName ?? n.restaurantId : 'Platform-wide';
+    let group = byKey.get(key);
+    if (!group) {
+      group = { key, label, items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(n);
+  }
+  return groups;
+}
+
 export function NotificationsPage() {
   const navigate = useNavigate();
   const [readFilter, setReadFilter] = useState<ReadFilter>('UNREAD');
   const [severity, setSeverity] = useState<SeverityFilter>('ALL');
   const [type, setType] = useState('');
+  const [showResolved, setShowResolved] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const list = usePagedList<PlatformNotification, NotificationExtras>(
     '/api/v1/platform/notifications',
-    { unread: readFilter === 'UNREAD' ? 'true' : '', severity: severity === 'ALL' ? '' : severity, type },
+    {
+      unread: readFilter === 'UNREAD' ? 'true' : '',
+      severity: severity === 'ALL' ? '' : severity,
+      type,
+      includeResolved: showResolved ? 'true' : ''
+    },
     25
   );
   const counts = list.extra?.severityCounts;
+  const groups = groupByRestaurant(list.items);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -68,6 +93,16 @@ export function NotificationsPage() {
       list.reload();
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Could not mark all as read. Please retry.');
+    }
+  }
+
+  async function snooze(n: PlatformNotification, days: number) {
+    try {
+      await api.post(`/api/v1/platform/notifications/${n.id}/snooze`, { days });
+      showToast(`Snoozed for ${days} day${days === 1 ? '' : 's'} — it reappears then if it's still unresolved.`);
+      list.reload();
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Could not snooze this notification.');
     }
   }
 
@@ -120,33 +155,63 @@ export function NotificationsPage() {
             );
           })}
         </select>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} />
+          Include resolved (history)
+        </label>
       </div>
 
       {list.error && <div className="page-error" role="alert">{list.error}</div>}
 
-      <Card>
-        {list.items.length === 0 && !list.loading ? (
+      {list.items.length === 0 && !list.loading ? (
+        <Card>
           <EmptyState
             title={readFilter === 'UNREAD' ? 'You are all caught up' : 'No notifications yet'}
             description="New ones appear here when something needs attention."
           />
-        ) : (
-          list.items.map((n) => (
-            <button key={n.id} type="button" className={`notif-page-item${n.read ? '' : ' unread'}`} onClick={() => open(n)}>
-              <span className={`notif-dot ${n.severity.toLowerCase()}`} aria-label={n.severity.toLowerCase()} />
-              <span className="notif-item-text" style={{ flex: 1 }}>
-                <span className="notif-item-title">{n.title}</span>
-                {n.body && <span className="notif-item-body">{n.body}</span>}
-              </span>
-              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                <span className="muted" style={{ fontSize: 11 }}>{categoryForType(n.type).label}</span>
-                <Badge tone={SEVERITY_TONE[n.severity]}>{TYPE_LABELS[n.type] ?? n.type}</Badge>
-                <span className="notif-item-time" title={absoluteTime(n.createdAt)}>{relativeTime(n.createdAt)}</span>
-              </span>
-            </button>
-          ))
-        )}
-      </Card>
+        </Card>
+      ) : (
+        groups.map((group) => (
+          <Card key={group.key} style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--jv-text-secondary)', padding: '10px 14px 6px', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+              {group.label}
+            </div>
+            {group.items.map((n) => (
+              <div key={n.id} className={`notif-page-item${n.read ? '' : ' unread'}`} style={{ cursor: 'default' }}>
+                <button type="button" onClick={() => open(n)} style={{ all: 'unset', display: 'flex', alignItems: 'center', flex: 1, gap: 10, cursor: 'pointer', minWidth: 0 }}>
+                  <span className={`notif-dot ${n.severity.toLowerCase()}`} aria-label={n.severity.toLowerCase()} />
+                  <span className="notif-item-text" style={{ flex: 1, minWidth: 0 }}>
+                    <span className="notif-item-title">{n.title}</span>
+                    {n.body && <span className="notif-item-body">{n.body}</span>}
+                  </span>
+                </button>
+                <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                  <span className="muted" style={{ fontSize: 11 }}>{categoryForType(n.type).label}</span>
+                  <Badge tone={n.resolvedAt ? 'success' : SEVERITY_TONE[n.severity]}>{n.resolvedAt ? 'Resolved' : TYPE_LABELS[n.type] ?? n.type}</Badge>
+                  <span className="notif-item-time" title={absoluteTime(n.createdAt)}>{relativeTime(n.createdAt)}</span>
+                  {n.snoozedUntil && <span className="muted" style={{ fontSize: 11 }}>Snoozed until {absoluteTime(n.snoozedUntil)}</span>}
+                </span>
+                {!n.resolvedAt && (
+                  <select
+                    aria-label="Snooze"
+                    value=""
+                    onChange={(e) => {
+                      const days = Number(e.target.value);
+                      if (days) void snooze(n, days);
+                    }}
+                    style={{ height: 30, fontSize: 12, borderRadius: 6, border: '1px solid var(--jv-border-hover)' }}
+                  >
+                    <option value="">Snooze…</option>
+                    <option value="1">1 day</option>
+                    <option value="3">3 days</option>
+                    <option value="7">7 days</option>
+                  </select>
+                )}
+              </div>
+            ))}
+          </Card>
+        ))
+      )}
       <Pager page={list.page} pageSize={list.pageSize} total={list.total} totalPages={list.totalPages} onPage={list.setPage} loading={list.loading} />
     </div>
   );

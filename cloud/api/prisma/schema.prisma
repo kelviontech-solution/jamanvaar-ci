@@ -1835,6 +1835,11 @@ model PlatformNotification {
   /// When set, only this platform user sees it (an assignment, say); otherwise the whole team does.
   userId       String?
   createdAt    DateTime @default(now())
+  /// Set once the underlying condition is confirmed gone (invoice paid, backup later
+  /// succeeded, subscription renewed...) by the next scan() run -- not by a human marking
+  /// it read. A resolved notification drops out of the default/unread view and the badge
+  /// count for everyone, but stays visible under "All" so the history isn't lost.
+  resolvedAt   DateTime?
 
   reads PlatformNotificationRead[]
 
@@ -1849,6 +1854,11 @@ model PlatformNotificationRead {
   notification   PlatformNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   userId         String
   readAt         DateTime             @default(now())
+  /// Set by "Snooze": this one user's read state is temporary. While this is in the future,
+  /// the row still counts as read for that user even though readAt isn't a genuine
+  /// acknowledgement; once it passes, the notification reverts to unread for them again
+  /// (unless the condition resolved first, or they explicitly marked it read since).
+  snoozedUntil   DateTime?
 
   @@id([notificationId, userId])
   @@index([userId])

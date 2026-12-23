@@ -1322,9 +1322,12 @@ export interface PlatformNotification {
   title: string;
   body: string | null;
   restaurantId: string | null;
+  restaurantName?: string;
   link: string;
   createdAt: string;
   read: boolean;
+  resolvedAt?: string | null;
+  snoozedUntil?: string | null;
 }
 
 export interface NotificationExtras {

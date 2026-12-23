@@ -29,6 +29,8 @@ export interface NotificationFilters {
   severity?: string;
   type?: string;
   restaurantId?: string;
+  /** Include already-resolved notifications (history), instead of the default view which hides them. */
+  includeResolved?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -149,41 +151,73 @@ export class PlatformNotificationsService {
     return { OR: [teamWide, { userId }] };
   }
 
+  // "Unread" for this user: no read row at all, or a read row whose snooze has already
+  // expired (markRead/"mark all read" never set a snoozedUntil, so those stay read forever;
+  // only a snooze can make a once-read-for-now notification become unread again later).
+  private unreadFor(userId: string): Prisma.PlatformNotificationWhereInput {
+    return { OR: [{ reads: { none: { userId } } }, { reads: { some: { userId, snoozedUntil: { lte: new Date() } } } }] };
+  }
+
   async list(userId: string, role: PlatformRoleName | null | undefined, filters: NotificationFilters) {
     const paging = parsePaging(filters);
+    // A resolved notification (the underlying condition cleared) is excluded from every view
+    // except an explicit request to include it -- it's history at that point, not something
+    // still needing attention, and showing it by default would make a quiet restaurant look
+    // like it still has an open problem.
+    const notResolved: Prisma.PlatformNotificationWhereInput = filters.includeResolved === 'true' ? {} : { resolvedAt: null };
     const where: Prisma.PlatformNotificationWhereInput = {
       AND: [
         this.audience(userId, role),
+        notResolved,
         filters.severity ? { severity: filters.severity } : {},
         filters.type ? { type: filters.type } : {},
         filters.restaurantId ? { restaurantId: filters.restaurantId } : {},
-        filters.unread === 'true' ? { reads: { none: { userId } } } : {}
+        filters.unread === 'true' ? this.unreadFor(userId) : {}
       ]
     };
-    const scope: Prisma.PlatformNotificationWhereInput = { AND: [this.audience(userId, role), filters.restaurantId ? { restaurantId: filters.restaurantId } : {}] };
+    const scope: Prisma.PlatformNotificationWhereInput = {
+      AND: [this.audience(userId, role), { resolvedAt: null }, filters.restaurantId ? { restaurantId: filters.restaurantId } : {}]
+    };
 
     const db = this.prisma.platformDb;
     const [rows, total, unreadCount, bySeverity] = await Promise.all([
       db.platformNotification.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        include: { reads: { where: { userId }, select: { readAt: true } } },
+        include: { reads: { where: { userId }, select: { readAt: true, snoozedUntil: true } } },
         skip: paging.paged ? paging.skip : 0,
         take: paging.paged ? paging.take : 100
       }),
       db.platformNotification.count({ where }),
-      db.platformNotification.count({ where: { AND: [scope, { reads: { none: { userId } } }] } }),
-      db.platformNotification.groupBy({ by: ['severity'], where: { AND: [scope, { reads: { none: { userId } } }] }, _count: { _all: true } })
+      db.platformNotification.count({ where: { AND: [scope, this.unreadFor(userId)] } }),
+      db.platformNotification.groupBy({ by: ['severity'], where: { AND: [scope, this.unreadFor(userId)] }, _count: { _all: true } })
     ]);
 
-    const items = rows.map(({ reads, ...n }) => ({ ...n, read: reads.length > 0, readAt: reads[0]?.readAt ?? null }));
+    const restaurantIds = [...new Set(rows.filter((r) => r.restaurantId).map((r) => r.restaurantId as string))];
+    const restaurants = restaurantIds.length ? await db.restaurant.findMany({ where: { id: { in: restaurantIds } }, select: { id: true, name: true } }) : [];
+    const restaurantById = new Map(restaurants.map((r) => [r.id, r.name]));
+
+    const now = Date.now();
+    const items = rows.map(({ reads, ...n }) => {
+      const read = reads[0];
+      // Still actively snoozed (not yet expired) counts as read; a read row with no snooze
+      // is a plain permanent read; no row at all, or one whose snooze already expired, is unread.
+      const stillSnoozing = !!read?.snoozedUntil && read.snoozedUntil.getTime() > now;
+      return {
+        ...n,
+        restaurantName: n.restaurantId ? restaurantById.get(n.restaurantId) : undefined,
+        read: !!read && (!read.snoozedUntil || stillSnoozing),
+        readAt: read?.readAt ?? null,
+        snoozedUntil: stillSnoozing ? read!.snoozedUntil : null
+      };
+    });
     const severityCounts = { INFO: 0, WARNING: 0, CRITICAL: 0, ...Object.fromEntries(bySeverity.map((g) => [g.severity, g._count._all])) };
     return paging.paged ? { ...pageOf(items, total, paging), unreadCount, severityCounts } : items;
   }
 
   async unreadCount(userId: string, role: PlatformRoleName | null | undefined) {
     const db = this.prisma.platformDb;
-    const where = { AND: [this.audience(userId, role), { reads: { none: { userId } } }] };
+    const where = { AND: [this.audience(userId, role), { resolvedAt: null }, this.unreadFor(userId)] };
     const [count, critical] = await Promise.all([
       db.platformNotification.count({ where }),
       db.platformNotification.count({ where: { AND: [where, { severity: 'CRITICAL' }] } })
@@ -197,9 +231,22 @@ export class PlatformNotificationsService {
     await this.prisma.platformDb.platformNotificationRead.upsert({
       where: { notificationId_userId: { notificationId: id, userId } },
       create: { notificationId: id, userId },
-      update: {}
+      update: { snoozedUntil: null }
     });
     return { ok: true };
+  }
+
+  /** Hides this notification from this user's unread view until `until`, then it reverts to
+   *  unread on its own if the underlying condition still hasn't resolved by then. */
+  async snooze(userId: string, role: PlatformRoleName | null | undefined, id: string, until: Date) {
+    const found = await this.prisma.platformDb.platformNotification.findFirst({ where: { AND: [{ id }, this.audience(userId, role)] }, select: { id: true } });
+    if (!found) throw new NotFoundException('Notification not found');
+    await this.prisma.platformDb.platformNotificationRead.upsert({
+      where: { notificationId_userId: { notificationId: id, userId } },
+      create: { notificationId: id, userId, snoozedUntil: until },
+      update: { snoozedUntil: until }
+    });
+    return { ok: true, snoozedUntil: until };
   }
 
   async markAllRead(userId: string, role: PlatformRoleName | null | undefined, restaurantId?: string) {
@@ -228,8 +275,17 @@ export class PlatformNotificationsService {
     const now = new Date();
     const day = isoDay(now);
     const created: Record<string, number> = {};
+    // Every type below is fully re-derived from current state on each scan (that's what
+    // makes "safe to run as often as you like" true) — so for each type, whatever this scan
+    // did NOT just see as still-active is, by construction, no longer true: the invoice got
+    // paid, the backup later succeeded, the subscription renewed, the terminals came back,
+    // the restaurant was unsuspended. Track the active set per type and resolve the rest.
+    const activeKeysByType = new Map<string, Set<string>>();
     const add = async (n: NotifyInput) => {
       if (await this.notify(n)) created[n.type] = (created[n.type] ?? 0) + 1;
+      const set = activeKeysByType.get(n.type) ?? new Set<string>();
+      set.add(n.dedupeKey);
+      activeKeysByType.set(n.type, set);
     };
     const restaurantLink = (id: string, tab: string) => `/restaurants/${id}?tab=${tab}`;
 
@@ -381,7 +437,20 @@ export class PlatformNotificationsService {
       });
     }
 
+    let resolved = 0;
+    for (const [type, activeKeys] of activeKeysByType) {
+      const stillOpen = await db.platformNotification.findMany({
+        where: { type, resolvedAt: null },
+        select: { id: true, dedupeKey: true }
+      });
+      const toResolve = stillOpen.filter((n) => !activeKeys.has(n.dedupeKey)).map((n) => n.id);
+      if (toResolve.length) {
+        const { count } = await db.platformNotification.updateMany({ where: { id: { in: toResolve } }, data: { resolvedAt: now } });
+        resolved += count;
+      }
+    }
+
     const purged = await this.purgeOld();
-    return { created, total: Object.values(created).reduce((a, b) => a + b, 0), purged: purged.deleted };
+    return { created, total: Object.values(created).reduce((a, b) => a + b, 0), resolved, purged: purged.deleted };
   }
 }
