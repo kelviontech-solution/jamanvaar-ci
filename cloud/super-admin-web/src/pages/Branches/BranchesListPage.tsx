@@ -188,6 +188,8 @@ export function BranchesListPage() {
             <button
               type="button"
               onClick={() => setSearch('')}
+              title="Clear search"
+              aria-label="Clear search"
               style={{ position: 'absolute', right: 10, top: 11, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--jv-text-muted)' }}
             >
               <X className="w-4 h-4" />

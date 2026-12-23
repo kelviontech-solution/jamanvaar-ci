@@ -327,7 +327,20 @@ export function TicketsPage() {
                       // they're one filter away) lets whatever is still open visually lead the table.
                       const isDone = t.status === 'RESOLVED' || t.status === 'CLOSED';
                       return (
-                        <tr key={t.id} style={{ cursor: 'pointer', opacity: isDone ? 0.6 : 1 }} onClick={() => openTicket(t.id)}>
+                        <tr
+                          key={t.id}
+                          style={{ cursor: 'pointer', opacity: isDone ? 0.6 : 1 }}
+                          onClick={() => openTicket(t.id)}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`Open ticket ${ticketNumber(t.number)}: ${t.subject}`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openTicket(t.id);
+                            }
+                          }}
+                        >
                           <td className="mono" style={{ whiteSpace: 'nowrap' }}>{ticketNumber(t.number)}</td>
                           <td>
                             <button type="button" className="table-link" style={{ fontWeight: 700, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}>

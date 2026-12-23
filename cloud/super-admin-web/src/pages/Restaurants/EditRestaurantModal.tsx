@@ -104,7 +104,7 @@ export function EditRestaurantModal({ restaurant, onClose, onUpdated, onSaved }:
               Update commercial identity and address for {restaurant.name}
             </p>
           </div>
-          <button type="button" className="modal-close" onClick={onClose}>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
