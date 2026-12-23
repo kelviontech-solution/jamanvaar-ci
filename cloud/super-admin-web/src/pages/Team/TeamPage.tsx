@@ -454,6 +454,7 @@ export function TeamPage() {
             showToast('Invitation processed');
             loadUsers();
           }}
+          canInviteOwner={currentUser?.role === 'PLATFORM_OWNER'}
         />
       )}
 

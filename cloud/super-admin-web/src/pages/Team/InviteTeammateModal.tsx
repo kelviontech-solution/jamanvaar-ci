@@ -9,9 +9,18 @@ import { UserPlus } from 'lucide-react';
 interface InviteTeammateModalProps {
   onClose: () => void;
   onSuccess: () => void;
+  /** Only an existing Platform Owner may grant that role to someone else (the API already
+   * enforces this -- see PlatformUsersService.invite's assertActorIsOwner); the option is only
+   * worth showing when it would actually be accepted. */
+  canInviteOwner: boolean;
 }
 
-const ROLE_OPTIONS: Array<{ role: PlatformRole; label: string; desc: string }> = [
+// security-audit: "second platform owner" -- the backend has always accepted role:
+// 'PLATFORM_OWNER' here (gated to an acting Owner), but this list never offered it, so there was
+// no way through the UI to ever invite a second one, even by an existing Owner who wanted to for
+// redundancy (e.g. before taking leave, or simply not being the platform's single point of failure).
+const ROLE_OPTIONS: Array<{ role: PlatformRole; label: string; desc: string; ownerOnly?: boolean }> = [
+  { role: 'PLATFORM_OWNER', label: 'Platform Owner', desc: 'Full control, including billing, platform settings, and granting or revoking every other role — the same access you have', ownerOnly: true },
   { role: 'SUPER_ADMIN', label: 'Super Admin', desc: 'Full administrative access across all SaaS modules and restaurants' },
   { role: 'PLATFORM_OPS', label: 'Platform Operations', desc: 'Manage hardware devices, application releases, and edge sync' },
   { role: 'SUPPORT_ADMIN', label: 'Support Admin', desc: 'Customer support diagnostics, account unlocks, and audit telemetry' },
@@ -19,7 +28,8 @@ const ROLE_OPTIONS: Array<{ role: PlatformRole; label: string; desc: string }> =
   { role: 'READ_ONLY', label: 'Read-Only Auditor', desc: 'Read-only visibility for reporting, compliance, and auditing' }
 ];
 
-export function InviteTeammateModal({ onClose, onSuccess }: InviteTeammateModalProps) {
+export function InviteTeammateModal({ onClose, onSuccess, canInviteOwner }: InviteTeammateModalProps) {
+  const roleOptions = ROLE_OPTIONS.filter((opt) => !opt.ownerOnly || canInviteOwner);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<PlatformRole>('READ_ONLY');
@@ -203,7 +213,7 @@ export function InviteTeammateModal({ onClose, onSuccess }: InviteTeammateModalP
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--jv-text-secondary)' }}>Assign Platform Role *</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {ROLE_OPTIONS.map((opt) => (
+              {roleOptions.map((opt) => (
                 <label
                   key={opt.role}
                   style={{

@@ -11,6 +11,10 @@ export function ProfilePage() {
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  // security-audit: "confirm-password field" -- there was no second field to catch a typo in the
+  // new password before submitting, so a mistyped password could lock the admin out of an
+  // account they don't actually know the password to.
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -40,12 +44,17 @@ export function ProfilePage() {
     e.preventDefault();
     setPasswordError(null);
     setPasswordSuccess(false);
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('The new password and its confirmation do not match.');
+      return;
+    }
     setSubmitting(true);
     try {
       await api.patch('/api/v1/platform/me/password', { currentPassword, newPassword });
       setPasswordSuccess(true);
       setCurrentPassword('');
       setNewPassword('');
+      setConfirmNewPassword('');
       loadSessions();
     } catch (err) {
       setPasswordError(err instanceof ApiError ? err.message : 'Failed to change password');
@@ -126,11 +135,21 @@ export function ProfilePage() {
                 required
               />
             </div>
+            <div className="field">
+              <label>Confirm new password</label>
+              <input
+                type="password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                minLength={8}
+                required
+              />
+            </div>
             {passwordError && <div className="form-error">{passwordError}</div>}
             {passwordSuccess && (
               <div className="muted">Password changed. Every other session has been signed out.</div>
             )}
-            <Button type="submit" variant="primary" disabled={submitting}>
+            <Button type="submit" variant="primary" disabled={submitting || (confirmNewPassword.length > 0 && newPassword !== confirmNewPassword)}>
               {submitting ? 'Saving…' : 'Change password'}
             </Button>
           </form>
