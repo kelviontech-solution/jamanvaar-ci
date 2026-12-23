@@ -66,7 +66,22 @@ export function PaymentConnectionsListPage() {
       showToast('Enter a percentage between 0 and 100');
       return;
     }
-    const password = await prompt({ title: 'Confirm your password', message: 'Changing the platform default commission needs your password.', inputLabel: 'Password', inputType: 'password', required: true, confirmLabel: 'Save commission' });
+    // security-audit: this changes the platform-wide default for every restaurant that has no
+    // override of its own, but the password prompt said nothing about the old value, the new
+    // one, or how many restaurants that actually is — show all three before asking for the password.
+    const affected = (connections ?? []).filter((c) => c.status === 'ACTIVE' && c.commissionOverrideBps === null).length;
+    const oldPercent = defaultBps !== null ? defaultBps / 100 : null;
+    const password = await prompt({
+      title: 'Confirm your password',
+      message:
+        `Kiosk online commission changes from ${oldPercent !== null ? `${oldPercent}%` : 'unset'} to ${percent}%. ` +
+        `${affected} restaurant(s) with no commission override currently pay the default rate and will move to ${percent}% immediately. ` +
+        `Any restaurant with its own override (set in the table below) is unaffected.`,
+      inputLabel: 'Password',
+      inputType: 'password',
+      required: true,
+      confirmLabel: 'Save commission'
+    });
     if (!password) return;
     setSavingDefault(true);
     try {

@@ -6,7 +6,8 @@ import {
   Badge,
   Button,
   Card,
-  Modal
+  Modal,
+  useAdminConfirm
 } from '../../components/ui';
 import {
   ShieldAlert,
@@ -24,6 +25,7 @@ import {
 import '../../components/shared.css';
 
 export function OfflinePolicyPage() {
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [guideOpen, setGuideOpen] = useState(true);
   const [extensions, setExtensions] = useState<OfflineExtension[]>([]);
   const [approachingExpiry, setApproachingExpiry] = useState<Device[]>([]);
@@ -31,6 +33,10 @@ export function OfflinePolicyPage() {
   const [policy, setPolicy] = useState<{ offlineGraceDays: number; warnAfterDays: number }>({ offlineGraceDays: 7, warnAfterDays: 4 });
   const [restaurants, setRestaurants] = useState<RestaurantListItem[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  // security-audit: "Applies to" only ever offered branch-or-whole-restaurant, defaulting to the
+  // widest option (every branch) -- the real, common case is one terminal that's about to lock.
+  const [restaurantDevices, setRestaurantDevices] = useState<Device[]>([]);
+  const [targetDeviceId, setTargetDeviceId] = useState('');
   // null until the check returns. A check that fails is treated as "not ready": an extension must never look issuable when it is not.
   const [signing, setSigning] = useState<{ configured: boolean; reason?: string } | null>(null);
   const [grantError, setGrantError] = useState<string | null>(null);
@@ -85,15 +91,54 @@ export function OfflinePolicyPage() {
 
   useEffect(loadData, [loadData]);
 
+  // Whenever the target restaurant changes, load its terminals and default the scope to the
+  // narrowest real option: a specific device if it has any, else one branch if it has more than
+  // one, else the whole restaurant (a single-branch restaurant has no narrower option anyway).
+  useEffect(() => {
+    if (!targetRestaurantId) return;
+    setTargetDeviceId('');
+    setTargetBranchId('');
+    api.get<Device[]>(`/api/v1/devices?restaurantId=${targetRestaurantId}`).then((devs) => {
+      setRestaurantDevices(devs.filter((d) => d.status !== 'REVOKED'));
+      if (devs.length > 0) {
+        setTargetDeviceId(devs.filter((d) => d.status !== 'REVOKED')[0]?.id ?? '');
+      } else {
+        const restBranches = branches.filter((b) => b.restaurantId === targetRestaurantId);
+        if (restBranches.length > 1) setTargetBranchId(restBranches[0].id);
+      }
+    }).catch(() => setRestaurantDevices([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetRestaurantId]);
+
   async function handleGrantExtension() {
     if (!targetRestaurantId || !grantReason.trim() || !requestedBy.trim()) return;
+    const days = parseInt(targetDays, 10) || 14;
+    const isWide = !targetDeviceId && !targetBranchId;
+    const isLong = days >= 30;
+    // security-audit: a grant covering every terminal at the restaurant (wide) and/or 30+ days
+    // (long) is the combination the task calls out as needing a second check, not just the
+    // ordinary submit -- a typed confirmation naming exactly what it covers, mirroring the typed
+    // confirmations already used for the platform's other most-dangerous actions (wipe, restore).
+    if (isWide || isLong) {
+      const restaurantName = restaurants.find((r) => r.id === targetRestaurantId)?.name ?? 'this restaurant';
+      if (!(await confirm({
+        title: 'Confirm a wide or long offline extension',
+        message:
+          `This covers ${isWide ? 'every current and future terminal at' : 'a scoped part of'} "${restaurantName}" for ${days} days` +
+          `${isWide && isLong ? ' — both the widest scope and the longest duration at once.' : isWide ? ', the widest scope.' : ', a long duration.'} ` +
+          'Confirm this is genuinely warranted before it is signed.',
+        confirmLabel: 'Yes, sign it',
+        danger: true
+      }))) return;
+    }
     setGranting(true);
     setGrantError(null);
     try {
       const granted = await api.post<OfflineExtension>('/api/v1/platform/offline-policy/grant', {
         restaurantId: targetRestaurantId,
         branchId: targetBranchId || undefined,
-        extensionDays: parseInt(targetDays, 10) || 14,
+        deviceId: targetDeviceId || undefined,
+        extensionDays: days,
         reason: grantReason.trim(),
         requestedBy: requestedBy.trim(),
         ticketRef: ticketRef.trim() || undefined
@@ -106,6 +151,7 @@ export function OfflinePolicyPage() {
       setRequestedBy('');
       setTicketRef('');
       setTargetBranchId('');
+      setTargetDeviceId('');
       loadData();
     } catch (err) {
       // Shown inside the dialog, where the person is looking, not as a toast behind it.
@@ -429,10 +475,7 @@ export function OfflinePolicyPage() {
               </label>
               <select
                 value={targetRestaurantId}
-                onChange={(e) => {
-                  setTargetRestaurantId(e.target.value);
-                  setTargetBranchId('');
-                }}
+                onChange={(e) => setTargetRestaurantId(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
               >
                 {restaurants.map((r) => (
@@ -444,15 +487,35 @@ export function OfflinePolicyPage() {
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Applies to</label>
               <select
-                value={targetBranchId}
-                onChange={(e) => setTargetBranchId(e.target.value)}
+                value={targetDeviceId ? `device:${targetDeviceId}` : targetBranchId ? `branch:${targetBranchId}` : ''}
+                onChange={(e) => {
+                  const [kind, id] = e.target.value.split(':');
+                  setTargetDeviceId(kind === 'device' ? id : '');
+                  setTargetBranchId(kind === 'branch' ? id : '');
+                }}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--jv-border-hover)', fontSize: 13 }}
               >
-                <option value="">Every branch of this restaurant</option>
-                {branches.filter((b) => b.restaurantId === targetRestaurantId).map((b) => (
-                  <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
-                ))}
+                {restaurantDevices.length > 0 && (
+                  <optgroup label="One terminal (narrowest — recommended)">
+                    {restaurantDevices.map((d) => (
+                      <option key={d.id} value={`device:${d.id}`}>{d.name || d.type} ({d.type})</option>
+                    ))}
+                  </optgroup>
+                )}
+                {branches.filter((b) => b.restaurantId === targetRestaurantId).length > 0 && (
+                  <optgroup label="One branch">
+                    {branches.filter((b) => b.restaurantId === targetRestaurantId).map((b) => (
+                      <option key={b.id} value={`branch:${b.id}`}>{b.name} ({b.code})</option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value="">Every branch and terminal of this restaurant (widest)</option>
               </select>
+              {!targetDeviceId && !targetBranchId && (
+                <div style={{ fontSize: 11.5, color: 'var(--jv-warning-text)', marginTop: 4 }}>
+                  This covers every current and future terminal at this restaurant — pick a terminal or branch above unless the outage genuinely affects the whole restaurant.
+                </div>
+              )}
             </div>
 
             {extensions.some((e) => e.restaurantId === targetRestaurantId && e.status === 'ACTIVE') && (
@@ -535,6 +598,7 @@ export function OfflinePolicyPage() {
           </div>
         </Modal>
       )}
+      {confirmDialog}
     </div>
   );
 }

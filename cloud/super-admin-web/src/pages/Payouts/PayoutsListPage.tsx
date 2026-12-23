@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import { useDebounced } from '../../hooks/usePagedList';
 import { useAuth } from '../../auth/AuthContext';
-import { Badge, Button, Card, EmptyState, FilterTabs, SearchBar, SkeletonTable } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, FilterTabs, SearchBar, SkeletonTable, useAdminConfirm } from '../../components/ui';
 import { Wallet } from 'lucide-react';
 import '../../components/shared.css';
 
@@ -64,6 +64,7 @@ function statusTone(status: Payout['status']): 'success' | 'warning' | 'error' |
 }
 
 export function PayoutsListPage() {
+  const { confirm, confirmDialog } = useAdminConfirm();
   const { can } = useAuth();
   const canWrite = can('billing', 'write');
   const [overview, setOverview] = useState<PayoutOverview | null>(null);
@@ -146,6 +147,19 @@ export function PayoutsListPage() {
   }, [loadOverview, loadPayouts, loadReconciliation]);
 
   async function handleRunEod() {
+    // security-audit: ran immediately on click with no preview of what it would claim. The
+    // reconciliation board already loaded on this page tells us exactly that (READY_FOR_NEXT_BATCH
+    // rows are what the batch would claim), so show it here instead of a blind confirmation.
+    const ready = (reconciliation ?? []).filter((r) => r.reason === 'READY_FOR_NEXT_BATCH');
+    const readyTotal = ready.reduce((sum, r) => sum + r.claimableAmount, 0);
+    if (!(await confirm({
+      title: 'Run the EOD batch now?',
+      message:
+        ready.length > 0
+          ? `This claims ${formatRupees(readyTotal)} across ${ready.length} restaurant(s) currently "Ready for next EOD batch" into new PENDING payouts. Nothing is transferred — you mark each PAID separately after sending the real bank transfer.`
+          : 'No restaurant is currently "Ready for next EOD batch" on the reconciliation board below, so this is expected to create nothing. Running it is still safe to do.',
+      confirmLabel: 'Run EOD batch'
+    }))) return;
     setRunningEod(true);
     try {
       const result = await api.post<{ restaurantsConsidered: number; payoutsCreated: number }>('/api/v1/payments/payouts/run-eod', {});
@@ -431,6 +445,7 @@ export function PayoutsListPage() {
           </div>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }
