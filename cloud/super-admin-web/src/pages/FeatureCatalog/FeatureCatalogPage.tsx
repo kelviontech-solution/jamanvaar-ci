@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { FeatureCategoryRecord, FeatureRecord } from '../../api/types';
-import { Card, Button, PageHeader, EmptyState, SkeletonTable, ConfirmModal, Badge } from '../../components/ui';
+import { Card, Button, PageHeader, EmptyState, SkeletonTable, ConfirmModal, Badge, useAdminConfirm } from '../../components/ui';
 import { CategoryFormModal } from './CategoryFormModal';
 import { FeatureFormModal } from './FeatureFormModal';
 import '../../components/shared.css';
 
 export function FeatureCatalogPage() {
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [categories, setCategories] = useState<FeatureCategoryRecord[] | null>(null);
   const [features, setFeatures] = useState<FeatureRecord[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,9 +36,26 @@ export function FeatureCatalogPage() {
     load();
   }, [load]);
 
+  // security-audit: what toggling isActive actually does to a restaurant depends on whether this
+  // feature has real enforcement wired at all (see rolloutPercent's own doc comment: today that's
+  // only the QR-ordering capability flags) -- say that plainly instead of implying a precise,
+  // universal "N restaurants affected" count the data model cannot honestly support.
+  function enforcementNote(feature: FeatureRecord): string {
+    if (feature.appCode) return `enforced for every restaurant whose subscription enables the ${feature.appCode} application.`;
+    if (feature.legacyEntitlementKey) return `enforced through the "${feature.legacyEntitlementKey}" plan entitlement, wherever a plan grants it.`;
+    return 'not yet wired to a real enforcement check for most features — today only QR ordering\'s capability-level flags actually gate behavior from this; for others this may be catalog bookkeeping only.';
+  }
+
   async function toggleActive(feature: FeatureRecord) {
+    const next = !feature.isActive;
+    if (!(await confirm({
+      title: `${next ? 'Activate' : 'Deactivate'} "${feature.name}"?`,
+      message: `isActive changes from ${feature.isActive} to ${next}. This is ${enforcementNote(feature)}`,
+      confirmLabel: next ? 'Activate' : 'Deactivate',
+      danger: !next
+    }))) return;
     try {
-      await api.patch(`/api/v1/features/${feature.id}`, { isActive: !feature.isActive });
+      await api.patch(`/api/v1/features/${feature.id}`, { isActive: next });
       load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to update feature');
@@ -54,9 +72,16 @@ export function FeatureCatalogPage() {
       setError('Rollout must be a whole number between 0 and 100');
       return;
     }
+    const rounded = Math.round(value);
+    if (!(await confirm({
+      title: `Change rollout for "${feature.name}"?`,
+      message: `rolloutPercent changes from ${feature.rolloutPercent}% to ${rounded}%. This is ${enforcementNote(feature)}`,
+      confirmLabel: 'Save',
+      danger: rounded < feature.rolloutPercent
+    }))) return;
     setSavingRolloutId(feature.id);
     try {
-      await api.patch(`/api/v1/features/${feature.id}`, { rolloutPercent: Math.round(value) });
+      await api.patch(`/api/v1/features/${feature.id}`, { rolloutPercent: rounded });
       setRolloutEdits((prev) => {
         const next = { ...prev };
         delete next[feature.id];
@@ -201,6 +226,7 @@ export function FeatureCatalogPage() {
         onConfirm={confirmDelete}
         onClose={() => setDeleteTarget(null)}
       />
+      {confirmDialog}
     </div>
   );
 }
