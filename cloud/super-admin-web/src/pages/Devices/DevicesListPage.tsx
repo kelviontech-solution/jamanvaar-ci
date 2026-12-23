@@ -363,7 +363,7 @@ export function DevicesListPage() {
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--jv-border-subtle)', textAlign: 'left', color: 'var(--jv-text-muted)' }}>
                   <th style={{ padding: '12px 14px' }}>Terminal</th>
@@ -373,7 +373,7 @@ export function DevicesListPage() {
                   <th style={{ padding: '12px 14px' }} title="MDM lock blocks every cloud call this terminal makes (sync, orders, heartbeat) the instant it's set — even if the terminal is offline right now, it takes effect the moment it next connects.">Lock</th>
                   <th style={{ padding: '12px 14px' }}>Last seen</th>
                   <th style={{ padding: '12px 14px' }}>Version</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                  <th className="col-actions" style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -430,7 +430,7 @@ export function DevicesListPage() {
                       {d.lastSeenAt && <div style={{ fontSize: 11, color: 'var(--jv-text-light)' }}>{absoluteTime(d.lastSeenAt)}</div>}
                     </td>
                     <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>{d.appVersion ?? '—'}</td>
-                    <td style={{ padding: '14px', textAlign: 'right' }}>
+                    <td className="col-actions" style={{ padding: '14px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
                         <Link to={`/devices/${d.id}`}>
                           <Button variant="ghost" size="sm"><Eye className="w-3.5 h-3.5 mr-1" /> MDM</Button>

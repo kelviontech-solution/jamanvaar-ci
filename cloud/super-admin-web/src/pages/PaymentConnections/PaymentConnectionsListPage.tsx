@@ -239,7 +239,7 @@ export function PaymentConnectionsListPage() {
                     <th>Direct settlement</th>
                     <th>Bank verification</th>
                     <th>Kiosk commission</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -294,7 +294,7 @@ export function PaymentConnectionsListPage() {
                           <Button size="sm" variant="ghost" disabled={savingOverrideId === c.id} onClick={() => handleSaveOverride(c)}>Save</Button>
                         </div>
                       </td>
-                      <td>
+                      <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           {c.status === 'PENDING_VERIFICATION' && (
                             <Button size="sm" variant="accent" onClick={() => setConfirmTarget({ connection: c, action: 'approve' })}>Approve</Button>

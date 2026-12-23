@@ -439,7 +439,7 @@ export function ActivationKeysListPage() {
                     <th>Terminal</th>
                     <th>State</th>
                     <th>Expires</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -487,7 +487,7 @@ export function ActivationKeysListPage() {
                         <Badge tone={LIFECYCLE_TONE[k.lifecycle ?? 'AVAILABLE']} pulse={k.lifecycle === 'AVAILABLE'}>{k.lifecycle ?? k.status}</Badge>
                       </td>
                       <td>{new Date(k.expiresAt).toLocaleDateString('en-IN')}</td>
-                      <td>
+                      <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           {k.code && revealedIds.has(k.id) && (
                             <CopyButton

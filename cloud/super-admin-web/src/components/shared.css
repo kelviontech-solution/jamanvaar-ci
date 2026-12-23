@@ -76,6 +76,26 @@
 .data-table tr:last-child td {
   border-bottom: none;
 }
+/* security-audit: on a wide table that scrolls horizontally, the Actions column scrolled away
+   with everything else -- reaching it meant scrolling all the way right first. Pins it to the
+   table's right edge instead; the background keeps it opaque over whatever scrolls underneath. */
+.data-table th.col-actions,
+.data-table td.col-actions {
+  position: sticky;
+  right: 0;
+  background: var(--jv-surface);
+  box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.12);
+}
+.data-table th.col-actions {
+  background: var(--jv-bg);
+  z-index: 2;
+}
+.data-table td.col-actions {
+  z-index: 1;
+}
+.data-table tbody tr:hover td.col-actions {
+  background: var(--jv-surface-subtle);
+}
 .table-link {
   font-weight: 600;
   text-decoration: none;

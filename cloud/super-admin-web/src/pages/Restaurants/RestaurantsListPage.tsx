@@ -779,7 +779,7 @@ export function RestaurantsListPage() {
                   <th>Branches</th>
                   <th>Devices</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -851,7 +851,7 @@ export function RestaurantsListPage() {
                           )}
                         </div>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className="col-actions" style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                           <Link to={`/restaurants/${r.id}`} className="btn btn-ghost btn-sm">
                             Workspace

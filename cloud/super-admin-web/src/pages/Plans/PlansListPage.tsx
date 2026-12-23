@@ -203,7 +203,7 @@ export function PlansListPage() {
                     <th>Features</th>
                     <th>Restaurants</th>
                     <th>Status</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -256,7 +256,7 @@ export function PlansListPage() {
                         <td>
                           <Badge tone={statusTone(p.status)} pulse={p.status === 'ACTIVE'}>{p.status}</Badge>
                         </td>
-                        <td>
+                        <td className="col-actions">
                           <div className="row-actions">
                             <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setModal(p)}>
                               Edit

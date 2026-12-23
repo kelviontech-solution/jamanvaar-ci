@@ -593,6 +593,28 @@
   }
 }
 
+/* security-audit: at ~375px (a common phone width) the header still clipped/overlapped --
+   .header-left and .header-right both have flex-shrink: 0 (so neither one shrinks to fit), and
+   even after the 768px rules above strip the search bar, status pill, profile name/role and
+   logout label, the remaining title block + icon row still didn't fit the available width. The
+   title block ("JAMANVAAR PLATFORM / Control Center") only ever repeats the sidebar's own brand
+   header, reachable from the hamburger button right next to it, so it is safe to drop here. */
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .header-title-block {
+    display: none;
+  }
+  .header-right {
+    gap: 8px;
+  }
+  .header-separator {
+    display: none;
+  }
+}
+
 
 /* ── Role-based access (BUG-083) ── */
 .readonly-banner {

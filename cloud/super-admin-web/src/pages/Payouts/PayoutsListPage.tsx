@@ -344,7 +344,7 @@ export function PayoutsListPage() {
                     <th>Net amount</th>
                     <th>Status</th>
                     <th>Bank / UTR</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -370,7 +370,7 @@ export function PayoutsListPage() {
                         {p.bankAccountMasked ? `${p.bankAccountMasked} (${p.bankIfsc ?? ''})` : '—'}
                         {p.utr && <div className="muted" style={{ fontSize: 11 }}>UTR {p.utr}</div>}
                       </td>
-                      <td>
+                      <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           {(p.status === 'PENDING' || p.status === 'APPROVED' || p.status === 'ON_HOLD') && (
                             <Button size="sm" variant="accent" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to mark payouts paid"} onClick={() => { setModal({ payout: p, kind: 'mark-paid' }); setUtr(''); setTransferConfirmed(false); setPassword(''); }}>Mark paid</Button>

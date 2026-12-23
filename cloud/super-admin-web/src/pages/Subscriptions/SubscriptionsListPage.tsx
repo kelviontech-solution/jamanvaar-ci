@@ -326,7 +326,7 @@ export function SubscriptionsListPage() {
                     <th>Status</th>
                     <th>Start Date</th>
                     <th>Renewal Date</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -373,7 +373,7 @@ export function SubscriptionsListPage() {
                             {new Date(s.expiresAt).toLocaleDateString('en-IN')}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-actions">
                           <div className="row-actions">
                             {/* security-audit: a deleted restaurant's subscription still listed
                                 here with Renew/Change Tier fully clickable -- there is nothing

@@ -732,7 +732,7 @@ export function BillingPage() {
                   <th>Amount (₹)</th>
                   <th>Due Date</th>
                   <th>Status</th>
-                  <th>Actions</th>
+                  <th className="col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -800,7 +800,7 @@ export function BillingPage() {
                           {inv.status}
                         </Badge>
                       </td>
-                      <td>
+                      <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6, position: 'relative', alignItems: 'center' }}>
                           {!isPaid && inv.status !== 'VOID' && inv.status !== 'REFUNDED' && (
                             <Button size="sm" variant="accent" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to record payments"} onClick={() => openPaymentModal(inv)}>
