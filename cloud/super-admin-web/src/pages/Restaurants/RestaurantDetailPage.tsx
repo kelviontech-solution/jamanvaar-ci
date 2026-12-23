@@ -190,6 +190,15 @@ export function formatDeviceTypeLabel(type: string): string {
 // that function's SUCCESS-shaped strings only recognize 'PAID'/'VERIFIED'
 // as success-like, and widening it would silently change badge colors on
 // every other page that already calls it.
+// security-audit: a payment stuck CREATED/PENDING/AUTHORIZED (the customer abandoned checkout, or
+// the webhook never arrived) stayed indistinguishable from one genuinely still in progress,
+// forever -- nothing here changes its stored status (that's a real payment/order-state change,
+// left for a deliberate decision elsewhere); this only flags it so it's visible as needing a look.
+const STALE_PENDING_AFTER_MS = 24 * 60 * 60 * 1000;
+function isStalePending(p: PlatformPayment): boolean {
+  return ['CREATED', 'PENDING', 'AUTHORIZED'].includes(p.status) && Date.now() - new Date(p.createdAt).getTime() > STALE_PENDING_AFTER_MS;
+}
+
 function paymentStatusTone(status: PlatformPayment['status']): 'success' | 'warning' | 'error' | 'neutral' {
   switch (status) {
     case 'SUCCESS':
@@ -2119,7 +2128,14 @@ export function RestaurantDetailPage() {
                             </td>
                             <td style={{ fontWeight: 700 }}>₹{(p.amount / 100).toLocaleString('en-IN')}</td>
                             <td>{p.method ?? '—'}</td>
-                            <td><Badge tone={paymentStatusTone(p.status)}>{p.status.replace('_', ' ')}</Badge></td>
+                            <td>
+                              <Badge tone={paymentStatusTone(p.status)}>{p.status.replace('_', ' ')}</Badge>
+                              {isStalePending(p) && (
+                                <div style={{ fontSize: 11, color: 'var(--jv-warning-text)', fontWeight: 700, marginTop: 2 }}>
+                                  Stale — never resolved since {new Date(p.createdAt).toLocaleDateString('en-IN')}
+                                </div>
+                              )}
+                            </td>
                             <td>{refundedAmount > 0 ? `₹${(refundedAmount / 100).toLocaleString('en-IN')}` : '—'}</td>
                           </tr>
                           {expanded && (

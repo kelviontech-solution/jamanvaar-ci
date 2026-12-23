@@ -90,24 +90,32 @@ export class SyncObservabilityService {
 
   async getSyncMetrics() {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [totalEvents, failedEvents, pendingConflicts, devicesReporting] = await Promise.all([
+    const [totalEvents, failedEvents, pendingConflicts, pendingConflictsLast24h, devicesReporting] = await Promise.all([
       this.prisma.platformDb.syncEventLog.count({ where: { timestamp: { gte: oneDayAgo } } }),
       this.prisma.platformDb.syncEventLog.count({ where: { status: 'FAILED', timestamp: { gte: oneDayAgo } } }),
       this.prisma.platformDb.syncConflict.count({ where: { resolution: 'PENDING' } }),
+      // security-audit: the headline success rate only ever looked at syncEventLog outcomes --
+      // a conflict (a sync that technically wrote but produced a data mismatch needing manual
+      // resolution) was invisible to it, so "success rate" could read 100% while conflicts piled
+      // up unresolved. Folded in here, scoped to the same 24h window as the rest of the rate
+      // (not the all-time `pendingConflicts` count below, which would mismatch the window).
+      this.prisma.platformDb.syncConflict.count({ where: { resolution: 'PENDING', createdAt: { gte: oneDayAgo } } }),
       // A terminal is "reporting" if it has told the platform anything in the last day: a sync, or just its
       // heartbeat. Counting only `lastSyncAt` (which the heartbeat rarely carries) showed 0 while Device Fleet
       // listed the same terminals as online (BUG-155).
       this.prisma.platformDb.device.count({ where: { status: { not: 'REVOKED' }, OR: [{ lastSyncAt: { gte: oneDayAgo } }, { lastSeenAt: { gte: oneDayAgo } }] } })
     ]);
 
-    const successRate = totalEvents > 0 ? Math.round(((totalEvents - failedEvents) / totalEvents) * 100) : 100;
+    const notFullyOk = failedEvents + pendingConflictsLast24h;
+    const successRate = totalEvents > 0 ? Math.max(0, Math.round(((totalEvents - notFullyOk) / totalEvents) * 100)) : 100;
 
     return {
       events24h: totalEvents,
       failures24h: failedEvents,
       successRatePercent: successRate,
       activeSyncingDevices: devicesReporting,
-      pendingConflicts
+      pendingConflicts,
+      pendingConflictsLast24h
     };
   }
 
@@ -148,17 +156,29 @@ export class SyncObservabilityService {
     });
   }
 
+  /**
+   * security-audit: this silently capped at 100 rows while the Dashboard's own pendingConflicts
+   * count (getSyncMetrics above, a real `count()`) had no such cap -- a restaurant list showing
+   * "289 unresolved" next to a conflict inspector tab reading "(100 Active)" was this exact gap,
+   * not two different counting rules. Now returns the true total alongside the (still capped, for
+   * payload size) rows, so the UI can show the real number and know when rows are incomplete.
+   */
   async listConflicts(restaurantId?: string) {
     return this.prisma.runAsPlatform(async (tx) => {
-      return tx.syncConflict.findMany({
-        where: restaurantId ? { restaurantId } : undefined,
-        include: {
-          restaurant: { select: { id: true, name: true } },
-          device: { select: { id: true, type: true, name: true } }
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 100
-      });
+      const where = restaurantId ? { restaurantId } : undefined;
+      const [rows, total] = await Promise.all([
+        tx.syncConflict.findMany({
+          where,
+          include: {
+            restaurant: { select: { id: true, name: true } },
+            device: { select: { id: true, type: true, name: true } }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 500
+        }),
+        tx.syncConflict.count({ where })
+      ]);
+      return { rows, total, truncated: total > rows.length };
     });
   }
 

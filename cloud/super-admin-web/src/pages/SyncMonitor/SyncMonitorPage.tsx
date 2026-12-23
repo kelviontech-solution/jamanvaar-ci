@@ -27,6 +27,11 @@ export function SyncMonitorPage() {
   const [metrics, setMetrics] = useState<SyncMetrics | null>(null);
   const [logs, setLogs] = useState<SyncEventLog[]>([]);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
+  // security-audit: the real total (289) disagreed with the tab label, which derived its count
+  // from this same array after the backend silently capped it at 100 rows. The backend now
+  // returns the true total alongside the (still-capped, for payload size) rows.
+  const [conflictsTotal, setConflictsTotal] = useState(0);
+  const [conflictsTruncated, setConflictsTruncated] = useState(false);
   const [activeTab, setActiveTab] = useState<'LOGS' | 'CONFLICTS'>('LOGS');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,12 +63,14 @@ export function SyncMonitorPage() {
     Promise.all([
       api.get<SyncMetrics>('/api/v1/platform/telemetry/sync-metrics'),
       api.get<SyncEventLog[]>('/api/v1/platform/telemetry/sync-logs'),
-      api.get<SyncConflict[]>('/api/v1/platform/telemetry/conflicts')
+      api.get<{ rows: SyncConflict[]; total: number; truncated: boolean }>('/api/v1/platform/telemetry/conflicts')
     ])
       .then(([m, l, c]) => {
         setMetrics(m);
         setLogs(l);
-        setConflicts(c);
+        setConflicts(c.rows);
+        setConflictsTotal(c.total);
+        setConflictsTruncated(c.truncated);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load sync telemetry'))
       .finally(() => setLoading(false));
@@ -138,6 +145,14 @@ export function SyncMonitorPage() {
           <div style={{ fontSize: 24, fontWeight: 900, color: '#15803d', marginTop: 4 }}>
             {metrics?.successRatePercent !== undefined ? `${metrics.successRatePercent}%` : '—'}
           </div>
+          {/* security-audit: a sync that writes but produces a conflict used to count as fully
+              successful here -- it's now counted against this rate too, not just shown separately
+              in the Pending Conflicts tile. */}
+          {!!metrics?.pendingConflictsLast24h && (
+            <div style={{ fontSize: 11, color: 'var(--jv-text-muted)', marginTop: 2 }}>
+              Includes {metrics.pendingConflictsLast24h} conflict(s) opened in the last 24h
+            </div>
+          )}
         </div>
 
         <div style={{ background: 'var(--jv-surface-card)', border: '1px solid var(--jv-border)', borderRadius: 12, padding: '16px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
@@ -174,7 +189,10 @@ export function SyncMonitorPage() {
           variant={activeTab === 'CONFLICTS' ? 'primary' : 'ghost'}
           onClick={() => setActiveTab('CONFLICTS')}
         >
-          <GitMerge className="w-4 h-4 mr-1.5" /> Sync Conflict Inspector ({conflicts.filter((c) => c.resolution === 'PENDING').length} Active)
+          {/* security-audit: this used to count the (possibly capped) rows array instead of the
+              real total -- the exact "289 unresolved" vs "(100 Active)" disagreement the audit
+              found. Both this and the KPI tile above now read the same authoritative count. */}
+          <GitMerge className="w-4 h-4 mr-1.5" /> Sync Conflict Inspector ({metrics?.pendingConflicts ?? 0} Active)
         </Button>
       </div>
 
@@ -241,7 +259,14 @@ export function SyncMonitorPage() {
       {/* View 2: Conflict Inspector */}
       {activeTab === 'CONFLICTS' && (
         <Card>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800 }}>Multi-Version Synchronization Conflicts</h3>
+          <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 800 }}>
+            Multi-Version Synchronization Conflicts ({conflictsTotal} total)
+          </h3>
+          {conflictsTruncated && (
+            <div className="banner" role="note" style={{ marginBottom: 12, fontSize: 12.5 }}>
+              Showing the {conflicts.length} most recent of {conflictsTotal} conflicts. Resolve some of these to see older ones.
+            </div>
+          )}
           {conflicts.length === 0 ? (
             <div style={{ padding: 48, textAlign: 'center', color: 'var(--jv-text-light)' }}>
               <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-500" />

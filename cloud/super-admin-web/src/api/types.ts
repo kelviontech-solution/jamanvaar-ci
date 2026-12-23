@@ -461,9 +461,12 @@ export interface PlatformTelemetry {
 export interface SyncMetrics {
   events24h: number;
   failures24h: number;
+  /** Folds in pendingConflictsLast24h as well as failures24h -- a conflict counts against this too. */
   successRatePercent: number;
   activeSyncingDevices: number;
+  /** All-time total of unresolved conflicts, not scoped to the last 24h. */
   pendingConflicts: number;
+  pendingConflictsLast24h?: number;
 }
 
 export interface IncidentUpdateEntry {
