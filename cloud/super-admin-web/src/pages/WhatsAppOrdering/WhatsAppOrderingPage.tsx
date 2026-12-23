@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IndianRupee, MessageCircle, Pause, RefreshCw, ShoppingBag, Store } from 'lucide-react';
 import { api, ApiError } from '../../api/client';
-import { Badge, Card, EmptyState, ErrorState, SearchBar, SkeletonTable, statusTone, type BadgeTone } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, SearchBar, SkeletonTable, statusTone, type BadgeTone } from '../../components/ui';
 import '../../components/shared.css';
 
 const RESTAURANTS_ENDPOINT = '/api/v1/whatsapp-ordering/restaurants';
@@ -154,6 +154,7 @@ export function WhatsAppOrderingPage() {
                 ? 'Try a different search term.'
                 : 'A restaurant connects from pos-admin → Settings → WhatsApp Ordering, once WHATSAPP_ORDERING is enabled on its plan.'
             }
+            action={restaurants && restaurants.length > 0 ? <Button variant="ghost" onClick={() => setSearch('')}>Clear search</Button> : undefined}
           />
         ) : (
           <div className="data-table-container">

@@ -101,6 +101,7 @@ export function DeletedRestaurantsPage() {
               icon={<Trash2 className="w-6 h-6 text-slate-400" />}
               title={restaurants.length === 0 ? 'No deleted restaurants' : 'No matches'}
               description={restaurants.length === 0 ? 'Every restaurant is currently active or suspended, not deleted.' : 'Try clearing your search.'}
+              action={restaurants.length > 0 ? <Button variant="ghost" onClick={() => setSearch('')}>Clear search</Button> : undefined}
             />
           ) : (
             <div className="data-table-container">

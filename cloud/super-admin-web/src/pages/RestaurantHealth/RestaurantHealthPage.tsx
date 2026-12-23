@@ -102,6 +102,7 @@ export function RestaurantHealthPage() {
                 icon={<AlertTriangle className="w-8 h-8" />}
                 title="No restaurants match"
                 description="Nothing to show for this filter. Try a different search or tone."
+                action={<Button variant="ghost" onClick={() => { setSearch(''); setToneFilter('ALL'); }}>Clear search</Button>}
               />
             ) : (
               <div style={{ overflowX: 'auto' }}>

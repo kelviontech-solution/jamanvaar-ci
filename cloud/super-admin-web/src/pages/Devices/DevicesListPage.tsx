@@ -326,6 +326,7 @@ export function DevicesListPage() {
                 ? 'Every active terminal has checked in recently and none is reporting a sync problem.'
                 : hasFilters ? 'No devices match your current filters.' : 'No devices have been registered on the platform yet.'
             }
+            action={hasFilters ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : undefined}
           />
         ) : view === 'RESTAURANTS' ? (
           <div className="restaurant-fleet-grid">

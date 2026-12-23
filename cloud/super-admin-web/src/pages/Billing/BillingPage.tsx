@@ -655,6 +655,7 @@ export function BillingPage() {
               icon={<Receipt className="w-6 h-6 text-slate-400" />}
               title={receivables.loading ? 'Loading…' : search ? 'No matching restaurants' : 'Nothing owed'}
               description={search ? 'Try a different search.' : 'Every issued invoice has been paid.'}
+              action={search ? <Button variant="ghost" onClick={() => setSearch('')}>Clear search</Button> : undefined}
             />
           ) : (
             <div className="data-table-container">
