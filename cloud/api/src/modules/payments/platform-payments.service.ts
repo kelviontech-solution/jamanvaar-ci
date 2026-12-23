@@ -149,6 +149,39 @@ export class PlatformPaymentsService {
     };
   }
 
+  /**
+   * Super Admin feature request: "stuck payments" on the home screen. A payment that never
+   * resolved one way or the other (not SUCCESS, not FAILED/CANCELLED/USER_DROPPED) for over a
+   * day is a customer who may have been charged with nothing to show for it, or a checkout that
+   * silently died -- distinct from attention() above (a payment that DID succeed but whose
+   * kiosk never confirmed the order). Read-only: no stored payment status is changed here, same
+   * restraint as RestaurantDetailPage's own isStalePending flag for one restaurant at a time —
+   * this is that same signal, platform-wide.
+   */
+  async stalePending() {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.paymentTransaction.findMany({
+        where: { status: { in: ['CREATED', 'PENDING', 'AUTHORIZED'] }, createdAt: { lt: cutoff } },
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+        include: { restaurant: { select: { id: true, name: true } }, order: { select: { externalOrderId: true } } }
+      })
+    );
+    const now = Date.now();
+    return {
+      rows: rows.map((p) => ({
+        id: p.id,
+        restaurant: p.restaurant,
+        externalOrderId: p.order.externalOrderId,
+        amount: p.amount,
+        status: p.status,
+        createdAt: p.createdAt,
+        hoursWaiting: Math.floor((now - p.createdAt.getTime()) / (60 * 60 * 1000))
+      }))
+    };
+  }
+
   async statement(restaurantId: string | undefined, date: string | undefined) {
     if (!restaurantId) throw new BadRequestException('restaurantId is required');
     return this.prisma.runAsPlatform((tx) => buildDayStatement(tx, restaurantId, date));

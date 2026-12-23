@@ -31,6 +31,11 @@ export class PlatformPaymentsController {
     return this.platformPayments.attention();
   }
 
+  @Get('stale-pending')
+  stalePending() {
+    return this.platformPayments.stalePending();
+  }
+
   @Get('statement')
   statement(@Query('restaurantId') restaurantId?: string, @Query('date') date?: string) {
     return this.platformPayments.statement(restaurantId, date);

@@ -773,6 +773,16 @@ export interface PlatformPayment {
   refunds: PlatformPaymentRefund[];
 }
 
+export interface StalePendingPayment {
+  id: string;
+  restaurant: { id: string; name: string };
+  externalOrderId: string;
+  amount: number;
+  status: 'CREATED' | 'PENDING' | 'AUTHORIZED';
+  createdAt: string;
+  hoursWaiting: number;
+}
+
 export interface PlatformPaymentPage {
   rows: PlatformPayment[];
   total: number;
