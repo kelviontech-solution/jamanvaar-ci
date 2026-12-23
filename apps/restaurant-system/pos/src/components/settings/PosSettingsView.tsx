@@ -85,6 +85,14 @@ export const PosSettingsView: React.FC = () => {
 
   const currentLicense = LicenseRepository.getLicense();
   const currentTier = currentLicense.tier;
+  // security-audit (POS Phase 1 #5): db.license's shipped default (JAMANVAAR Traditional
+  // Dining, a sample licence key, ₹7,000 PRO, status ACTIVE) is placeholder seed data, not
+  // this restaurant's real subscription -- and nothing in the normal online activation/sync
+  // path (see cloudClient.ts's activatePosDevice) ever calls LicenseRepository.setVerifiedLicense
+  // to replace it, so a real terminal can show another restaurant's name indefinitely.
+  // verifiedAt is only ever set by a cryptographically verified write (ENT-001), so its
+  // absence is the one reliable signal that what's below has never been confirmed real.
+  const licenseIsVerified = !!currentLicense.verifiedAt;
 
   const handleScanPrinters = () => {
     setIsScanningPrinters(true);
@@ -1069,6 +1077,12 @@ ESC/POS Command Engine Verified OK
       {/* TAB 3: SUBSCRIPTION & LICENSE (OWNER & DEALER WORKFLOW) */}
       {activeSettingsTab === 'LICENSE' && (
         <div className="space-y-6">
+          {!licenseIsVerified && (
+            <div role="alert" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 text-xs font-bold space-y-1">
+              <p>⚠ Unverified subscription data. The details below have never been confirmed against this restaurant's real account — they may be placeholder values, including the restaurant name.</p>
+              <p className="font-normal">Contact support or re-run device activation to pull this terminal's real, verified plan.</p>
+            </div>
+          )}
           {/* Active License Details Card */}
           <div className="bg-white border border-jaman-border rounded-3xl p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -1081,8 +1095,8 @@ ESC/POS Command Engine Verified OK
                     <h2 className="text-lg font-black text-jaman-navy leading-tight">
                       {currentLicense.planName}
                     </h2>
-                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
-                      {currentLicense.status}
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${licenseIsVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {licenseIsVerified ? currentLicense.status : 'UNVERIFIED'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
