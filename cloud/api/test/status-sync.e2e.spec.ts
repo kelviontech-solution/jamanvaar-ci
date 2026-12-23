@@ -40,7 +40,7 @@ describe('restaurant / owner / subscription status stay in step', () => {
 
   it('suspending the restaurant suspends its subscription and shows the owner as suspended', async () => {
     expect((await owner()).status).toBe('ACTIVE');
-    await call('patch', `/api/v1/restaurants/${restaurantId}/suspend`);
+    await call('patch', `/api/v1/restaurants/${restaurantId}/suspend`).send({ reason: 'test suspension' });
     expect((await sub()).status).toBe('SUSPENDED');
     expect((await owner()).status).toBe('DISABLED');
   });

@@ -74,7 +74,7 @@ describe('Restaurant Admin session enforcement (BUG-089)', () => {
   });
 
   it('suspending the restaurant stops the existing session and its refresh, and reactivating restores them', async () => {
-    await platform('patch', `/api/v1/restaurants/${restaurantId}/suspend`);
+    await platform('patch', `/api/v1/restaurants/${restaurantId}/suspend`).send({ reason: 'test suspension' });
 
     const blocked = await tenant('/api/v1/tenant/me');
     expect(blocked.status).toBe(403);

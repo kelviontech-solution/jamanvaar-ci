@@ -489,7 +489,7 @@ export class RestaurantsService {
     });
   }
 
-  async setStatus(id: string, status: RestaurantStatus, actor: PlatformUser) {
+  async setStatus(id: string, status: RestaurantStatus, actor: PlatformUser, reason?: string) {
     return this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.restaurant.findFirst({ where: { id, deletedAt: null } });
       if (!existing) {
@@ -519,7 +519,9 @@ export class RestaurantsService {
           restaurantId: id,
           action: `RESTAURANT_${status}`,
           category: 'RESTAURANT',
-          details: { previousStatus: existing.status }
+          // security-audit medium: Suspend used to record no reason at all -- weak audit trail
+          // for an action that immediately blocks every terminal login, backup and order sync.
+          details: { previousStatus: existing.status, ...(reason ? { reason } : {}) }
         },
         tx
       );

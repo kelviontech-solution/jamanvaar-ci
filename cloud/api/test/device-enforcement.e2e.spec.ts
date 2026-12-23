@@ -146,7 +146,7 @@ describe('Device enforcement (BUG-049/059/068)', () => {
   });
 
   it('a suspended restaurant is refused with RESTAURANT_SUSPENDED', async () => {
-    await platform('patch', `/api/v1/restaurants/${restaurantId}/suspend`);
+    await platform('patch', `/api/v1/restaurants/${restaurantId}/suspend`).send({ reason: 'test suspension' });
     const blocked = await device('get', '/api/v1/orders/sync', kdsToken);
     expect(blocked.status).toBe(403);
     expect(blocked.body.code).toBe('RESTAURANT_SUSPENDED');

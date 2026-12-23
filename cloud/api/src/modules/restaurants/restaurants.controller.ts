@@ -5,6 +5,11 @@ import { createRestaurantSchema } from './dto/create-restaurant.dto';
 import { updateRestaurantSchema } from './dto/update-restaurant.dto';
 import { importMenuSchema, menuPermissionSchema } from './dto/import-menu.dto';
 import { deleteRestaurantSchema } from './dto/delete-restaurant.dto';
+import { z } from 'zod';
+
+// security-audit medium: Suspend used to take no reason at all, for an action that immediately
+// blocks every terminal login, backup and order sync across every branch.
+const suspendRestaurantSchema = z.object({ reason: z.string().trim().min(3, 'A reason is required').max(500) });
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
@@ -53,8 +58,13 @@ export class RestaurantsController {
   }
 
   @Patch(':id/suspend')
-  suspend(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
-    return this.restaurants.setStatus(id, 'SUSPENDED', actor);
+  @UsePipes(new ZodValidationPipe(suspendRestaurantSchema))
+  suspend(
+    @Param('id') id: string,
+    @Body() body: ReturnType<typeof suspendRestaurantSchema.parse>,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
+    return this.restaurants.setStatus(id, 'SUSPENDED', actor, body.reason);
   }
 
   @Patch(':id/reactivate')

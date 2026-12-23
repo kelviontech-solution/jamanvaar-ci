@@ -59,6 +59,8 @@ export function RestaurantsListPage() {
   const [editingRestaurant, setEditingRestaurant] = useState<RestaurantListItem | null>(null);
   const [confirmingStatusRestaurant, setConfirmingStatusRestaurant] = useState<RestaurantListItem | null>(null);
   const [statusActionPending, setStatusActionPending] = useState(false);
+  // security-audit medium: the backend now requires a reason to suspend (see restaurants.service.ts)
+  const [suspendReason, setSuspendReason] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
@@ -75,6 +77,10 @@ export function RestaurantsListPage() {
   const [bulkPlanModalOpen, setBulkPlanModalOpen] = useState(false);
   const [bulkPlans, setBulkPlans] = useState<Plan[] | null>(null);
   const [bulkTargetPlanId, setBulkTargetPlanId] = useState('');
+  // security-audit: "Bulk Suspend" fired with zero confirmation at all before this -- one click
+  // could suspend every restaurant currently selected, however many that is.
+  const [bulkSuspendModalOpen, setBulkSuspendModalOpen] = useState(false);
+  const [bulkSuspendReason, setBulkSuspendReason] = useState('');
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -207,13 +213,18 @@ export function RestaurantsListPage() {
     if (!confirmingStatusRestaurant) return;
     const { id, status } = confirmingStatusRestaurant;
     const actionPath = status === 'ACTIVE' ? 'suspend' : 'reactivate';
+    if (actionPath === 'suspend' && !suspendReason.trim()) {
+      showToast('A reason is required to suspend a restaurant.');
+      return;
+    }
     setStatusActionPending(true);
     try {
-      await api.patch(`/api/v1/restaurants/${id}/${actionPath}`);
+      await api.patch(`/api/v1/restaurants/${id}/${actionPath}`, actionPath === 'suspend' ? { reason: suspendReason.trim() } : undefined);
       showToast(
         `Restaurant "${confirmingStatusRestaurant.name}" was ${actionPath === 'suspend' ? 'suspended' : 'reactivated'} successfully`
       );
       setConfirmingStatusRestaurant(null);
+      setSuspendReason('');
       load();
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Failed to update restaurant status');
@@ -238,12 +249,12 @@ export function RestaurantsListPage() {
     );
   }
 
-  async function handleBulkAction(actionPath: 'suspend' | 'reactivate') {
+  async function handleBulkAction(actionPath: 'suspend' | 'reactivate', reason?: string) {
     const ids = Array.from(selectedIds);
     setBulkPending(true);
     try {
       const results = await Promise.allSettled(
-        ids.map((id) => api.patch(`/api/v1/restaurants/${id}/${actionPath}`))
+        ids.map((id) => api.patch(`/api/v1/restaurants/${id}/${actionPath}`, actionPath === 'suspend' ? { reason } : undefined))
       );
       const failed = results.filter((r) => r.status === 'rejected').length;
       showToast(
@@ -252,6 +263,8 @@ export function RestaurantsListPage() {
           : `${ids.length - failed} of ${ids.length} succeeded — ${failed} failed`
       );
       setSelectedIds(new Set());
+      setBulkSuspendModalOpen(false);
+      setBulkSuspendReason('');
       load();
     } finally {
       setBulkPending(false);
@@ -502,7 +515,7 @@ export function RestaurantsListPage() {
         <Button size="sm" variant="ghost" disabled={bulkPending || !canWrite} onClick={openBulkPlanModal}>
           Change Plan…
         </Button>
-        <Button size="sm" variant="danger" disabled={bulkPending || !canWrite} onClick={() => handleBulkAction('suspend')}>
+        <Button size="sm" variant="danger" disabled={bulkPending || !canWrite} onClick={() => setBulkSuspendModalOpen(true)}>
           Suspend Selected
         </Button>
         <Button size="sm" variant="primary" disabled={bulkPending || !canWrite} onClick={() => handleBulkAction('reactivate')}>
@@ -933,17 +946,30 @@ export function RestaurantsListPage() {
                 </ul>
               </div>
 
+              {confirmingStatusRestaurant.status === 'ACTIVE' && (
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Reason *</label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={suspendReason}
+                    onChange={(e) => setSuspendReason(e.target.value)}
+                    placeholder="e.g. Non-payment past the grace period — ticket #1234"
+                  />
+                </div>
+              )}
+
               <div className="confirmation-actions">
                 <Button
                   variant="ghost"
-                  onClick={() => setConfirmingStatusRestaurant(null)}
+                  onClick={() => { setConfirmingStatusRestaurant(null); setSuspendReason(''); }}
                   disabled={statusActionPending}
                 >
                   Cancel
                 </Button>
                 <Button
                   variant={confirmingStatusRestaurant.status === 'ACTIVE' ? 'danger' : 'primary'}
-                  disabled={statusActionPending}
+                  disabled={statusActionPending || (confirmingStatusRestaurant.status === 'ACTIVE' && !suspendReason.trim())}
                   onClick={handleConfirmStatusChange}
                 >
                   {statusActionPending
@@ -987,6 +1013,39 @@ export function RestaurantsListPage() {
               </Button>
               <Button variant="primary" disabled={bulkPending || !bulkTargetPlanId} onClick={handleBulkChangePlan}>
                 {bulkPending ? 'Changing…' : 'Change Plan'}
+              </Button>
+            </div>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Bulk Suspend Confirmation Modal */}
+      {bulkSuspendModalOpen && (
+        <ModalShell onClose={() => { setBulkSuspendModalOpen(false); setBulkSuspendReason(''); }} label={`Suspend ${selectedIds.size} restaurant(s)`} className="modal confirmation-dialog">
+          <div className="confirmation-body">
+            <div className="confirmation-icon-wrap is-danger">
+              <ShieldAlert className="w-6 h-6" />
+            </div>
+            <h2 className="confirmation-title">Suspend {selectedIds.size} selected restaurant(s)?</h2>
+            <p className="confirmation-desc" style={{ color: 'var(--jv-error-text)' }}>
+              This immediately blocks terminal logins, backups and order sync for every restaurant selected, all at once.
+            </p>
+            <div className="field" style={{ margin: 0 }}>
+              <label>Reason *</label>
+              <input
+                type="text"
+                autoFocus
+                value={bulkSuspendReason}
+                onChange={(e) => setBulkSuspendReason(e.target.value)}
+                placeholder="e.g. Batch non-payment review — ticket #1234"
+              />
+            </div>
+            <div className="confirmation-actions">
+              <Button variant="ghost" onClick={() => { setBulkSuspendModalOpen(false); setBulkSuspendReason(''); }} disabled={bulkPending}>
+                Cancel
+              </Button>
+              <Button variant="danger" disabled={bulkPending || !bulkSuspendReason.trim()} onClick={() => handleBulkAction('suspend', bulkSuspendReason.trim())}>
+                {bulkPending ? 'Suspending…' : `Suspend ${selectedIds.size} Restaurant(s)`}
               </Button>
             </div>
           </div>

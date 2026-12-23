@@ -396,9 +396,15 @@ export function RestaurantDetailPage() {
     title: string;
     message: React.ReactNode;
     tone?: 'danger' | 'primary';
+    confirmLabel?: string;
     action: () => Promise<void>;
   } | null>(null);
   const [actionPending, setActionPending] = useState(false);
+  // security-audit medium: Suspend used a generic "Confirm" button and had no reason field at
+  // all -- weak for an action that immediately blocks every terminal login, backup and order sync
+  // across every branch. ConfirmModal's message accepts any ReactNode, so the reason input is
+  // embedded directly in it rather than changing the shared dialog component for every caller.
+  const [suspendReason, setSuspendReason] = useState('');
 
   // Impersonate Owner: reason, pending state and the minted token (security-audit, see
   // handleImpersonateOwner above for why this is a dedicated reason-prompting modal plus a
@@ -524,18 +530,33 @@ export function RestaurantDetailPage() {
     if (!restaurant) return;
     const isActivating = restaurant.status === 'SUSPENDED';
     const actionVerb = isActivating ? 'reactivate' : 'suspend';
+    setSuspendReason('');
     setConfirmAction({
       title: `${isActivating ? 'Reactivate' : 'Suspend'} "${restaurant.name}"?`,
+      confirmLabel: isActivating ? 'Reactivate Restaurant' : 'Suspend Restaurant',
       message: isActivating ? (
         'Reactivating this restaurant will re-enable console logins, license certificates, and POS/Captain order syncing.'
       ) : (
-        <span style={{ color: 'var(--jv-error-text)' }}>
-          Suspending will immediately block all terminal logins, cloud backups, and order routing across all branches.
-        </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={{ color: 'var(--jv-error-text)' }}>
+            Suspending will immediately block all terminal logins, cloud backups, and order routing across all branches.
+          </span>
+          <div className="field" style={{ margin: 0 }}>
+            <label>Reason *</label>
+            <input
+              type="text"
+              autoFocus
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="e.g. Non-payment past the grace period — ticket #1234"
+            />
+          </div>
+        </div>
       ),
       tone: isActivating ? 'primary' : 'danger',
       action: async () => {
-        await api.patch(`/api/v1/restaurants/${restaurant.id}/${actionVerb}`);
+        if (!isActivating && !suspendReason.trim()) throw new Error('A reason is required to suspend this restaurant.');
+        await api.patch(`/api/v1/restaurants/${restaurant.id}/${actionVerb}`, isActivating ? undefined : { reason: suspendReason.trim() });
         showToast(`Restaurant ${isActivating ? 'reactivated' : 'suspended'}`);
         load();
       }
@@ -2784,6 +2805,7 @@ export function RestaurantDetailPage() {
           title={confirmAction.title}
           message={confirmAction.message}
           tone={confirmAction.tone}
+          confirmLabel={confirmAction.confirmLabel}
           isPending={actionPending}
           onConfirm={executeConfirmedAction}
           onClose={() => setConfirmAction(null)}

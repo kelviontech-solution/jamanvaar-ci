@@ -412,7 +412,7 @@ describe('QR ordering (SaaS)', () => {
       await platform('patch', `/api/v1/branches/${b}/activate`).send({});
       expect((await http().get(`/api/v1/public/qr/${t}`)).status).toBe(200);
 
-      await platform('patch', `/api/v1/restaurants/${r.id}/suspend`).send({});
+      await platform('patch', `/api/v1/restaurants/${r.id}/suspend`).send({ reason: 'test suspension' });
       const suspended = await http().get(`/api/v1/public/qr/${t}`);
       expect(suspended.status).toBe(410);
       expect(suspended.body.code).toBe('RESTAURANT_INACTIVE');

@@ -249,7 +249,7 @@ describe('Order sync bridge + suspension enforcement', () => {
   });
 
   it('suspending the restaurant blocks every device-authenticated request from its terminals', async () => {
-    const suspendRes = await authed('patch', `/api/v1/restaurants/${restaurantId}/suspend`, platformToken);
+    const suspendRes = await authed('patch', `/api/v1/restaurants/${restaurantId}/suspend`, platformToken).send({ reason: 'test suspension' });
     expect(suspendRes.status).toBe(200);
 
     const pushRes = await authed('post', '/api/v1/orders/sync', posToken).send({ events: [orderEvent('local-ord-3')] });

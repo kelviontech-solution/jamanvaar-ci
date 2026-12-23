@@ -250,7 +250,8 @@ describe('Restaurant management (Phase 1a)', () => {
 
     const suspendRes = await request(app.getHttpServer())
       .patch(`/api/v1/restaurants/${id}/suspend`)
-      .set('Authorization', `Bearer ${accessToken}`);
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ reason: 'test suspension' });
     expect(suspendRes.status).toBe(200);
     expect(suspendRes.body.status).toBe('SUSPENDED');
 
@@ -267,5 +268,13 @@ describe('Restaurant management (Phase 1a)', () => {
     expect(auditRows.map((r) => r.action)).toEqual(
       expect.arrayContaining(['RESTAURANT_CREATED', 'RESTAURANT_SUSPENDED', 'RESTAURANT_ACTIVE'])
     );
+  });
+
+  it('security-audit medium: refuses to suspend a restaurant with no reason given', async () => {
+    const id = createdRestaurantIds[0];
+    const res = await request(app.getHttpServer())
+      .patch(`/api/v1/restaurants/${id}/suspend`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(res.status).toBe(400);
   });
 });
