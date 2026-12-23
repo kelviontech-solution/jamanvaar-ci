@@ -652,7 +652,7 @@ export function AiAssistantPage() {
                   <th>Min Tier</th>
                   <th style={{ textAlign: 'center' }}>Priority</th>
                   <th style={{ textAlign: 'center' }}>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -692,7 +692,7 @@ export function AiAssistantPage() {
                         <span className="ai-slider" />
                       </label>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="col-actions" style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                         <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => openEditModal(q)} title={canWrite ? 'Edit Question' : "You don't have permission to edit questions"}>
                           <Edit2 className="w-3.5 h-3.5" />

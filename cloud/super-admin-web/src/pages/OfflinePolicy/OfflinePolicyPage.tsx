@@ -408,7 +408,7 @@ export function OfflinePolicyPage() {
                   <th style={{ padding: '12px 14px' }}>Security Signature</th>
                   <th style={{ padding: '12px 14px' }}>Validity Window</th>
                   <th style={{ padding: '12px 14px' }}>Status</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-bg)' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -446,7 +446,7 @@ export function OfflinePolicyPage() {
                         {ext.status}
                       </Badge>
                     </td>
-                    <td style={{ padding: '14px', textAlign: 'right' }}>
+                    <td style={{ padding: '14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-surface)', boxShadow: '-6px 0 6px -6px rgba(0,0,0,0.12)' }}>
                       {ext.status === 'ACTIVE' && (
                         <Button variant="ghost" size="sm" onClick={() => handleRevoke(ext.id)}>
                           <XCircle className="w-3.5 h-3.5 mr-1 text-red-500" /> Revoke

@@ -256,7 +256,7 @@ export function PlatformPaymentsDashboardPage() {
             <div className="data-table-container">
               <table className="data-table">
                 <thead>
-                  <tr><th>Restaurant</th><th>Order</th><th>Amount</th><th>Waiting</th><th>Actions</th></tr>
+                  <tr><th>Restaurant</th><th>Order</th><th>Amount</th><th>Waiting</th><th className="col-actions">Actions</th></tr>
                 </thead>
                 <tbody>
                   {attention.map((row) => (
@@ -265,7 +265,7 @@ export function PlatformPaymentsDashboardPage() {
                       <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{row.externalOrderId.slice(-10)}</td>
                       <td style={{ fontWeight: 700 }}>{formatRupees(row.amount)}</td>
                       <td>{row.minutesWaiting} min</td>
-                      <td>
+                      <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           <Button size="sm" variant="ghost" disabled={busy} onClick={() => handleMarkHandled(row)}>Mark handled</Button>
                           <Button size="sm" variant="danger" disabled={busy} onClick={() => { setRefundTarget(row); setRefundAmount((row.amount / 100).toFixed(2)); setRefundReason(''); setRefundPassword(''); }}>Refund</Button>

@@ -483,7 +483,7 @@ export function QrOrderingPage() {
                     <th>Reported today</th>
                     <th>Status</th>
                     <th>Last activity</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -642,7 +642,7 @@ export function QrOrderingPage() {
                         </td>
 
                         {/* Actions */}
-                        <td>
+                        <td className="col-actions">
                           <div className="row-actions">
                             <Button size="sm" variant="ghost" onClick={() => setPanelTarget({ row: r, tab: 'overview' })}>
                               <Eye className="w-3.5 h-3.5" />

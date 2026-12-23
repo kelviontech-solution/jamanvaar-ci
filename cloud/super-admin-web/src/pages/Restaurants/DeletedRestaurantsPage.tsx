@@ -112,7 +112,7 @@ export function DeletedRestaurantsPage() {
                     <th>Owner</th>
                     <th>Last plan</th>
                     <th>Deleted</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -127,7 +127,7 @@ export function DeletedRestaurantsPage() {
                       </td>
                       <td><Badge tone="neutral">{r.subscriptions?.[0]?.plan?.name ?? 'No plan'}</Badge></td>
                       <td style={{ fontSize: 12, color: 'var(--jv-text-secondary)' }}>{r.deletedAt ? new Date(r.deletedAt).toLocaleString('en-IN') : '—'}</td>
-                      <td>
+                      <td className="col-actions">
                         <div className="row-actions">
                           <Link to={`/restaurants/deleted/${r.id}`} className="btn btn-ghost btn-sm">View</Link>
                           <Button size="sm" variant="primary" disabled={!canWrite} onClick={() => setRestoreTarget(r)}>

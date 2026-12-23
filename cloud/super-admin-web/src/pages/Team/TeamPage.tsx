@@ -320,7 +320,7 @@ export function TeamPage() {
                   <th>Status</th>
                   <th>Last Login</th>
                   <th>Invited / Created</th>
-                  {canManage && <th style={{ textAlign: 'right' }}>Actions</th>}
+                  {canManage && <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -391,7 +391,7 @@ export function TeamPage() {
                       </td>
 
                       {canManage && (
-                        <td style={{ textAlign: 'right' }}>
+                        <td className="col-actions" style={{ textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             {u.status === 'PENDING_ACTIVATION' && (
                               <Button

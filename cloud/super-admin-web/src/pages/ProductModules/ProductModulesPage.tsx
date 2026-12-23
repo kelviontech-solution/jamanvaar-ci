@@ -149,7 +149,7 @@ export function ProductModulesPage() {
                     <th>Yearly (₹)</th>
                     <th>Applications</th>
                     <th>Status</th>
-                    <th>Actions</th>
+                    <th className="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -169,7 +169,7 @@ export function ProductModulesPage() {
                       <td style={{ fontFamily: 'monospace' }}>{m.priceYearly ? `₹${(m.priceYearly / 100).toLocaleString('en-IN')}` : '—'}</td>
                       <td style={{ fontSize: 12, color: 'var(--jv-text-secondary)' }}>{m.appCodes.join(', ')}</td>
                       <td><Badge tone={statusTone(m.status)} pulse={m.status === 'ACTIVE'}>{m.status}</Badge></td>
-                      <td>
+                      <td className="col-actions">
                         <div className="row-actions">
                           <Button size="sm" variant="ghost" disabled={!canWrite} onClick={() => setModal(m)}>Edit</Button>
                           <Button

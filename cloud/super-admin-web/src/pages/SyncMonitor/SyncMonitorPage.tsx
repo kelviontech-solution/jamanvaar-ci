@@ -283,7 +283,7 @@ export function SyncMonitorPage() {
                     <th style={{ padding: '12px 14px' }}>Reason</th>
                     <th style={{ padding: '12px 14px' }}>Status</th>
                     <th style={{ padding: '12px 14px' }}>Detected At</th>
-                    <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                    <th style={{ padding: '12px 14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-bg)' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -305,7 +305,7 @@ export function SyncMonitorPage() {
                       <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>
                         {new Date(c.createdAt).toLocaleString('en-IN')}
                       </td>
-                      <td style={{ padding: '14px', textAlign: 'right' }}>
+                      <td style={{ padding: '14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-surface)', boxShadow: '-6px 0 6px -6px rgba(0,0,0,0.12)' }}>
                         <Button
                           variant="accent"
                           size="sm"

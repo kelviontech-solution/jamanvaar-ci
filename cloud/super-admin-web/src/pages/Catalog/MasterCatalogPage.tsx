@@ -603,7 +603,7 @@ export function MasterCatalogPage() {
                   <th style={{ padding: '12px 14px' }}>Suggested Base Price</th>
                   <th style={{ padding: '12px 14px' }}>Prep Time</th>
                   <th style={{ padding: '12px 14px' }}>Franchise Adoptions</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-bg)' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -653,7 +653,7 @@ export function MasterCatalogPage() {
                           {dish._count?.syndications ?? 0} outlets
                         </span>
                       </td>
-                      <td style={{ padding: '14px', textAlign: 'right' }}>
+                      <td style={{ padding: '14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-surface)', boxShadow: '-6px 0 6px -6px rgba(0,0,0,0.12)' }}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                           <Button variant="ghost" size="sm" onClick={() => handleOpenEditModal(dish)}>
                             <Edit2 className="w-3.5 h-3.5" />

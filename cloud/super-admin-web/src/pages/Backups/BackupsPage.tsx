@@ -437,7 +437,7 @@ export function BackupsPage() {
                   <th>Status</th>
                   <th>Integrity</th>
                   <th>Encryption</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -495,7 +495,7 @@ export function BackupsPage() {
                             since it was taken would make the aggregate banner above misleading for it. */}
                         <Badge tone={b.encrypted ? 'success' : 'error'}>{b.encrypted ? 'Encrypted' : 'Not encrypted'}</Badge>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className="col-actions" style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <Button
                             variant="ghost"

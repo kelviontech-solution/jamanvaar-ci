@@ -138,7 +138,7 @@ export function SandboxesPage() {
                   <th style={{ padding: '12px 14px' }}>Environment Key</th>
                   <th style={{ padding: '12px 14px' }}>Expiry</th>
                   <th style={{ padding: '12px 14px' }}>Status</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-bg)' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -164,7 +164,7 @@ export function SandboxesPage() {
                         {sbx.status}
                       </Badge>
                     </td>
-                    <td style={{ padding: '14px', textAlign: 'right' }}>
+                    <td style={{ padding: '14px', textAlign: 'right', position: 'sticky', right: 0, background: 'var(--jv-surface)', boxShadow: '-6px 0 6px -6px rgba(0,0,0,0.12)' }}>
                       <Button variant="ghost" size="sm" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to delete snapshots"} onClick={() => setDeleteTarget(sbx)}>
                         <Trash2 className="w-3.5 h-3.5 mr-1 text-red-500" /> Delete
                       </Button>
