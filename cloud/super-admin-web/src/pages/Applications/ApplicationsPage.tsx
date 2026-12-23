@@ -363,7 +363,7 @@ export function ApplicationsPage() {
                           <span>
                             <strong>v{rel.version}</strong> ({rel.channel})
                           </span>
-                          <span>{new Date(rel.releasedAt).toLocaleDateString()}</span>
+                          <span>{new Date(rel.releasedAt).toLocaleDateString('en-IN')}</span>
                           <span>{rel.status ?? 'PUBLISHED'} · {rel.artifactVerifiedAt ? 'Artifact verified' : 'Legacy metadata'}</span>
                           {rel.channel === 'BETA' && rel.status !== 'PAUSED' && <button type="button" className="btn btn-ghost btn-sm" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to promote releases"} onClick={async () => {
                             if (!(await confirm({ title: `Promote version ${rel.version} to STABLE?`, message: 'This makes the same already-verified artifact available on the STABLE channel — no new upload. It does not affect devices already on BETA.', confirmLabel: 'Promote to STABLE' }))) return;

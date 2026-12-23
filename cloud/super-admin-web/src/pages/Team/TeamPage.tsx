@@ -381,13 +381,13 @@ export function TeamPage() {
                       </td>
 
                       <td style={{ fontSize: 13, color: 'var(--jv-text-secondary)' }}>
-                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Never'}
+                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-IN') : 'Never'}
                       </td>
 
                       <td style={{ fontSize: 13, color: 'var(--jv-text-secondary)' }}>
                         {u.invitedAt
-                          ? `Invited ${new Date(u.invitedAt).toLocaleDateString()}`
-                          : new Date(u.createdAt).toLocaleDateString()}
+                          ? `Invited ${new Date(u.invitedAt).toLocaleDateString('en-IN')}`
+                          : new Date(u.createdAt).toLocaleDateString('en-IN')}
                       </td>
 
                       {canManage && (

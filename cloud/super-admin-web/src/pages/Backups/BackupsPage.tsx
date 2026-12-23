@@ -325,7 +325,7 @@ export function BackupsPage() {
                   <div style={{ fontWeight: 700, marginBottom: 2 }}>{j.description}</div>
                   <div style={{ color: j.lastOk === false ? 'var(--jv-error-text)' : 'var(--jv-text-muted)' }}>
                     {j.lastRunAt
-                      ? `Last ran ${new Date(j.lastRunAt).toLocaleString()} — ${j.lastOk ? 'OK' : `Failed: ${j.lastError ?? 'unknown error'}`}`
+                      ? `Last ran ${new Date(j.lastRunAt).toLocaleString('en-IN')} — ${j.lastOk ? 'OK' : `Failed: ${j.lastError ?? 'unknown error'}`}`
                       : 'Has not run yet since this server started'}
                   </div>
                   <div style={{ color: 'var(--jv-text-light)', marginTop: 2 }}>Checked every 15 minutes; runs when due.</div>
@@ -478,7 +478,7 @@ export function BackupsPage() {
                       </td>
                       <td className="font-mono text-sm">{formatBytes(b.sizeBytes)}</td>
                       <td className="text-secondary text-sm">
-                        {new Date(b.createdAt).toLocaleString()}
+                        {new Date(b.createdAt).toLocaleString('en-IN')}
                       </td>
                       <td>
                         <Badge tone={b.status === 'COMPLETED' ? 'success' : 'error'}>
@@ -618,7 +618,7 @@ export function BackupsPage() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ color: 'var(--jv-text-muted)' }}>Backup taken:</span>
-                  <span>{new Date(restoreModalTarget.createdAt).toLocaleString()}</span>
+                  <span>{new Date(restoreModalTarget.createdAt).toLocaleString('en-IN')}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                   <span style={{ color: 'var(--jv-text-muted)' }}>Size (compressed):</span>

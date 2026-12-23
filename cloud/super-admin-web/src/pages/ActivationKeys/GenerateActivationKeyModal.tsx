@@ -131,11 +131,11 @@ export function GenerateActivationKeyModal({
         {createdCode ? (
           <div className="modal-form">
             <p className="muted">
-              Enter this pairing code on the selected device — it can only be redeemed once, and isn't shown again.
+              Enter this activation code on the selected device — it can only be redeemed once, and isn't shown again.
             </p>
             <div className="activation-code-display">{createdCode}</div>
             <h3>Next: connect and verify</h3><p>Restaurant: {restaurants.find(r=>r.id===restaurantId)?.name || 'Selected restaurant'} | Branch: {branches.find(b=>b.id===branchId)?.name || 'Unassigned'} | Product: {deviceType==='ANY'?'Any licensed terminal':APP_CODE_LABELS[deviceType as AppCode]}</p>
-            <ol><li>Open the product on the device being connected.</li><li>Enter the restaurant ID and this pairing code on its activation screen.</li><li>Return to branch devices and refresh. A code being created is not proof that the device is connected.</li></ol>
+            <ol><li>Open the product on the device being connected.</li><li>Enter the restaurant ID and this activation code on its activation screen.</li><li>Return to branch devices and refresh. A code being created is not proof that the device is connected.</li></ol>
             {['POS_ADMIN','KIOSK_ADMIN','QR_ORDERING'].includes(deviceType)&&<a className="btn btn-ghost" href={RESTAURANT_ADMIN_URL} target="_blank" rel="noopener noreferrer">Open admin sign-in</a>}
             <Link className="btn btn-ghost" to={`/restaurants/${restaurantId}?tab=devices${branchId?'&branchId='+encodeURIComponent(branchId):''}`} onClick={onClose}>Check branch connection status</Link>
             {emailState === 'sent' && <p style={{ fontSize: 13, color: '#15803d' }}>Emailed to the restaurant owner on file.</p>}
@@ -214,7 +214,7 @@ export function GenerateActivationKeyModal({
                 style={{ fontSize: 13, color: '#991b1b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 12px', margin: '-4px 0 8px' }}
               >
                 <strong>{APP_CODE_LABELS[deviceType as AppCode]}</strong>{' '}
-                is unavailable for the selected restaurant or branch. Review Products & access, then return here. No pairing code will be issued while access is unavailable.
+                is unavailable for the selected restaurant or branch. Review Products & access, then return here. No activation code will be issued while access is unavailable.
               </div>
             )}
             <div className="form-grid">
@@ -253,7 +253,7 @@ export function GenerateActivationKeyModal({
                 Cancel
               </Button>
               <Button type="submit" variant="primary" disabled={submitting || !restaurantId || !branchId || appEnabled === false || (deviceType !== 'ANY' && (quotaLoading || !quotaPreview?.available))}>
-                {submitting ? 'Generating…' : 'Create pairing code'}
+                {submitting ? 'Generating…' : 'Create activation code'}
               </Button>
             </div>
           </form>

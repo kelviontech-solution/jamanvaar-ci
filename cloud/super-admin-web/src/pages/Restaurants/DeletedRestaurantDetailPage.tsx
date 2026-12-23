@@ -6,6 +6,7 @@ import { Badge, Button, Card, ConfirmModal, SkeletonTable } from '../../componen
 import { ArchiveRestore } from 'lucide-react';
 import '../../components/shared.css';
 import { useAuth } from '../../auth/AuthContext';
+import { formatIndianPhone } from '../../lib/formatPhone';
 
 interface DeletedRestaurantDetail extends RestaurantCore {
   branches: Branch[];
@@ -75,7 +76,7 @@ export function DeletedRestaurantDetailPage() {
           <h3 style={{ margin: '0 0 12px 0', fontSize: 14 }}>Details</h3>
           <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px', fontSize: 13 }}>
             <dt className="muted">Legal name</dt><dd>{restaurant.legalName ?? '—'}</dd>
-            <dt className="muted">Mobile</dt><dd>{restaurant.mobile ?? '—'}</dd>
+            <dt className="muted">Mobile</dt><dd>{formatIndianPhone(restaurant.mobile)}</dd>
             <dt className="muted">GSTIN</dt><dd>{restaurant.gstin ?? '—'}</dd>
             <dt className="muted">City</dt><dd>{restaurant.city ?? '—'}, {restaurant.state ?? '—'}</dd>
             <dt className="muted">Status before delete</dt><dd><Badge tone="neutral">{restaurant.status}</Badge></dd>

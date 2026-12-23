@@ -27,6 +27,7 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { exportRowsToCsv } from '../../lib/csvExport';
+import { formatIndianPhone } from '../../lib/formatPhone';
 import '../../components/card-grid.css';
 import '../../components/shared.css';
 
@@ -459,7 +460,7 @@ export function OwnersListPage() {
                   {o.phone && (
                     <div className="mgmt-card-info-item">
                       <Phone className="w-3 h-3" />
-                      <span>{o.phone}</span>
+                      <span>{formatIndianPhone(o.phone)}</span>
                     </div>
                   )}
                   <div className="mgmt-card-info-item">

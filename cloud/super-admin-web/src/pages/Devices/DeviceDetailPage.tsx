@@ -255,11 +255,11 @@ export function DeviceDetailPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--jv-border-subtle)', paddingBottom: 8 }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Registered On</span>
-              <span>{new Date(device.createdAt).toLocaleDateString()}</span>
+              <span>{new Date(device.createdAt).toLocaleDateString('en-IN')}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Activated At</span>
-              <span>{device.activatedAt ? new Date(device.activatedAt).toLocaleString() : 'Pending Activation'}</span>
+              <span>{device.activatedAt ? new Date(device.activatedAt).toLocaleString('en-IN') : 'Pending Activation'}</span>
             </div>
           </div>
         </Card>
@@ -269,11 +269,11 @@ export function DeviceDetailPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--jv-border-subtle)', paddingBottom: 8 }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Last Heartbeat</span>
-              <strong>{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleTimeString() : 'Never'}</strong>
+              <strong>{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleTimeString('en-IN') : 'Never'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--jv-border-subtle)', paddingBottom: 8 }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Last Successful Sync</span>
-              <span>{device.lastSyncAt ? new Date(device.lastSyncAt).toLocaleString() : 'Up to date'}</span>
+              <span>{device.lastSyncAt ? new Date(device.lastSyncAt).toLocaleString('en-IN') : 'Up to date'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--jv-border-subtle)', paddingBottom: 8 }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Pending Sync Queue</span>
@@ -283,7 +283,7 @@ export function DeviceDetailPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--jv-border-subtle)', paddingBottom: 8 }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Last Backup Created</span>
-              <span>{device.lastBackupAt ? new Date(device.lastBackupAt).toLocaleDateString() : 'None reported'}</span>
+              <span>{device.lastBackupAt ? new Date(device.lastBackupAt).toLocaleDateString('en-IN') : 'None reported'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--jv-text-muted)' }}>Reported Sync Status</span>
@@ -307,7 +307,7 @@ export function DeviceDetailPage() {
         )}
         {commands.some((c) => OPEN_COMMAND_STATUSES.has(c.status)) && !isOnline && (
           <div style={{ background: 'var(--jv-surface-muted, #f1f5f9)', border: '1px solid var(--jv-border-subtle)', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 12.5, color: 'var(--jv-text-muted)' }}>
-            This terminal is <strong>offline</strong> (last check-in {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'never'}). A command below waits in queue and is only marked executed once the terminal itself checks in and confirms it — it is not stuck, it is waiting on the device. Lock/Unlock take effect immediately regardless (enforced on every cloud request), independent of this row.
+            This terminal is <strong>offline</strong> (last check-in {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString('en-IN') : 'never'}). A command below waits in queue and is only marked executed once the terminal itself checks in and confirms it — it is not stuck, it is waiting on the device. Lock/Unlock take effect immediately regardless (enforced on every cloud request), independent of this row.
           </div>
         )}
         {commands.length === 0 ? (
@@ -354,10 +354,10 @@ export function DeviceDetailPage() {
                       )}
                     </td>
                     <td style={{ padding: '12px 14px', color: 'var(--jv-text-muted)' }}>
-                      {new Date(cmd.issuedAt).toLocaleString()}
+                      {new Date(cmd.issuedAt).toLocaleString('en-IN')}
                     </td>
                     <td style={{ padding: '12px 14px', color: 'var(--jv-text-muted)' }}>
-                      {cmd.executedAt ? new Date(cmd.executedAt).toLocaleTimeString() : '—'}
+                      {cmd.executedAt ? new Date(cmd.executedAt).toLocaleTimeString('en-IN') : '—'}
                     </td>
                     <td style={{ padding: '12px 14px', color: 'var(--jv-text-muted)' }}>
                       {cmd.errorMessage ? (

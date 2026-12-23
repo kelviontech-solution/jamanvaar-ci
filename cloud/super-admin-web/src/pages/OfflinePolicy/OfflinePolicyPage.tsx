@@ -341,7 +341,7 @@ export function OfflinePolicyPage() {
                 }}
               >
                 <span><strong>{d.restaurant?.name}</strong> ({d.type})</span>
-                <span style={{ color: 'var(--jv-accent-text)' }}>Last seen {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString() : 'Never'}</span>
+                <span style={{ color: 'var(--jv-accent-text)' }}>Last seen {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString('en-IN') : 'Never'}</span>
               </div>
             ))}
           </div>
@@ -375,7 +375,7 @@ export function OfflinePolicyPage() {
                 }}
               >
                 <span><strong>{d.restaurant?.name ?? 'Unknown'}</strong> ({d.name ?? d.type})</span>
-                <span style={{ color: 'var(--jv-error-text)' }}>Last seen {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString() : 'Never'}</span>
+                <span style={{ color: 'var(--jv-error-text)' }}>Last seen {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleDateString('en-IN') : 'Never'}</span>
               </div>
             ))}
             {lockedOffline.length > 12 && (
@@ -439,7 +439,7 @@ export function OfflinePolicyPage() {
                       </code>
                     </td>
                     <td style={{ padding: '14px', color: 'var(--jv-text-muted)', fontSize: 12 }}>
-                      Valid until {new Date(ext.validUntil).toLocaleDateString()}
+                      Valid until {new Date(ext.validUntil).toLocaleDateString('en-IN')}
                     </td>
                     <td style={{ padding: '14px' }}>
                       <Badge tone={ext.status === 'ACTIVE' ? 'success' : 'error'}>

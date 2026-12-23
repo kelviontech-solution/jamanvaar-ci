@@ -194,8 +194,8 @@ export function BranchLicensing({ branchId }: { branchId: string }) {
               {row.appCode} · Revision {row.revision}
             </strong>
             <p>
-              {row.enabled ? 'Enabled' : 'Disabled'} · {new Date(row.effectiveAt).toLocaleString()} · Device limit: {row.deviceQuota ?? 'Inherited'}
-              {row.expiresAt ? ` · Expires ${new Date(row.expiresAt).toLocaleString()}` : ''}
+              {row.enabled ? 'Enabled' : 'Disabled'} · {new Date(row.effectiveAt).toLocaleString('en-IN')} · Device limit: {row.deviceQuota ?? 'Inherited'}
+              {row.expiresAt ? ` · Expires ${new Date(row.expiresAt).toLocaleString('en-IN')}` : ''}
             </p>
             {row.cancelledAt ? (
               <span>Cancelled</span>

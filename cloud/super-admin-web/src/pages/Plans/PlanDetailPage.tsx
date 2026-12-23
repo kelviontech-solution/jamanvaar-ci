@@ -181,7 +181,7 @@ export function PlanDetailPage() {
                     <td>
                       <Badge tone={statusTone(s.status)}>{s.status}</Badge>
                     </td>
-                    <td>{new Date(s.expiresAt).toLocaleDateString()}</td>
+                    <td>{new Date(s.expiresAt).toLocaleDateString('en-IN')}</td>
                   </tr>
                 ))}
               </tbody>

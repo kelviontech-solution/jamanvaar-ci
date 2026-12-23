@@ -51,6 +51,7 @@ import { RestaurantHealthPage } from '../pages/RestaurantHealth/RestaurantHealth
 import { AnnouncementsPage } from '../pages/Announcements/AnnouncementsPage';
 import { IncidentsPage } from '../pages/Incidents/IncidentsPage';
 import { MarginsPage } from '../pages/Margins/MarginsPage';
+import { NotFoundPage } from '../pages/NotFound/NotFoundPage';
 
 /** Wraps a page element so a render crash on this one route can't blank the whole console. */
 function page(name: string, element: JSX.Element) {
@@ -120,10 +121,10 @@ export function App() {
               <Route path="/system-health" element={page('SystemHealth', <SystemHealthPage />)} />
               <Route path="/settings/platform" element={page('PlatformSettings', <PlatformSettingsPage />)} />
               <Route path="/profile" element={page('Profile', <ProfilePage />)} />
-              {/* Any other unmatched path while authenticated — back to the
-                  dashboard rather than a bare "No routes matched" console
-                  warning and a blank page. */}
-              <Route path="*" element={<Navigate to="/" replace />} />
+              {/* security-audit: this used to silently redirect to the Dashboard, indistinguishable
+                  from the Dashboard being what was actually asked for — a stale bookmark, a typo
+                  or a broken link looked like it worked. Shows a real "Page not found" instead. */}
+              <Route path="*" element={page('NotFound', <NotFoundPage />)} />
             </Route>
           </Routes>
         </AuthProvider>

@@ -245,7 +245,7 @@ export function SyncMonitorPage() {
                         {(log.payloadSize / 1024).toFixed(1)} KB
                       </td>
                       <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>
-                        {new Date(log.timestamp).toLocaleTimeString()}
+                        {new Date(log.timestamp).toLocaleTimeString('en-IN')}
                       </td>
                     </tr>
                   ))}
@@ -302,7 +302,7 @@ export function SyncMonitorPage() {
                         </Badge>
                       </td>
                       <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>
-                        {new Date(c.createdAt).toLocaleString()}
+                        {new Date(c.createdAt).toLocaleString('en-IN')}
                       </td>
                       <td style={{ padding: '14px', textAlign: 'right' }}>
                         <Button
@@ -386,7 +386,7 @@ export function SyncMonitorPage() {
             {selectedConflict.resolution !== 'PENDING' ? (
               <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: 12, fontSize: 13 }}>
                 <strong>Already resolved:</strong> {selectedConflict.resolution}
-                {selectedConflict.resolvedAt && ` on ${new Date(selectedConflict.resolvedAt).toLocaleString()}`}. A resolved conflict cannot be resolved again.
+                {selectedConflict.resolvedAt && ` on ${new Date(selectedConflict.resolvedAt).toLocaleString('en-IN')}`}. A resolved conflict cannot be resolved again.
               </div>
             ) : (
               <div>

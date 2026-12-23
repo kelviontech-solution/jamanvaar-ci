@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import type { TenantUser, ActivationKey, AuditLogPage, Branch, RestaurantDetail } from '../../api/types';
+import { formatIndianPhone } from '../../lib/formatPhone';
 import {
   Badge,
   Button,
@@ -209,7 +210,7 @@ export function OwnerDetailPage() {
                 {owner.phone && (
                   <span className="detail-page-meta-item">
                     <Phone className="w-3.5 h-3.5" />
-                    {owner.phone}
+                    {formatIndianPhone(owner.phone)}
                   </span>
                 )}
                 <CopyButton text={owner.id} label={owner.id.slice(0, 8) + '...'} title="Copy owner ID" />
@@ -298,7 +299,7 @@ export function OwnerDetailPage() {
                 </div>
                 <div className="detail-info-item">
                   <span className="detail-info-label">Phone</span>
-                  <span className="detail-info-value">{owner.phone || '—'}</span>
+                  <span className="detail-info-value">{formatIndianPhone(owner.phone)}</span>
                 </div>
                 <div className="detail-info-item">
                   <span className="detail-info-label">Account Status</span>

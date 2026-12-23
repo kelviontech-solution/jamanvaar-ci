@@ -489,7 +489,7 @@ export function SupportPage() {
                         <strong>{a.action}</strong> ({a.category})
                       </span>
                       <span style={{ color: 'var(--jv-text-muted)' }}>
-                        {new Date(a.createdAt).toLocaleString()}
+                        {new Date(a.createdAt).toLocaleString('en-IN')}
                       </span>
                     </div>
                   ))}

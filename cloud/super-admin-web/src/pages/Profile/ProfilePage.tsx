@@ -176,9 +176,9 @@ export function ProfilePage() {
                     </td>
                     <td>{s.ip ?? '—'}</td>
                     <td>{s.location ?? '—'}</td>
-                    <td>{new Date(s.startedAt).toLocaleString()}</td>
-                    <td>{new Date(s.lastActiveAt).toLocaleString()}</td>
-                    <td>{new Date(s.expiresAt).toLocaleString()}</td>
+                    <td>{new Date(s.startedAt).toLocaleString('en-IN')}</td>
+                    <td>{new Date(s.lastActiveAt).toLocaleString('en-IN')}</td>
+                    <td>{new Date(s.expiresAt).toLocaleString('en-IN')}</td>
                     <td>
                       <Button variant="danger" onClick={() => setConfirmTarget(s)}>
                         {s.current ? 'Sign out' : 'Revoke'}

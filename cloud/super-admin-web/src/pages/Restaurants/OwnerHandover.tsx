@@ -46,7 +46,7 @@ Owner workspace: ${login || 'Check branch product access first'}
 Included products: ${products.map((product) => APP_CODE_LABELS[product.appCode]).join(', ')}
 Channel tests: ${tested ? 'Recorded' : 'Still required'}
 Branch handover: ${accepted ? 'Acknowledged' : 'Awaiting acknowledgement'}
-Use your own owner login. No passwords or pairing codes are included in this summary.`;
+Use your own owner login. No passwords or activation codes are included in this summary.`;
   const actions = [
     {
       task: task === 'tables' ? 'tables' : 'acceptance',

@@ -35,6 +35,7 @@ import {
 } from '../../components/ui';
 import { formatAuditEvent } from '../../lib/auditFormatter';
 import { exportRowsToCsv } from '../../lib/csvExport';
+import { formatIndianPhone } from '../../lib/formatPhone';
 import '../../components/shared.css';
 import './restaurants.css';
 import { parseMenuCsv, type MenuCsvEntity } from '../../lib/menuCsv';
@@ -1019,7 +1020,7 @@ export function RestaurantDetailPage() {
                   )}
                 </dd>
                 <dt>Registered Mobile</dt>
-                <dd>{restaurant.mobile || '—'}</dd>
+                <dd>{formatIndianPhone(restaurant.mobile)}</dd>
                 <dt>Legal Name</dt>
                 <dd>{restaurant.legalName || '—'}</dd>
                 <dt>GSTIN</dt>
@@ -1249,7 +1250,7 @@ export function RestaurantDetailPage() {
                 </div>
                 <div>
                   <span className="muted" style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700 }}>Phone</span>
-                  <div style={{ fontSize: 14, marginTop: 2 }}>{owner.phone || '—'}</div>
+                  <div style={{ fontSize: 14, marginTop: 2 }}>{formatIndianPhone(owner.phone)}</div>
                 </div>
                 <div>
                   <span className="muted" style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700 }}>Account Status</span>
@@ -1328,7 +1329,7 @@ export function RestaurantDetailPage() {
                     </td>
                     <td><Badge tone={u.role === 'OWNER' ? 'gold' : 'neutral'}>{u.role}</Badge></td>
                     <td><Badge tone={statusTone(u.status)}>{u.status}</Badge></td>
-                    <td>{u.phone || '—'}</td>
+                    <td>{formatIndianPhone(u.phone)}</td>
                     <td>{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                     <td>
                       <Button
@@ -1827,7 +1828,9 @@ export function RestaurantDetailPage() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <KeyRound className="w-4 h-4 text-orange-600" />
-                  <span>Pairing codes for this branch ({restaurant.activationKeys.filter(k=>k.branchId===branchId).length})</span>
+                  {/* security-audit: same entity as "Activation Keys" elsewhere on this page --
+                      "pairing codes" was a second name for it, not a different thing. */}
+                  <span>Activation keys for this branch ({restaurant.activationKeys.filter(k=>k.branchId===branchId).length})</span>
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--jv-text-muted)', marginTop: 4 }}>
                   Use these keys to onboard and bind terminals (Restaurant Admin, POS Counter, Captain Tablet, KDS).

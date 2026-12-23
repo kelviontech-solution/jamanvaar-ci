@@ -443,7 +443,7 @@ export function ReportsPage() {
                             </Badge>
                           </td>
                           <td className="text-secondary text-sm">
-                            {new Date(inv.issuedAt).toLocaleDateString()}
+                            {new Date(inv.issuedAt).toLocaleDateString('en-IN')}
                           </td>
                         </tr>
                       ))}
@@ -506,7 +506,7 @@ export function ReportsPage() {
                             </Badge>
                           </td>
                           <td className="text-secondary text-sm">
-                            {new Date(r.createdAt).toLocaleDateString()}
+                            {new Date(r.createdAt).toLocaleDateString('en-IN')}
                           </td>
                         </tr>
                       ))}
@@ -578,7 +578,7 @@ export function ReportsPage() {
                               </Badge>
                             </td>
                             <td className="text-secondary text-xs">
-                              {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Never'}
+                              {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString('en-IN') : 'Never'}
                             </td>
                           </tr>
                         ))
@@ -637,10 +637,10 @@ export function ReportsPage() {
                             </Badge>
                           </td>
                           <td className="text-secondary text-sm">
-                            {new Date(s.startDate).toLocaleDateString()}
+                            {new Date(s.startDate).toLocaleDateString('en-IN')}
                           </td>
                           <td className="text-secondary text-sm">
-                            {new Date(s.expiresAt).toLocaleDateString()}
+                            {new Date(s.expiresAt).toLocaleDateString('en-IN')}
                           </td>
                         </tr>
                       ))}

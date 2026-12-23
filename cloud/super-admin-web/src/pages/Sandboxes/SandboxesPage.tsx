@@ -157,7 +157,7 @@ export function SandboxesPage() {
                       </code>
                     </td>
                     <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>
-                      {new Date(sbx.expiresAt).toLocaleDateString()}
+                      {new Date(sbx.expiresAt).toLocaleDateString('en-IN')}
                     </td>
                     <td style={{ padding: '14px' }}>
                       <Badge tone={sbx.status === 'ACTIVE' ? 'success' : 'neutral'}>
