@@ -96,9 +96,15 @@ export class PlatformPaymentsService {
         ...(filters.status ? { status: filters.status } : {}),
         ...(filters.from || filters.to ? { createdAt: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } } : {})
       };
+      // security-audit: this used to exclude REFUND_PENDING while RestaurantPayoutsService's own
+      // "gross collection" (collectionSummary's `captured` filter) included it -- the same money,
+      // reported as two different totals depending on which admin screen showed it. A pending
+      // refund request means money was collected from the customer and a refund has been asked
+      // for but not yet processed; it did not reverse the collection, so it belongs in gross
+      // volume the same way PARTIALLY_REFUNDED/REFUNDED (already-processed refunds) do.
       const [successAgg, refundAgg, statusCounts] = await Promise.all([
         tx.paymentTransaction.aggregate({
-          where: { ...where, status: { in: ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
+          where: { ...where, status: { in: ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED', 'REFUND_PENDING'] } },
           _sum: { amount: true, platformAmount: true, restaurantAmount: true },
           _count: true
         }),
