@@ -1247,11 +1247,12 @@ export function RestaurantDetailPage() {
                   </button>
                 </div>
                 <p style={{ fontSize: '0.78rem', color: 'var(--jv-text-secondary)', margin: 0 }}>
-                  A real, valid tenant access token for <strong>{impersonationResult.ownerEmail}</strong>, expiring at{' '}
-                  {new Date(impersonationResult.expiresAt).toLocaleTimeString('en-IN')}. Use it as a Bearer token
-                  against tenant-scoped endpoints (Postman/devtools) or paste it manually into{' '}
-                  {RESTAURANT_ADMIN_URL} — it is never put in a URL, so it cannot leak via browser history, bookmarks
-                  or a screen share of the address bar. This action has been recorded in the audit log.
+                  A real, read-only tenant access token for <strong>{impersonationResult.ownerEmail}</strong>, expiring
+                  at {new Date(impersonationResult.expiresAt).toLocaleTimeString('en-IN')}. The server refuses any
+                  change made with it (orders, settings, staff — everything but viewing), so it is safe for inspection
+                  only. Use it as a Bearer token against tenant-scoped endpoints (Postman/devtools) or paste it
+                  manually into {RESTAURANT_ADMIN_URL} — it is never put in a URL, so it cannot leak via browser
+                  history, bookmarks or a screen share of the address bar. This action has been recorded in the audit log.
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input

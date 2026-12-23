@@ -58,6 +58,24 @@ export class TenantAuthGuard implements CanActivate {
     if (!payload.impersonatedBy) {
       const path = ((request as Request).originalUrl ?? '').split('?')[0];
       await assertSessionStillAllowed(this.prisma, payload.restaurantId, payload.did, { allowSuspended: path.startsWith('/api/v1/tenant/billing') });
+    } else {
+      // security-audit: an impersonation token was a real, fully writable owner session with no
+      // enforced limit beyond its own 15-minute expiry -- support could use it to place orders,
+      // change settings, add staff, anything the owner could do. It is meant to be read-only
+      // (inspection/troubleshooting), so every mutating request is refused here, not just in the UI.
+      // /tenant-auth/logout stays allowed so an "exit impersonation" action always works; it is a
+      // safe no-op for a token that never had a refresh session to revoke.
+      const method = request.method.toUpperCase();
+      const path = ((request as Request).originalUrl ?? '').split('?')[0];
+      const isSafeMethod = method === 'GET' || method === 'HEAD';
+      const isLogout = method === 'POST' && path === '/api/v1/tenant-auth/logout';
+      if (!isSafeMethod && !isLogout) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'IMPERSONATION_READ_ONLY',
+          message: 'This is a read-only impersonated session; it cannot make changes.'
+        });
+      }
     }
 
     let resourcePath = (request.originalUrl ?? request.url ?? '').split('?')[0];

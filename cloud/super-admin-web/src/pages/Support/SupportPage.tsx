@@ -351,11 +351,12 @@ export function SupportPage() {
                   </button>
                 </div>
                 <p style={{ fontSize: '0.78rem', color: 'var(--jv-text-secondary)', margin: '0 0 0.75rem' }}>
-                  A real, valid tenant access token for <strong>{impersonationResult.ownerEmail}</strong>, expiring at{' '}
-                  {new Date(impersonationResult.expiresAt).toLocaleTimeString('en-IN')}. This is an API-level debugging
-                  credential (use it as a Bearer token against tenant-scoped endpoints, e.g. via Postman or browser
-                  devtools) — it does not open a view of this restaurant's live local POS data, which never leaves that
-                  restaurant's own on-site device. This action has been recorded in the audit log.
+                  A real, read-only tenant access token for <strong>{impersonationResult.ownerEmail}</strong>, expiring
+                  at {new Date(impersonationResult.expiresAt).toLocaleTimeString('en-IN')}. The server refuses any
+                  change made with it (orders, settings, staff — everything but viewing). This is an API-level
+                  debugging credential (use it as a Bearer token against tenant-scoped endpoints, e.g. via Postman or
+                  browser devtools) — it does not open a view of this restaurant's live local POS data, which never
+                  leaves that restaurant's own on-site device. This action has been recorded in the audit log.
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
