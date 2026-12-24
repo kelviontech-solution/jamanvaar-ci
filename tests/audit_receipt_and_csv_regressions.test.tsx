@@ -52,7 +52,7 @@ describe('Browser audit financial regressions', () => {
     expect(preview.warnings.some(w => w.message.includes('misspelledcolumn'))).toBe(true);
   });
   it('generates a pending invoice using actual packaged PDFKit standard fonts', async () => {
-    const pdf = await buildReceiptPdfBuffer({restaurantName:'Audit Restaurant', legalName:null, gstin:null, fssaiNumber:null, address:null, externalOrderId:'pending-250', paidAt:null, method:'CASH_AT_COUNTER', lines:[{name:'Lunch',quantity:1,unitPrice:25000,lineTotal:25000}], subtotal:25000, taxAmount:0,totalAmount:25000, collectedAmount:0,outstandingAmount:25000});
+    const pdf = await buildReceiptPdfBuffer({restaurantName:'Audit Restaurant', legalName:null, gstin:null, fssaiNumber:null, address:null, billNumber:'pending-250', paidAt:null, method:'CASH_AT_COUNTER', lines:[{name:'Lunch',quantity:1,unitPrice:25000,lineTotal:25000}], subtotal:25000, taxAmount:0,totalAmount:25000, collectedAmount:0,outstandingAmount:25000});
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.length).toBeGreaterThan(1000);
   });

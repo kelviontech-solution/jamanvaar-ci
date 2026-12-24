@@ -14,15 +14,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
       - run: cargo install cargo-audit --version 0.22.2 --locked
-      # RUSTSEC-2026-0367/0368/0369: the zip crate's extract() path, pulled in transitively by
-      # tauri-plugin-updater (pinned to the zip ^4 line) to unpack signed update bundles. No 4.x
-      # release backports the fix and tauri-plugin-updater has not yet moved to zip >=9, so there
-      # is no compatible version to update to (confirmed via `cargo update -p zip --dry-run`,
-      # 2026-10-25). Exploiting these requires getting past the updater's own Ed25519 signature
-      # check first. Remove this ignore list once tauri-plugin-updater ships on a patched zip.
+      # RUSTSEC-2026-0367/0368/0369/0429/0545/0548: the zip crate's extract()/streaming-read path,
+      # pulled in transitively by tauri-plugin-updater (pinned to the zip ^4 line) to unpack signed
+      # update bundles. No 4.x release backports any of these fixes, and tauri-plugin-updater's only
+      # release on zip >=9 is 3.0.0-alpha.3 -- too early to put under a production signing-critical
+      # updater path. Confirmed via `cargo update -p zip --dry-run` that no compatible 4.x fix exists
+      # (last re-checked 2026-12-24, when -0429/-0545/-0548 were added to this list). Exploiting any
+      # of these requires getting past the updater's own Ed25519 signature check first. Remove this
+      # ignore list once tauri-plugin-updater ships a stable release on a patched zip.
       - name: Audit all native application lockfiles
         run: |
-          IGNORE="--ignore RUSTSEC-2026-0367 --ignore RUSTSEC-2026-0368 --ignore RUSTSEC-2026-0369"
+          IGNORE="--ignore RUSTSEC-2026-0367 --ignore RUSTSEC-2026-0368 --ignore RUSTSEC-2026-0369 --ignore RUSTSEC-2026-0429 --ignore RUSTSEC-2026-0545 --ignore RUSTSEC-2026-0548"
           cargo audit $IGNORE --file apps/restaurant-system/pos/src-tauri/Cargo.lock
           cargo audit $IGNORE --file apps/restaurant-system/pos-admin/src-tauri/Cargo.lock
           cargo audit $IGNORE --file apps/restaurant-system/captain/src-tauri/Cargo.lock

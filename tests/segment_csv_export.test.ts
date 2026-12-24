@@ -33,8 +33,8 @@ describe('buildCustomerExportCsv', () => {
 
   it('reflects marketing consent plainly', () => {
     const csv = buildCustomerExportCsv([
-      customer({ phone: '9000000004', name: 'Opted In', marketingConsent: { whatsapp: true } }),
-      customer({ phone: '9000000005', name: 'Declined', marketingConsent: { whatsapp: false } }),
+      customer({ phone: '9000000004', name: 'Opted In', marketingConsent: { email: true, whatsapp: true, source: 'POS_STAFF_ENTRY', at: '2026-12-01T00:00:00Z' } }),
+      customer({ phone: '9000000005', name: 'Declined', marketingConsent: { email: false, whatsapp: false, source: 'POS_STAFF_ENTRY', at: '2026-12-01T00:00:00Z' } }),
       customer({ phone: '9000000006', name: 'Never Asked' })
     ]);
     const lines = csv.split('\r\n');
