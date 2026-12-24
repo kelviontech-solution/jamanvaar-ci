@@ -17,7 +17,7 @@ import { getPaymentsSummary, type PaymentsSummary } from '../../cloud/cloudClien
 import { ReportExportService } from './reportExportService';
 import { ReportDesignSelectorModal } from './ReportDesignSelectorModal';
 import { ReportPreviewModal } from './ReportPreviewModal';
-import { CustomerReportPanel, InventoryReportPanel, LabourPanel, LossReportPanel, OwnerSummaryPanel, PrepTimePanel } from './OwnerInsightPanels';
+import { CustomerReportPanel, FoodCostPanel, InventoryReportPanel, LabourPanel, LossReportPanel, LoyaltyReportPanel, OwnerSummaryPanel, PrepTimePanel, PurchaseConsumptionPanel } from './OwnerInsightPanels';
 import { DonutChart } from '../charts/DonutChart';
 import { SalesTrendLineChart } from '../charts/SalesTrendLineChart';
 import { ReportKpiRow } from './ReportKpiRow';
@@ -104,11 +104,11 @@ const ALL_REPORTS: ReportDefinition[] = [
   // 6. INVENTORY
   { id: 'STOCK_MOVEMENT', category: 'INVENTORY', title: 'Stock Movement', subtitle: 'Daily raw material issues and stock deductions', icon: Package },
   { id: 'LOW_STOCK', category: 'INVENTORY', title: 'Low Stock Report', subtitle: 'Ingredients below minimum reorder threshold', icon: AlertTriangle, isPopular: true },
-  { id: 'INGREDIENT_USAGE', category: 'INVENTORY', title: 'Ingredient Usage', subtitle: 'Paneer, Butter, Ghee, Dairy & Spices consumed', icon: Package },
+  { id: 'INGREDIENT_USAGE', category: 'INVENTORY', title: 'Ingredient Usage', subtitle: 'Ingredients consumed by sales, waste and counts', icon: Package },
   { id: 'WASTE_REPORT', category: 'INVENTORY', title: 'Waste & Spoilage', subtitle: 'Expired or damaged inventory write-offs', icon: AlertTriangle },
-  { id: 'PURCHASE_VS_CONSUMPTION', category: 'INVENTORY', title: 'Purchase vs Consumption', subtitle: 'Vendor purchase orders vs actual plate yield', icon: TrendingUp },
+  { id: 'PURCHASE_VS_CONSUMPTION', category: 'INVENTORY', title: 'Purchase vs Consumption', subtitle: 'Goods received vs ingredients used', icon: TrendingUp },
   { id: 'MENU_FOOD_COST', category: 'INVENTORY', title: 'Menu Food Cost %', subtitle: 'Theoretical ingredient cost vs menu price', icon: DollarSign, isPopular: true },
-  { id: 'ESTIMATED_GROSS_MARGIN', category: 'INVENTORY', title: 'Estimated Gross Margin', subtitle: 'Gross margin after raw material deductions (65-72%)', icon: Sparkles }
+  { id: 'ESTIMATED_GROSS_MARGIN', category: 'INVENTORY', title: 'Estimated Gross Margin', subtitle: 'Gross margin after recipe ingredient cost', icon: Sparkles }
 ];
 
 const CATEGORY_TABS = [
@@ -327,6 +327,7 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
   const dishes = useMemo(() => {
     return ReportDataEngine.getDishPerformance(currentOrders);
   }, [currentOrders]);
+  const foodCostSummary = useMemo(() => ReportDataEngine.getFoodCostSummary(dishes), [dishes]);
 
   const categories = useMemo(() => {
     return ReportDataEngine.getCategoryPerformance(currentOrders);
@@ -371,6 +372,8 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
 
   const customerReport = useMemo(() => ReportDataEngine.getCustomerReport(currentOrders, dateRange), [currentOrders, dateRange]);
   const inventoryReport = useMemo(() => ReportDataEngine.getInventoryReport(dateRange), [dateRange]);
+  const purchaseConsumption = useMemo(() => ReportDataEngine.getPurchaseVsConsumption(dateRange), [dateRange, dbRevision]);
+  const loyaltyReport = useMemo(() => ReportDataEngine.getLoyaltyReport(dateRange), [dateRange, dbRevision]);
 
   // Active Report Details
   const activeReport = useMemo(() => {
@@ -1158,12 +1161,18 @@ export const ReportsDashboard: React.FC<ReportsDashboardProps> = ({ showToast, k
           {activeReportId === 'LABOUR_COST' && <LabourPanel range={dateRange} sales={summary.netSales.current} />}
           {activeReportId === 'KITCHEN_PREP_TIME' && <PrepTimePanel range={dateRange} />}
 
-          {['CUSTOMER_SALES', 'NEW_CUSTOMERS', 'RETURNING_CUSTOMERS', 'REPEAT_VISIT_RATE', 'CUSTOMER_LIFETIME_VALUE', 'AVG_CUSTOMER_SPEND', 'LOYALTY_POINTS'].includes(activeReportId) && (
+          {['CUSTOMER_SALES', 'NEW_CUSTOMERS', 'RETURNING_CUSTOMERS', 'REPEAT_VISIT_RATE', 'AVG_CUSTOMER_SPEND'].includes(activeReportId) && (
             <CustomerReportPanel report={customerReport} />
           )}
-          {['STOCK_MOVEMENT', 'LOW_STOCK', 'INGREDIENT_USAGE', 'WASTE_REPORT', 'PURCHASE_VS_CONSUMPTION', 'MENU_FOOD_COST', 'ESTIMATED_GROSS_MARGIN'].includes(activeReportId) && (
+          {activeReportId === 'CUSTOMER_LIFETIME_VALUE' && <CustomerReportPanel report={customerReport} mode="LIFETIME" />}
+          {activeReportId === 'LOYALTY_POINTS' && <LoyaltyReportPanel report={loyaltyReport} />}
+          {['STOCK_MOVEMENT', 'LOW_STOCK', 'WASTE_REPORT'].includes(activeReportId) && (
             <InventoryReportPanel report={inventoryReport} />
           )}
+          {(activeReportId === 'INGREDIENT_USAGE' || activeReportId === 'PURCHASE_VS_CONSUMPTION') && (
+            <PurchaseConsumptionPanel rows={purchaseConsumption} mode={activeReportId === 'INGREDIENT_USAGE' ? 'USAGE' : 'PURCHASE'} />
+          )}
+          {(activeReportId === 'MENU_FOOD_COST' || activeReportId === 'ESTIMATED_GROSS_MARGIN') && <FoodCostPanel summary={foodCostSummary} dishes={dishes} />}
 
           {/* 6. KITCHEN / OPERATIONS */}
           {(activeReportId === 'KITCHEN_PREP_TIME' || activeReportId === 'STATION_PERFORMANCE' || activeReportId === 'KOT_PERFORMANCE') && (

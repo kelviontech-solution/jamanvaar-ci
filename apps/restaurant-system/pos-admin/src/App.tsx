@@ -11,7 +11,7 @@ import { KioskWelcomeScreenPanel } from './components/settings/KioskWelcomeScree
 import { SettingsScopeNotice } from './components/settings/SettingsScopeNotice';
 import { KioskComboPanel } from './components/settings/KioskComboPanel';
 import React, { useEffect, useState, useMemo } from 'react';
-import { AuditRepository, CouponRepository, db, NotificationRepository, RestaurantIdentityRepository } from '@jamanvaar/database';
+import { AuditRepository, CouponRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository } from '@jamanvaar/database';
 import { NetworkStatusService } from '@jamanvaar/api';
 import { ImageCache, collectMenuImageUrls } from '@jamanvaar/utils';
 import { PosAdminLoginScreen } from './components/auth/PosAdminLoginScreen';
@@ -50,6 +50,7 @@ import {
 } from '@jamanvaar/ui';
 import { lanMeshSync } from '@jamanvaar/sync';
 import { useEntitlements, filterNavSections } from './hooks/useEntitlements';
+import { filterNavSectionsByPlan, planAllowsNavItem } from './navigation/navAccess';
 import { productNavSections } from './navSections';
 import { ADMIN_PRODUCTS, PRODUCT_PAGES, availableAdminProducts, ownerEntryPath, parseAdminRoute } from './adminProducts';
 import { requestQrLeave } from './components/qrconsole/useQrUnsavedChanges';
@@ -727,7 +728,7 @@ export default function PosAdminApp() {
             className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 motion-reduce:transition-none ${navOpen ? 'translate-x-0' : '-translate-x-full'} lg:static lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 bg-[#FAF8F5] lg:bg-[#FAF8F5]/95 backdrop-blur-md border-r border-[#EAE3D6] flex flex-col justify-between p-3.5 shrink-0 overflow-y-auto min-h-0 shadow-2xl lg:shadow-2xs select-none`}
           >
             <div className="space-y-4">
-              {filterNavSections(productNavSections(product), hasApp).map((grp) => {
+              {filterNavSectionsByPlan(filterNavSections(productNavSections(product), hasApp), LicenseRepository.getLicense().entitlements).map((grp) => {
                 const hasActiveTab = grp.items.some((it) => it.id === activeTab);
                 // A section holding the currently-open tab always shows,
                 // regardless of its remembered collapse state — you should
@@ -932,7 +933,10 @@ export default function PosAdminApp() {
             )}
 
             {/* TAB 8: INVENTORY & RECIPES */}
-            {activeTab === 'INVENTORY' && (<>
+            {(activeTab === 'INVENTORY' || activeTab === 'INVENTORY_CONTROL' || activeTab === 'CUSTOMERS') && !planAllowsNavItem(activeTab, LicenseRepository.getLicense().entitlements) && (
+              <div className="max-w-xl mx-auto mt-10 rounded-2xl border border-jaman-border bg-white p-6 text-center"><p className="font-bold text-jaman-navy">This section is not part of your current plan.</p><p className="text-sm text-slate-600 mt-1">Open Subscription Plans to see what your plan includes.</p></div>
+            )}
+            {activeTab === 'INVENTORY' && planAllowsNavItem('INVENTORY', LicenseRepository.getLicense().entitlements) && (<>
               {new URLSearchParams(location.search).get('returnTo') === 'purchasing' && <a href={`${location.pathname.startsWith('/kiosk-admin') ? '/kiosk-admin' : '/restaurant-admin'}/purchasing`} className="inline-block mb-3 rounded-xl border px-4 py-3 font-bold">Return to receiving goods</a>}
 
               <InventoryRecipesModule
@@ -962,7 +966,7 @@ export default function PosAdminApp() {
             )}
 
             {/* TAB 9: CUSTOMERS CRM */}
-            {activeTab === 'CUSTOMERS' && (
+            {activeTab === 'CUSTOMERS' && planAllowsNavItem('CUSTOMERS', LicenseRepository.getLicense().entitlements) && (
               <CustomersCrmModule
                 customers={customers}
                 orders={orders}
@@ -1218,7 +1222,7 @@ export default function PosAdminApp() {
               />
             )}
 
-            {activeTab === 'INVENTORY_CONTROL' && <InventoryControlModule showToast={showToast} />}
+            {activeTab === 'INVENTORY_CONTROL' && planAllowsNavItem('INVENTORY_CONTROL', LicenseRepository.getLicense().entitlements) && <InventoryControlModule showToast={showToast} />}
 
             {activeTab === 'SUPPORT' && <SupportTicketsModule showToast={showToast} />}
 

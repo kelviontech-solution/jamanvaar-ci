@@ -1,4 +1,4 @@
-import { MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, CustomerSync, FeedbackSync, ComplaintSync, SavedSegmentSync, LoyaltyTierSync, LoyaltyRewardSync, LoyaltyProgramSettingsSync, ShiftSync, CashMovementSync, ReservationSync, type CollectionSync } from '@jamanvaar/database';
+import { MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, CustomerSync, FeedbackSync, ComplaintSync, SavedSegmentSync, MarketingCampaignSync, CustomerCreditPaymentSync, LoyaltyTierSync, LoyaltyRewardSync, LoyaltyProgramSettingsSync, ShiftSync, CashMovementSync, ReservationSync, type CollectionSync } from '@jamanvaar/database';
 import { EntitySyncEngine } from './entity_sync';
 import { EndpointResolver } from './endpoint_resolver';
 
@@ -120,6 +120,20 @@ let savedSegmentInFlight: Promise<void> | null = null;
 export function syncSavedSegments(opts: { push: boolean }): Promise<void> {
   if (!savedSegmentInFlight) savedSegmentInFlight = syncCollection('CUSTOMER_SEGMENT', SavedSegmentSync, opts.push).finally(() => { savedSegmentInFlight = null; });
   return savedSegmentInFlight;
+}
+
+/** House Account settlements (C-04): recorded at Restaurant Admin or the counter. */
+let creditPaymentInFlight: Promise<void> | null = null;
+export function syncCustomerCreditPayments(opts: { push: boolean }): Promise<void> {
+  if (!creditPaymentInFlight) creditPaymentInFlight = syncCollection('CUSTOMER_CREDIT_PAYMENT', CustomerCreditPaymentSync, opts.push).finally(() => { creditPaymentInFlight = null; });
+  return creditPaymentInFlight;
+}
+
+/** Marketing campaigns: built and sent from Restaurant Admin only. */
+let campaignInFlight: Promise<void> | null = null;
+export function syncMarketingCampaigns(opts: { push: boolean }): Promise<void> {
+  if (!campaignInFlight) campaignInFlight = syncCollection('MARKETING_CAMPAIGN', MarketingCampaignSync, opts.push).finally(() => { campaignInFlight = null; });
+  return campaignInFlight;
 }
 
 /** Restaurant Admin configures these; POS and Captain only ever read them (see LoyaltyTierSync/LoyaltyRewardSync). */

@@ -3,7 +3,7 @@ import { PosLoyaltyRewards } from '../customers/PosLoyaltyRewards';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
 import { PaymentMethod, PaymentSplit } from '@jamanvaar/types';
-import { AuditRepository, OrderRepository, ShiftRepository } from '@jamanvaar/database';
+import { AuditRepository, CustomerCreditRepository, OrderRepository, ShiftRepository } from '@jamanvaar/database';
 import { formatINR, generateUUID } from '@jamanvaar/utils';
 import { sound, useDialogFocus, useConfirm } from '@jamanvaar/ui';
 import { useStaffLanguage } from '@jamanvaar/ui';
@@ -465,6 +465,12 @@ export const PosPaymentModal: React.FC = () => {
     if (usesHouseAccount && !selectedCustomer) {
       setErrorMessage('House Account requires a customer to be attached first — use "Attach Customer" on the cart.');
       return;
+    }
+    if (usesHouseAccount && selectedCustomer) {
+      // C-04: respect the customer's credit limit (none set = no limit, exactly as before).
+      const onAccount = activeEntries.filter(([channel]) => channel === 'HOUSE_ACCOUNT').reduce((sum, [, amt]) => sum + Number(amt), 0);
+      const check = CustomerCreditRepository.canCharge(selectedCustomer.phone, onAccount);
+      if (!check.ok) { setErrorMessage(check.reason ?? 'House Account is not available for this customer.'); return; }
     }
 
     let finalMethod: PaymentMethod = 'CASH';

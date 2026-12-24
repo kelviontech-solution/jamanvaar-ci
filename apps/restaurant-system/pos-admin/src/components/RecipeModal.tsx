@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { MenuItem, InventoryItem, Recipe, RecipeIngredient } from '@jamanvaar/types';
+import { MenuItem, InventoryItem, Recipe, RecipeIngredient, RecipeModifierIngredient } from '@jamanvaar/types';
 import { Modal, Button, useConfirm } from '@jamanvaar/ui';
-import { RecipeRepository, InventoryRepository, convertQuantity } from '@jamanvaar/database';
+import { RecipeRepository, InventoryRepository, convertQuantity, db } from '@jamanvaar/database';
+import { resolveModifierGroups } from '@jamanvaar/business';
 import { formatDate, formatTime } from '@jamanvaar/utils';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 import { Plus, Trash2, AlertTriangle, History } from 'lucide-react';
@@ -60,6 +61,9 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
 }) => {
   const [menuItemId, setMenuItemId] = useState('');
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>([]);
+  // I-01: per-option ingredient changes and size multipliers for this dish.
+  const [modifierIngredients, setModifierIngredients] = useState<RecipeModifierIngredient[]>([]);
+  const [sizeMultipliers, setSizeMultipliers] = useState<Record<string, number>>({});
   const [formError, setFormError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
@@ -69,9 +73,13 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
     if (recipeToEdit) {
       setMenuItemId(recipeToEdit.menuItemId);
       setIngredients([...recipeToEdit.ingredients]);
+      setModifierIngredients([...(recipeToEdit.modifierIngredients ?? [])]);
+      setSizeMultipliers({ ...(recipeToEdit.sizeMultipliers ?? {}) });
     } else {
       setMenuItemId(menuItems[0]?.id || '');
       setIngredients([]);
+      setModifierIngredients([]);
+      setSizeMultipliers({});
     }
   }, [recipeToEdit, menuItems, isOpen]);
 
@@ -117,6 +125,18 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
   };
 
   const selectedDish = menuItems.find((m) => m.id === menuItemId);
+  const dishModifierGroups = selectedDish ? resolveModifierGroups(selectedDish, db.modifierGroups) : [];
+  const setOptionIngredient = (optionId: string, optionName: string, patch: { inventoryItemId?: string; quantityPerPortion?: number } | null) => {
+    setModifierIngredients((prev) => {
+      const rest = prev.filter((m) => m.optionId !== optionId);
+      if (patch === null) return rest;
+      const current = prev.find((m) => m.optionId === optionId);
+      const itemId = patch.inventoryItemId ?? current?.inventoryItemId ?? inventoryItems[0]?.id;
+      const inv = inventoryItems.find((i) => i.id === itemId);
+      if (!inv) return prev;
+      return [...rest, { optionId, optionName, inventoryItemId: inv.id, inventoryItemName: inv.name, unit: inv.unit, quantityPerPortion: patch.quantityPerPortion ?? current?.quantityPerPortion ?? 0 }];
+    });
+  };
 
   // Compute calculated portion cost based on ingredients
   const calculatedCost = ingredients.reduce((sum, ing) => {
@@ -163,6 +183,8 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
       menuItemId,
       menuItemName: dish.name,
       ingredients,
+      modifierIngredients: modifierIngredients.filter((m) => m.quantityPerPortion !== 0 && dishModifierGroups.some((g) => g.options.some((o) => o.id === m.optionId))),
+      sizeMultipliers,
       isActive: true
     }, getCurrentAdminName());
 
@@ -284,6 +306,45 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* I-01: add-ons and sizes that change what one portion uses */}
+        {dishModifierGroups.some((g) => g.options.length > 0) && inventoryItems.length > 0 && (
+          <div className="space-y-2" data-testid="recipe-modifiers">
+            <h4 className="text-xs font-bold text-jaman-navy uppercase tracking-wide">Add-ons and sizes</h4>
+            <p className="text-[11px] text-slate-500">Optional. A size scales the whole recipe (Large = 1.5). An add-on adds an amount (Extra cheese +0.03 kg); use a negative amount for a removal (No onion -0.02 kg).</p>
+            {dishModifierGroups.map((group) => (
+              <div key={group.id} className="p-2.5 rounded-xl border border-jaman-border bg-white space-y-1.5">
+                <p className="text-[11px] font-bold uppercase text-slate-500">{group.name}{group.kind === 'SIZE' ? ' (size)' : ''}</p>
+                {group.options.map((opt) => {
+                  const mapped = modifierIngredients.find((m) => m.optionId === opt.id);
+                  return (
+                    <div key={opt.id} className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="w-32 font-semibold text-jaman-navy truncate" title={opt.name}>{opt.name}</span>
+                      {group.kind === 'SIZE' ? (
+                        <label className="flex items-center gap-1">x
+                          <input type="number" step="0.05" min="0" aria-label={`Size multiplier for ${opt.name}`} value={sizeMultipliers[opt.id] ?? ''} placeholder="1"
+                            onChange={(e) => setSizeMultipliers((prev) => { const next = { ...prev }; const v = parseFloat(e.target.value); if (e.target.value === '' || !(v > 0)) delete next[opt.id]; else next[opt.id] = v; return next; })}
+                            className="w-20 px-2 py-1 border border-jaman-border rounded-lg font-mono" />
+                        </label>
+                      ) : mapped ? (
+                        <>
+                          <select aria-label={`Ingredient for ${opt.name}`} value={mapped.inventoryItemId} onChange={(e) => setOptionIngredient(opt.id, opt.name, { inventoryItemId: e.target.value })} className="px-2 py-1 border border-jaman-border rounded-lg">
+                            {inventoryItems.map((inv) => <option key={inv.id} value={inv.id}>{inv.name} ({inv.unit})</option>)}
+                          </select>
+                          <input type="number" step="0.001" aria-label={`Amount for ${opt.name}`} value={mapped.quantityPerPortion} onChange={(e) => setOptionIngredient(opt.id, opt.name, { quantityPerPortion: parseFloat(e.target.value) || 0 })} className="w-24 px-2 py-1 border border-jaman-border rounded-lg font-mono" />
+                          <span className="text-slate-500">{mapped.unit}</span>
+                          <button type="button" onClick={() => setOptionIngredient(opt.id, opt.name, null)} className="p-1 text-rose-500" aria-label={`Remove ingredient for ${opt.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setOptionIngredient(opt.id, opt.name, {})} className="text-brand font-bold flex items-center gap-1"><Plus className="w-3 h-3" /> Link an ingredient</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Cost vs Price Summary Ribbon */}
         {selectedDish && (

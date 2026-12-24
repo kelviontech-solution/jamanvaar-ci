@@ -10,7 +10,7 @@ import { KeyValueStore } from './key_value_store';
 import { PaymentPolicy } from './payment_policy';
 import { getTerminalId } from './terminal_identity';
 import { NumberAllocator } from './number_allocator';
-import { Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, SavedCustomerSegment, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem, Warehouse, InventorySettings, InventoryUnitDefinition } from '@jamanvaar/types';
+import { CustomerCreditPayment, Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, SavedCustomerSegment, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem, Warehouse, InventorySettings, InventoryUnitDefinition } from '@jamanvaar/types';
 import { getOrderTenders, splitsMatchTotal } from './tender';
 import { generateOrderNumber, generateUUID, normalizeIndianPhone, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage } from '@jamanvaar/utils';
 import { db } from './db';
@@ -20,7 +20,7 @@ import { kitchenRank, resolveKitchenState, deriveTicketStatus } from './kitchen_
 import { TableSync } from './table_sync';
 import { canMoveTable } from './table_state';
 import { MenuItemSync, CategorySync, ComboSync, CouponSync, CustomerSync, LoyaltyTierSync, LoyaltyRewardSync } from './collection_sync';
-import { InventoryItemSync, RecipeSync, SupplierSync } from './inventory_sync';
+import { InventoryItemSync, RecipeSync, SupplierSync, GoodsReceiptSync, PurchaseOrderSync, StockCountSync, PurchaseReturnSync, SupplierPaymentSync } from './inventory_sync';
 import { DEFAULT_KIOSK_DISPLAY_SETTINGS, DEFAULT_WELCOME_SCREEN_SETTINGS, SEED_ROLES, SEED_RESTAURANT } from './seed';
 import { hashPin, verifyPinHash, generateUniquePin, pinFingerprint } from './pin';
 
@@ -1600,7 +1600,7 @@ export class CustomerRepository {
   // consistently, without having to fix every call site individually.
   public static getByPhone(phone: string): CustomerAccount | undefined {
     const normalized = normalizeIndianPhone(phone);
-    return db.customerAccounts.find((a) => a.phone === phone || a.phone === normalized);
+    return db.customerAccounts.find((a) => a.phone === phone || a.phone === normalized) ?? (normalized ? db.customerAccounts.find((a) => normalizeIndianPhone(a.phone) === normalized) : undefined);
   }
 
   public static getOrCreate(phone: string, name?: string): CustomerAccount {
@@ -1620,6 +1620,11 @@ export class CustomerRepository {
       };
       initializeLoyaltyLedger(account);
       db.customerAccounts.push(account);
+      db.notify();
+    } else if (name && name.trim() && (!account.name || account.name === 'Valued Guest')) {
+      // A profile created before anyone typed a name (kiosk, quick attach) takes the first real one it is given.
+      account.name = name.trim();
+      account.updatedAt = new Date().toISOString();
       db.notify();
     }
     return account;
@@ -1706,8 +1711,14 @@ export class CustomerRepository {
     return newCust;
   }
 
+  /** Index of a customer by phone, matching both the stored form and the normalised one (FX-11). */
+  private static indexOfPhone(phone: string): number {
+    const normalized = normalizeIndianPhone(phone);
+    return db.customerAccounts.findIndex((c) => c.phone === phone || (normalized !== '' && (c.phone === normalized || normalizeIndianPhone(c.phone) === normalized)));
+  }
+
   public static updateCustomer(phone: string, updates: Partial<CustomerAccount>): CustomerAccount | null {
-    const idx = db.customerAccounts.findIndex((c) => c.phone === phone);
+    const idx = this.indexOfPhone(phone);
     if (idx === -1) return null;
     const prior = db.customerAccounts[idx];
     if (updates.loyaltyPoints !== undefined && updates.loyaltyPoints !== prior.loyaltyPoints) {
@@ -1731,7 +1742,7 @@ export class CustomerRepository {
    * since a restaurant's own device has no such storage pressure.
    */
   public static addFollowup(phone: string, note: string, actorId: string, branchId: string | null = null): CustomerAccount | null {
-    const idx = db.customerAccounts.findIndex((c) => c.phone === phone);
+    const idx = this.indexOfPhone(phone);
     if (idx === -1) return null;
     const entry = { id: generateUUID(), note, at: new Date().toISOString(), actorId, branchId };
     const prior = db.customerAccounts[idx];
@@ -1741,11 +1752,12 @@ export class CustomerRepository {
   }
 
   public static deleteCustomer(phone: string): boolean {
-    const idx = db.customerAccounts.findIndex((c) => c.phone === phone);
+    const idx = this.indexOfPhone(phone);
     if (idx === -1) return false;
     const name = db.customerAccounts[idx].name;
+    const storedPhone = db.customerAccounts[idx].phone;
     db.customerAccounts.splice(idx, 1);
-    CustomerSync.recordDeletion(phone);
+    CustomerSync.recordDeletion(storedPhone);
     AuditRepository.log({
       action: 'CUSTOMER_DELETED',
       category: 'CUSTOMER',
@@ -1754,6 +1766,80 @@ export class CustomerRepository {
     });
     db.notify();
     return true;
+  }
+
+  /**
+   * C-09 (DPDP): erase a customer on this device -- the profile is deleted (a tombstone syncs the deletion) and their
+   * phone number and name are removed from local orders, which keep their amounts. The cloud side is done by
+   * cloud/api's erase endpoint; this mirrors it locally so the console stops showing the person at once.
+   */
+  public static eraseCustomer(phone: string, actor: string): { ordersScrubbed: number } {
+    const account = this.getByPhone(phone);
+    const key = normalizeIndianPhone(account?.phone ?? phone) || phone;
+    let ordersScrubbed = 0;
+    for (const order of db.orders) {
+      if (!order.customerPhone || (normalizeIndianPhone(order.customerPhone) || order.customerPhone) !== key) continue;
+      order.customerPhone = undefined;
+      order.customerName = undefined;
+      ordersScrubbed++;
+    }
+    for (const c of db.complaints) {
+      if (c.customerPhone && (normalizeIndianPhone(c.customerPhone) || c.customerPhone) === key) { c.customerPhone = undefined; c.customerName = undefined; c.updatedAt = new Date().toISOString(); }
+    }
+    if (account) this.deleteCustomer(account.phone);
+    AuditRepository.log({ action: 'CUSTOMER_ERASED', category: 'CUSTOMER', details: `Erased customer ••••${key.slice(-4)} on request; identity removed from ${ordersScrubbed} order(s)`, username: actor });
+    db.notify();
+    return { ordersScrubbed };
+  }
+
+  /** C-09 (DPDP): everything this restaurant holds about one customer, for a data-access request. */
+  public static exportCustomerData(phone: string) {
+    const account = this.getByPhone(phone);
+    if (!account) return null;
+    const key = normalizeIndianPhone(account.phone) || account.phone;
+    const same = (p?: string) => !!p && (normalizeIndianPhone(p) || p) === key;
+    return {
+      exportedAt: new Date().toISOString(),
+      restaurant: db.restaurant.name,
+      profile: account,
+      orders: db.orders.filter((o) => same(o.customerPhone)).map((o) => ({ id: o.id, number: o.orderNumber, at: o.createdAt, total: o.totalAmount, status: o.orderStatus, items: (o.items ?? []).map((i) => ({ name: i.name, quantity: i.quantity })) })),
+      complaints: db.complaints.filter((c) => !c.deleted && same(c.customerPhone)),
+      houseAccountPayments: db.customerCreditPayments.filter((p) => same(p.phone))
+    };
+  }
+
+  /**
+   * C-08: what the counter or the waiter should know the moment a guest is attached -- tier, points, how regular they
+   * are, what they usually order, dietary tags, an open complaint, and any House Account balance due.
+   */
+  public static getGuestSnapshot(phone: string) {
+    const account = this.getByPhone(phone);
+    if (!account) return null;
+    const key = normalizeIndianPhone(account.phone) || account.phone;
+    const theirs = db.orders.filter((o) => o.customerPhone && (normalizeIndianPhone(o.customerPhone) || o.customerPhone) === key && o.orderStatus !== 'CANCELLED');
+    const counts = new Map<string, { name: string; qty: number }>();
+    for (const o of theirs) for (const it of o.items ?? []) {
+      const k = it.menuItemId || it.name;
+      const e = counts.get(k) ?? { name: it.name, qty: 0 };
+      e.qty += it.quantity || 1;
+      counts.set(k, e);
+    }
+    const favourites = [...counts.values()].sort((a, b) => b.qty - a.qty).slice(0, 3).map((e) => e.name);
+    const DIETARY = ['VEGAN', 'JAIN', 'VEG', 'NO ONION', 'NO GARLIC', 'GLUTEN FREE', 'NUT ALLERGY', 'DAIRY FREE'];
+    const dietary = (account.tags ?? []).filter((t) => DIETARY.includes(t.toUpperCase()) || /allerg|free|jain|vegan/i.test(t));
+    return {
+      name: account.name || 'Valued Guest',
+      tier: this.getTierForAccount(account)?.name ?? null,
+      points: account.loyaltyPoints,
+      expiringSoon: this.pointsExpiringSoon(account),
+      visits: account.totalVisits ?? 0,
+      lastVisitAt: account.lastVisitAt ?? null,
+      favourites,
+      dietary,
+      notes: account.notes ? account.notes.slice(0, 120) : null,
+      openComplaints: ComplaintRepository.forCustomer(account.phone).filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length,
+      houseAccountDue: CustomerCreditRepository.getBalance(account.phone).outstanding
+    };
   }
 
   public static toggleFavorite(phone: string, itemId: string): boolean {
@@ -1782,8 +1868,18 @@ export class CustomerRepository {
     referralEnabled?: boolean;
     referrerBonusPoints?: number;
     refereeBonusPoints?: number;
+    pointsExpiryMonths?: number;
+    minBillToEarn?: number;
+    minBillToRedeem?: number;
+    maxRedeemPercentOfBill?: number;
+    redemptionApprovalAbovePoints?: number;
   }): LoyaltyProgramSettings {
     if (!Number.isFinite(updates.earnPoints) || updates.earnPoints < 0 || !Number.isFinite(updates.perRupeesSpent) || updates.perRupeesSpent <= 0) throw new Error('Invalid loyalty earn rate');
+    for (const key of ['pointsExpiryMonths', 'minBillToEarn', 'minBillToRedeem', 'redemptionApprovalAbovePoints'] as const) {
+      const v = updates[key];
+      if (v !== undefined && (!Number.isFinite(v) || v < 0)) throw new Error('Loyalty rules must be zero or a positive number');
+    }
+    if (updates.maxRedeemPercentOfBill !== undefined && (!Number.isFinite(updates.maxRedeemPercentOfBill) || updates.maxRedeemPercentOfBill < 0 || updates.maxRedeemPercentOfBill > 100)) throw new Error('The most a reward can cover must be between 0 and 100% of the bill');
     const current = this.getProgramSettings();
     const updated: LoyaltyProgramSettings = {
       ...current,
@@ -1794,6 +1890,11 @@ export class CustomerRepository {
       referralEnabled: updates.referralEnabled ?? current.referralEnabled,
       referrerBonusPoints: updates.referrerBonusPoints ?? current.referrerBonusPoints,
       refereeBonusPoints: updates.refereeBonusPoints ?? current.refereeBonusPoints,
+      pointsExpiryMonths: updates.pointsExpiryMonths ?? current.pointsExpiryMonths,
+      minBillToEarn: updates.minBillToEarn ?? current.minBillToEarn,
+      minBillToRedeem: updates.minBillToRedeem ?? current.minBillToRedeem,
+      maxRedeemPercentOfBill: updates.maxRedeemPercentOfBill ?? current.maxRedeemPercentOfBill,
+      redemptionApprovalAbovePoints: updates.redemptionApprovalAbovePoints ?? current.redemptionApprovalAbovePoints,
       updatedAt: new Date().toISOString()
     };
     db.loyaltyProgramSettings = [updated];
@@ -1888,6 +1989,54 @@ export class CustomerRepository {
     });
   }
 
+  /**
+   * C-01: points expire `pointsExpiryMonths` after they were earned, oldest first. Every point spent (redeemed,
+   * reversed or already expired) is taken from the oldest credit, so only what is genuinely left of old credits
+   * expires. Booked as one `expire:<YYYY-MM-DD>` ledger event per customer per day, so running it again the same day,
+   * or on two consoles, changes nothing. Returns how many points expired in total.
+   */
+  public static expirePoints(now: Date = new Date()): number {
+    const months = this.getProgramSettings().pointsExpiryMonths;
+    if (!months || months <= 0) return 0;
+    const cutoff = new Date(now);
+    cutoff.setMonth(cutoff.getMonth() - months);
+    const cutoffMs = cutoff.getTime();
+    const key = `expire:${now.toISOString().slice(0, 10)}`;
+    let total = 0;
+    for (const account of db.customerAccounts) {
+      initializeLoyaltyLedger(account);
+      if (account.loyaltyLedger![key] || account.loyaltyPoints <= 0) continue;
+      const entries = Object.values(account.loyaltyLedger!);
+      const openingIsOld = account.loyaltyBaseline!.points > 0 && (!account.createdAt || Date.parse(account.createdAt) < cutoffMs);
+      const oldCredits = (openingIsOld ? account.loyaltyBaseline!.points : 0) + entries.filter((e) => e.points > 0 && Date.parse(e.at) < cutoffMs).reduce((sum, e) => sum + e.points, 0);
+      const debits = entries.filter((e) => e.points < 0).reduce((sum, e) => sum - e.points, 0);
+      const toExpire = Math.min(account.loyaltyPoints, Math.max(0, oldCredits - debits));
+      if (toExpire <= 0) continue;
+      this.recordLoyaltyEvent(account, key, -toExpire);
+      total += toExpire;
+    }
+    if (total > 0) {
+      AuditRepository.log({ action: 'LOYALTY_POINTS_EXPIRED', category: 'CUSTOMER', details: `${total} loyalty point(s) older than ${months} month(s) expired`, username: 'System' });
+      db.notify();
+    }
+    return total;
+  }
+
+  /** Points that will expire within `days` (default 30) for one customer, under the current expiry rule. */
+  public static pointsExpiringSoon(account: CustomerAccount, days = 30, now: Date = new Date()): number {
+    const months = this.getProgramSettings().pointsExpiryMonths;
+    if (!months || months <= 0) return 0;
+    const future = new Date(now.getTime() + days * 86_400_000);
+    const cutoff = new Date(future);
+    cutoff.setMonth(cutoff.getMonth() - months);
+    initializeLoyaltyLedger(account);
+    const entries = Object.values(account.loyaltyLedger!);
+    const openingIsOld = account.loyaltyBaseline!.points > 0 && (!account.createdAt || Date.parse(account.createdAt) < cutoff.getTime());
+    const oldCredits = (openingIsOld ? account.loyaltyBaseline!.points : 0) + entries.filter((e) => e.points > 0 && Date.parse(e.at) < cutoff.getTime()).reduce((sum, e) => sum + e.points, 0);
+    const debits = entries.filter((e) => e.points < 0).reduce((sum, e) => sum - e.points, 0);
+    return Math.min(account.loyaltyPoints, Math.max(0, oldCredits - debits));
+  }
+
   public static getTiers(): LoyaltyTier[] {
     return [...db.loyaltyTiers].sort((a, b) => a.minLifetimeSpend - b.minLifetimeSpend);
   }
@@ -1963,11 +2112,15 @@ export class CustomerRepository {
     // Cart.subtotal excludes embedded GST. Discounts use gross line prices, otherwise
     // a reward covering the full dish price incorrectly leaves a small payable balance.
     const grossSubtotal = items.reduce((sum, line) => sum + line.itemTotal, 0);
+    // C-01 program rules: a minimum bill to use a reward, and a cap on how much of the bill one reward may cover.
+    const rules = this.getProgramSettings();
+    if (rules.minBillToRedeem && grossSubtotal < rules.minBillToRedeem) return 0;
+    const cap = rules.maxRedeemPercentOfBill && rules.maxRedeemPercentOfBill > 0 ? Math.floor((grossSubtotal * rules.maxRedeemPercentOfBill) / 100) : Infinity;
     if (reward.discountKind === 'ITEM') {
       const eligible = items.filter(line => !reward.categoryId || line.item.categoryId === reward.categoryId);
-      return Math.min(amount, grossSubtotal, Math.max(0, ...eligible.map(line => Math.min(line.unitPrice, line.itemTotal))));
+      return Math.min(amount, grossSubtotal, cap, Math.max(0, ...eligible.map(line => Math.min(line.unitPrice, line.itemTotal))));
     }
-    return Math.min(grossSubtotal, amount);
+    return Math.min(grossSubtotal, amount, cap);
   }
 
   public static validateOrderRedemption(order: Pick<Order, 'loyaltyRedemption' | 'customerPhone' | 'discountAmount'>): void {
@@ -2005,7 +2158,7 @@ export class CustomerRepository {
    * handed over in exchange — distinct from (and never a substitute for) a checkout bill discount.
    */
   public static redeemReward(phone: string, rewardId: string, fulfillmentNote?: string): { ok: boolean; reason?: string } {
-    const account = db.customerAccounts.find((a) => a.phone === phone);
+    const account = this.getByPhone(phone);
     if (!account) return { ok: false, reason: 'Customer not found' };
     const reward = db.loyaltyRewards.find((r) => r.id === rewardId && r.isActive && (!r.expiresAt || Date.parse(r.expiresAt) > Date.now()));
     if (!reward) return { ok: false, reason: 'Reward not found or inactive' };
@@ -2038,7 +2191,8 @@ export class CustomerRepository {
     const tierBefore = this.getTierForAccount(account);
     const tier = this.getTiers().filter(t => (account.totalSpend ?? 0) + orderTotal >= t.minLifetimeSpend).pop() ?? tierBefore;
     const rate = this.getProgramSettings();
-    const basePoints = rate.enabled !== false && rate.perRupeesSpent > 0 ? Math.floor(orderTotal / rate.perRupeesSpent) * rate.earnPoints : 0;
+    const meetsMinimum = !rate.minBillToEarn || orderTotal >= rate.minBillToEarn;
+    const basePoints = rate.enabled !== false && rate.perRupeesSpent > 0 && meetsMinimum ? Math.floor(orderTotal / rate.perRupeesSpent) * rate.earnPoints : 0;
     const earned = Math.max(0, Math.floor(basePoints * (tier?.pointsMultiplier ?? 1)));
     this.recordLoyaltyEvent(account, eventKey, earned, orderTotal, 1);
     account.lastVisitAt = new Date().toISOString();
@@ -2068,6 +2222,88 @@ export class CustomerRepository {
  * changes is that the audience and message are computed and saved once,
  * and the queue tracks who's already been sent to.
  */
+/**
+ * C-04: House Account (customer credit). What a customer owes is derived from the bills themselves -- every paid order
+ * settled fully or partly on HOUSE_ACCOUNT -- so it can never drift from what POS actually recorded; only the money they
+ * later pay back is stored here (CustomerCreditPayment, synced). A fully refunded or cancelled bill owes nothing.
+ */
+export class CustomerCreditRepository {
+  private static samePhone(a: string | undefined, b: string): boolean {
+    if (!a) return false;
+    return a === b || normalizeIndianPhone(a) === normalizeIndianPhone(b);
+  }
+
+  /** The House Account part of one order (₹), 0 when none. */
+  public static creditOnOrder(order: Order): number {
+    if (order.orderStatus === 'CANCELLED' || order.orderStatus === 'REFUNDED' || order.paymentStatus === 'REFUNDED') return 0;
+    if (order.paymentStatus !== 'SUCCESS' && order.paymentStatus !== 'PARTIALLY_REFUNDED' && order.paymentStatus !== 'PARTIALLY_PAID') return 0;
+    const split = (order.paymentSplits ?? []).filter((s) => s.method === 'HOUSE_ACCOUNT').reduce((sum, s) => sum + s.amount, 0);
+    if (split > 0) return Math.round(split * 100) / 100;
+    return order.paymentMethod === 'CREDIT' && !(order.paymentSplits?.length) ? order.totalAmount : 0;
+  }
+
+  public static getBalance(phone: string) {
+    const charges = db.orders.filter((o) => this.samePhone(o.customerPhone, phone)).map((o) => ({ o, amount: this.creditOnOrder(o) })).filter((c) => c.amount > 0);
+    const payments = db.customerCreditPayments.filter((p) => this.samePhone(p.phone, phone));
+    const charged = charges.reduce((sum, c) => sum + c.amount, 0);
+    const settled = payments.reduce((sum, p) => sum + p.amount, 0);
+    const account = CustomerRepository.getByPhone(phone);
+    const lastPayment = [...payments].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+    const oldestOpen = charges.map((c) => c.o.createdAt).sort()[0];
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return { charged: r2(charged), settled: r2(settled), outstanding: r2(charged - settled), creditLimit: account?.creditLimit, lastSettledAt: lastPayment?.receivedAt ?? null, oldestBillAt: oldestOpen ?? null };
+  }
+
+  /** Every House Account bill and payment for one customer, oldest first, with the running amount owed. */
+  public static getStatement(phone: string) {
+    const entries = [
+      ...db.orders.filter((o) => this.samePhone(o.customerPhone, phone)).map((o) => ({ at: o.createdAt, kind: 'BILL' as const, reference: `Bill #${o.orderNumber || o.tokenNumber || o.id}`, amount: this.creditOnOrder(o) })).filter((e) => e.amount > 0),
+      ...db.customerCreditPayments.filter((p) => this.samePhone(p.phone, phone)).map((p) => ({ at: p.receivedAt, kind: 'PAYMENT' as const, reference: `${p.method}${p.reference ? ` ${p.reference}` : ''}`, amount: -p.amount }))
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    let balance = 0;
+    return entries.map((e) => ({ ...e, balance: (balance = Math.round((balance + e.amount) * 100) / 100) }));
+  }
+
+  /** Customers who owe something, largest first. */
+  public static getDebtors(): Array<{ phone: string; name?: string; outstanding: number; oldestBillAt: string | null }> {
+    const phones = new Set<string>();
+    for (const o of db.orders) if (o.customerPhone && this.creditOnOrder(o) > 0) phones.add(normalizeIndianPhone(o.customerPhone) || o.customerPhone);
+    return [...phones]
+      .map((phone) => { const b = this.getBalance(phone); return { phone, name: CustomerRepository.getByPhone(phone)?.name, outstanding: b.outstanding, oldestBillAt: b.oldestBillAt }; })
+      .filter((d) => d.outstanding > 0.005)
+      .sort((a, b) => b.outstanding - a.outstanding);
+  }
+
+  /** Whether `amount` more may go on this customer's House Account, given their credit limit (none means no limit). */
+  public static canCharge(phone: string, amount: number): { ok: boolean; reason?: string } {
+    const account = CustomerRepository.getByPhone(phone);
+    if (!account) return { ok: false, reason: 'Attach a saved customer before using House Account.' };
+    if (account.creditLimit === undefined || account.creditLimit === null) return { ok: true };
+    const { outstanding } = this.getBalance(phone);
+    if (outstanding + amount > account.creditLimit + 0.005) {
+      return { ok: false, reason: `${account.name || phone} already owes ₹${outstanding}; this bill would take them over their ₹${account.creditLimit} credit limit.` };
+    }
+    return { ok: true };
+  }
+
+  public static recordPayment(input: { phone: string; amount: number; method: CustomerCreditPayment['method']; reference?: string; note?: string; receivedBy: string }): CustomerCreditPayment {
+    const account = CustomerRepository.getByPhone(input.phone);
+    if (!account) throw new Error('Customer not found.');
+    if (!(input.amount > 0) || !Number.isFinite(input.amount)) throw new Error('Enter an amount greater than zero.');
+    const { outstanding } = this.getBalance(account.phone);
+    if (input.amount > outstanding + 0.005) throw new Error(`${account.name || account.phone} only owes ₹${outstanding}.`);
+    const now = new Date().toISOString();
+    const payment: CustomerCreditPayment = {
+      id: generateUUID(), phone: account.phone, customerName: account.name, amount: Math.round(input.amount * 100) / 100, method: input.method,
+      reference: input.reference?.trim() || undefined, note: input.note?.trim() || undefined, receivedAt: now, receivedBy: input.receivedBy, updatedAt: now
+    };
+    db.customerCreditPayments.unshift(payment);
+    AuditRepository.log({ action: 'HOUSE_ACCOUNT_PAYMENT', category: 'CUSTOMER', details: `${account.name || account.phone} paid ₹${payment.amount} towards House Account by ${payment.method}${payment.reference ? ` (${payment.reference})` : ''}`, username: input.receivedBy });
+    db.notify();
+    return payment;
+  }
+}
+
 export class MarketingRepository {
   public static getCampaigns(): MarketingCampaign[] {
     return [...db.marketingCampaigns].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -2214,6 +2450,42 @@ export class FeedbackRepository {
   public static getAll(): CustomerFeedback[] {
     return db.feedbacks;
   }
+
+  /**
+   * C-03: a low kiosk rating (2 stars or fewer, in the last `withinDays`) opens a complaint for a manager to follow up,
+   * and tells the console. The complaint's id is derived from the feedback (`fb-<id>`), so a second console or a
+   * repeat call never opens it twice, and one a manager already deleted is never re-opened.
+   */
+  public static raiseLowRatingFollowUps(options: { maxRating?: number; withinDays?: number; now?: Date } = {}): number {
+    const maxRating = options.maxRating ?? 2;
+    const since = (options.now ?? new Date()).getTime() - (options.withinDays ?? 3) * 86_400_000;
+    let raised = 0;
+    for (const fb of db.feedbacks) {
+      if (!(fb.rating <= maxRating) || Date.parse(fb.createdAt) < since) continue;
+      const id = `fb-${fb.id}`;
+      if (db.complaints.some((c) => c.id === id)) continue;
+      const tags = fb.tags ?? [];
+      const category: ComplaintCategory = tags.some((t) => /food|taste|quality/i.test(t)) ? 'FOOD_QUALITY' : tags.some((t) => /clean/i.test(t)) ? 'CLEANLINESS' : tags.some((t) => /speed|service|staff|wait/i.test(t)) ? 'SERVICE' : 'OTHER';
+      ComplaintRepository.create({
+        id,
+        orderId: fb.orderId,
+        category,
+        priority: fb.rating <= 1 ? 'HIGH' : 'MEDIUM',
+        description: `Kiosk rating ${fb.rating}/5${tags.length ? ` (${tags.join(', ')})` : ''}${fb.comments ? `: "${fb.comments}"` : ''}`,
+        createdByName: 'Kiosk feedback'
+      });
+      NotificationRepository.createNotification({
+        type: 'LOW_RATING',
+        title: `Low rating: ${fb.rating}/5`,
+        message: `A guest rated their order ${fb.rating}/5${fb.comments ? `: "${fb.comments.slice(0, 120)}"` : ''}. A complaint was opened for follow-up.`,
+        priority: fb.rating <= 1 ? 'HIGH' : 'NORMAL',
+        targetRoles: ['POS_ADMIN'],
+        meta: { feedbackId: fb.id, complaintId: id }
+      });
+      raised++;
+    }
+    return raised;
+  }
 }
 
 /**
@@ -2232,6 +2504,8 @@ export class ComplaintRepository {
   }
 
   public static create(input: {
+    /** Optional caller-chosen id, for a complaint derived from another record (see raiseLowRatingFollowUps). */
+    id?: string;
     customerPhone?: string;
     customerName?: string;
     orderId?: string;
@@ -2244,7 +2518,7 @@ export class ComplaintRepository {
     const nextNumber = db.complaints.reduce((max, c) => Math.max(max, c.number || 0), 0) + 1;
     const now = new Date().toISOString();
     const complaint: CustomerComplaint = {
-      id: generateUUID(),
+      id: input.id ?? generateUUID(),
       number: nextNumber,
       customerPhone: input.customerPhone,
       customerName: input.customerName,
@@ -3803,7 +4077,7 @@ export class InventoryRepository {
     return true;
   }
 
-  public static createItem(data: Omit<InventoryItem, 'id' | 'updatedAt' | 'status'> & { id?: string }): InventoryItem | null {
+  public static createItem(data: Omit<InventoryItem, 'id' | 'updatedAt' | 'status'> & { id?: string }, actor: string = 'Manager'): InventoryItem | null {
     if (!this.validateItemInput(data, true)) return null;
     const newItem: InventoryItem = {
       id: data.id || uniqueStockId('inv'),
@@ -3818,6 +4092,9 @@ export class InventoryRepository {
       reorderLevel: data.reorderLevel,
       costPerUnit: data.costPerUnit,
       supplierName: data.supplierName,
+      ...(data.parLevel !== undefined ? { parLevel: data.parLevel } : {}),
+      ...(data.purchaseUnit !== undefined ? { purchaseUnit: data.purchaseUnit, purchaseUnitFactor: data.purchaseUnitFactor } : {}),
+      ...(data.production !== undefined ? { production: data.production } : {}),
       status: data.currentStock <= 0 ? 'OUT_OF_STOCK' : data.currentStock <= data.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK',
       updatedAt: new Date().toISOString()
     };
@@ -3827,13 +4104,13 @@ export class InventoryRepository {
       action: 'INVENTORY_CREATED',
       category: 'INVENTORY',
       details: `Created stock item ${newItem.name} (${newItem.currentStock} ${newItem.unit})`,
-      username: 'Manager'
+      username: actor
     });
     db.notify();
     return newItem;
   }
 
-  public static updateItem(id: string, updates: Partial<InventoryItem>): InventoryItem | null {
+  public static updateItem(id: string, updates: Partial<InventoryItem>, actor: string = 'Manager'): InventoryItem | null {
     const item = db.inventoryItems.find((i) => i.id === id);
     if (!item) return null;
     // B2-044: validate the resulting merged state, not just whichever fields this particular
@@ -3847,7 +4124,7 @@ export class InventoryRepository {
     const difference = updates.currentStock === undefined ? 0 : updates.currentStock - item.currentStock;
     const { currentStock: _balance, openingStock: _opening, ...metadata } = updates;
     Object.assign(item, metadata);
-    if (difference !== 0) this.recordMovement({ itemId: id, itemName: item.name, type: 'ADJUSTMENT', quantityDelta: difference, unit: item.unit, reason: 'Stock balance edited', performedBy: 'Manager' });
+    if (difference !== 0) this.recordMovement({ itemId: id, itemName: item.name, type: 'ADJUSTMENT', quantityDelta: difference, unit: item.unit, reason: 'Stock balance edited', performedBy: actor });
     if (typeof updates.currentStock === 'number') {
       item.status = item.currentStock <= 0 ? 'OUT_OF_STOCK' : item.currentStock <= item.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK';
     }
@@ -3856,13 +4133,13 @@ export class InventoryRepository {
       action: 'INVENTORY_UPDATED',
       category: 'INVENTORY',
       details: `Updated stock item ${item.name}`,
-      username: 'Manager'
+      username: actor
     });
     db.notify();
     return item;
   }
 
-  public static deleteItem(id: string): boolean {
+  public static deleteItem(id: string, actor: string = 'Manager'): boolean {
     const idx = db.inventoryItems.findIndex((i) => i.id === id);
     if (idx === -1) return false;
     const name = db.inventoryItems[idx].name;
@@ -3872,13 +4149,13 @@ export class InventoryRepository {
       action: 'INVENTORY_DELETED',
       category: 'INVENTORY',
       details: `Deleted stock item ${name}`,
-      username: 'Manager'
+      username: actor
     });
     db.notify();
     return true;
   }
 
-  public static recordMovement(data: Omit<StockMovement, 'id' | 'timestamp'> & { id?: string }): StockMovement {
+  public static recordMovement(data: Omit<StockMovement, 'id' | 'timestamp'> & { id?: string; /** Take this stock from one delivery's batch first (a return). */ batchReceiptId?: string }): StockMovement {
     // A movement with a caller-chosen id that this device already holds (booked locally, or received from the ledger as
     // `remote:<id>`) is the same movement: it is not booked twice.
     if (data.id) {
@@ -3922,7 +4199,8 @@ export class InventoryRepository {
         item.reorderMarkedAt = undefined;
       }
       item.updatedAt = movement.timestamp;
-      if (data.quantityDelta < 0) this.consumeBatches(item.id, -data.quantityDelta);
+      if (data.quantityDelta < 0) this.consumeBatches(item.id, -data.quantityDelta, data.batchReceiptId);
+      else if (data.type === 'SALE_REVERSAL') this.refillBatches(item.id, data.quantityDelta);
       this.syncDishAvailability(item.id);
       this.alertIfLow(item, statusBefore);
       this.alertIfNegative(item, stockBefore);
@@ -3940,11 +4218,12 @@ export class InventoryRepository {
   }
 
   /** Sells from the batch that expires first (BUG-046); batches without a date go in the order they arrived. */
-  private static consumeBatches(itemId: string, quantity: number): void {
+  private static consumeBatches(itemId: string, quantity: number, preferReceiptId?: string): void {
     let remaining = quantity;
     const batches = db.inventoryBatches
       .filter((b) => b.itemId === itemId && b.quantityRemaining > 1e-9)
       .sort((a, b) => {
+        if (preferReceiptId && (a.receiptId === preferReceiptId) !== (b.receiptId === preferReceiptId)) return a.receiptId === preferReceiptId ? -1 : 1;
         if (a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
         if (a.expiryDate) return -1;
         if (b.expiryDate) return 1;
@@ -3955,6 +4234,27 @@ export class InventoryRepository {
       const taken = Math.min(batch.quantityRemaining, remaining);
       batch.quantityRemaining = Math.round((batch.quantityRemaining - taken) * 1e6) / 1e6;
       remaining -= taken;
+    }
+  }
+
+  /** A sale given back returns its stock to the batches it came from (FX-13): first-expiry batches were used first, so
+   *  they are refilled first, never above what each batch originally received. */
+  private static refillBatches(itemId: string, quantity: number): void {
+    let remaining = quantity;
+    const batches = db.inventoryBatches
+      .filter((b) => b.itemId === itemId && b.quantityRemaining < b.quantityReceived - 1e-9)
+      .sort((a, b) => {
+        if (a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
+        if (a.expiryDate) return -1;
+        if (b.expiryDate) return 1;
+        return a.receivedAt.localeCompare(b.receivedAt);
+      });
+    for (const batch of batches) {
+      if (remaining <= 1e-9) break;
+      const room = batch.quantityReceived - batch.quantityRemaining;
+      const put = Math.min(room, remaining);
+      batch.quantityRemaining = Math.round((batch.quantityRemaining + put) * 1e6) / 1e6;
+      remaining -= put;
     }
   }
 
@@ -4022,10 +4322,17 @@ export class InventoryRepository {
       .forEach((recipe) => {
         const dish = db.menuItems.find((m) => m.id === recipe.menuItemId);
         if (!dish) return;
-        const empty = recipe.ingredients
-          .map((ing) => db.inventoryItems.find((i) => i.id === ing.inventoryItemId))
-          .find((i) => i && i.currentStock <= 0);
-        this.applyAutoAvailability(dish, empty ? `Out of stock: ${empty.name}` : null);
+        // Off when an ingredient cannot cover even one more portion (FX-16), not only once it reaches zero. An
+        // ingredient whose recipe unit cannot be converted falls back to the old "at or below zero" rule.
+        const short = recipe.ingredients
+          .map((ing) => {
+            const item = db.inventoryItems.find((i) => i.id === ing.inventoryItemId);
+            if (!item) return null;
+            const perPortion = convertQuantity(ing.quantityPerPortion, ing.unit, item.unit);
+            return (perPortion !== null && perPortion > 0 ? item.currentStock < perPortion - 1e-9 : item.currentStock <= 0) ? item : null;
+          })
+          .find((i) => i);
+        this.applyAutoAvailability(dish, short ? `Out of stock: ${short.name}` : null);
       });
   }
 
@@ -4051,6 +4358,30 @@ export class InventoryRepository {
   }
 
   /**
+   * I-01: what one portion of an order line uses, per stock item, in each stock item's own unit: the base recipe
+   * (scaled by a chosen size option) plus whatever the chosen add-on options add or take off. Ingredients whose
+   * recipe unit cannot be converted come back with perPortion null, so callers can audit instead of guessing.
+   */
+  public static lineRequirements(recipe: Recipe, modifiers: Array<{ optionId: string }> = []): Array<{ inventoryItemId: string; inventoryItemName: string; perPortion: number | null; stockItem?: InventoryItem; unit: string }> {
+    const chosen = new Set(modifiers.map((m) => m.optionId));
+    const scale = Object.entries(recipe.sizeMultipliers ?? {}).filter(([optionId, f]) => chosen.has(optionId) && Number.isFinite(f) && f > 0).reduce((acc, [, f]) => acc * f, 1);
+    const lines = [
+      ...recipe.ingredients.map((ing) => ({ ...ing, quantityPerPortion: ing.quantityPerPortion * scale })),
+      ...(recipe.modifierIngredients ?? []).filter((m) => chosen.has(m.optionId))
+    ];
+    const byItem = new Map<string, { inventoryItemId: string; inventoryItemName: string; perPortion: number | null; stockItem?: InventoryItem; unit: string }>();
+    for (const ing of lines) {
+      const stockItem = db.inventoryItems.find((i) => i.id === ing.inventoryItemId);
+      const converted = stockItem ? convertQuantity(ing.quantityPerPortion, ing.unit, stockItem.unit) : null;
+      const prev = byItem.get(ing.inventoryItemId);
+      if (!prev) byItem.set(ing.inventoryItemId, { inventoryItemId: ing.inventoryItemId, inventoryItemName: ing.inventoryItemName, perPortion: converted, stockItem, unit: ing.unit });
+      else prev.perPortion = prev.perPortion === null || converted === null ? null : prev.perPortion + converted;
+    }
+    // A removal can never take a portion below zero of an ingredient.
+    return [...byItem.values()].map((r) => (r.perPortion !== null && r.perPortion < 0 ? { ...r, perPortion: 0 } : r));
+  }
+
+  /**
    * Brings an order's consumed stock in line with what the order contains right now: consumes
    * only what has not been consumed yet (so calling it again, or after an add-on round, never
    * double-deducts) and gives back anything that was reduced. BUG-044: this used to deduct the
@@ -4067,9 +4398,9 @@ export class InventoryRepository {
       if (delta === 0) return;
       const recipe = db.recipes.find((r) => r.menuItemId === it.menuItemId && r.isActive);
       if (recipe) {
-        recipe.ingredients.forEach((ing) => {
-          const stockItem = db.inventoryItems.find((i) => i.id === ing.inventoryItemId);
-          const perPortion = stockItem ? convertQuantity(ing.quantityPerPortion, ing.unit, stockItem.unit) : null;
+        this.lineRequirements(recipe, it.modifiers).forEach((ing) => {
+          const stockItem = ing.stockItem;
+          const perPortion = ing.perPortion;
           if (!stockItem || perPortion === null) {
             AuditRepository.log({
               action: 'STOCK_UNIT_MISMATCH',
@@ -4079,6 +4410,7 @@ export class InventoryRepository {
             });
             return;
           }
+          if (perPortion === 0) return;
           const qty = perPortion * Math.abs(delta);
           this.recordMovement({
             // Derived from the order, the line, the ingredient and the step (already -> now), so two consoles reconciling the
@@ -4088,6 +4420,8 @@ export class InventoryRepository {
             itemName: ing.inventoryItemName,
             type: delta > 0 ? 'SALE' : 'SALE_REVERSAL',
             quantityDelta: delta > 0 ? -qty : qty,
+            // The ingredient's cost at the moment of sale, so consumption is valued at what it really cost then (FX-14).
+            costImpact: Math.round((delta > 0 ? -qty : qty) * stockItem.costPerUnit * 100) / 100,
             unit: stockItem.unit,
             orderId: order.id,
             reason: `${delta > 0 ? 'Recipe deduct' : 'Recipe give-back'} for ${Math.abs(delta)}x ${it.name} (Order #${order.orderNumber})`,
@@ -4105,25 +4439,49 @@ export class InventoryRepository {
     const consumed = order.stockConsumedQty;
     if (!consumed) return;
     const actor = order.cashierName || order.captainName || 'System';
+    const cookedIsWaste = this.getSettings().cancelledAfterPrepIsWaste === true;
     order.items.forEach((it) => {
       const qtyConsumed = consumed[it.id] || 0;
       if (qtyConsumed <= 0) return;
+      // I-08: a dish the kitchen already started is not back on the shelf -- with the setting on, its ingredients are
+      // put back and immediately written off as waste, so stock stays right and the loss shows in the wastage report.
+      const cooked = cookedIsWaste && (!!it.readyAt || it.kitchenStatus === 'PREPARING' || it.kitchenStatus === 'READY' || it.kitchenStatus === 'SERVED');
       const recipe = db.recipes.find((r) => r.menuItemId === it.menuItemId && r.isActive);
       if (recipe) {
-        recipe.ingredients.forEach((ing) => {
-          const stockItem = db.inventoryItems.find((i) => i.id === ing.inventoryItemId);
-          const perPortion = stockItem ? convertQuantity(ing.quantityPerPortion, ing.unit, stockItem.unit) : null;
-          if (!stockItem || perPortion === null) return;
+        this.lineRequirements(recipe, it.modifiers).forEach((ing) => {
+          const stockItem = ing.stockItem;
+          const perPortion = ing.perPortion;
+          if (!stockItem || perPortion === null || perPortion === 0) return;
           this.recordMovement({
+            // Derived like reconcileOrder's ids (order, line, ingredient, step), so two devices reversing the
+            // same cancelled order -- the one that cancelled it and the one that received the cancellation by
+            // sync -- produce one give-back in the ledger, not two.
+            id: `restore:${order.id}:${it.id}:${ing.inventoryItemId}:${qtyConsumed}>0`,
             itemId: ing.inventoryItemId,
             itemName: ing.inventoryItemName,
             type: 'SALE_REVERSAL',
             quantityDelta: perPortion * qtyConsumed,
+            costImpact: Math.round(perPortion * qtyConsumed * stockItem.costPerUnit * 100) / 100,
             unit: stockItem.unit,
             orderId: order.id,
             reason: `${reason}: ${qtyConsumed}x ${it.name} (Order #${order.orderNumber})`,
             performedBy: actor
           });
+          if (cooked) {
+            this.recordMovement({
+              id: `cancel-waste:${order.id}:${it.id}:${ing.inventoryItemId}:${qtyConsumed}`,
+              itemId: ing.inventoryItemId,
+              itemName: ing.inventoryItemName,
+              type: 'WASTE',
+              quantityDelta: -perPortion * qtyConsumed,
+              costImpact: Math.round(perPortion * qtyConsumed * stockItem.costPerUnit * 100) / 100,
+              unit: stockItem.unit,
+              orderId: order.id,
+              wastageReasonCode: 'CUSTOMER_RETURN',
+              reason: `Cooked before it was cancelled: ${qtyConsumed}x ${it.name} (Order #${order.orderNumber})`,
+              performedBy: actor
+            });
+          }
         });
       }
       if(!order.serverDishStockConsumed?.[it.id])this.applyDishStockChange(it.menuItemId, qtyConsumed);
@@ -4137,16 +4495,15 @@ export class InventoryRepository {
   }
 
   /** Which ingredients would run short if these dishes were sold - lets a screen warn BEFORE selling out of stock. */
-  public static getShortages(lines: Array<{ menuItemId: string; quantity: number }>): Array<{ itemName: string; needed: number; available: number; unit: string }> {
+  public static getShortages(lines: Array<{ menuItemId: string; quantity: number; modifiers?: Array<{ optionId: string }> }>): Array<{ itemName: string; needed: number; available: number; unit: string }> {
     const needed = new Map<string, { itemName: string; needed: number; unit: string }>();
     lines.forEach((line) => {
       const recipe = db.recipes.find((r) => r.menuItemId === line.menuItemId && r.isActive);
       if (!recipe) return;
-      recipe.ingredients.forEach((ing) => {
-        const stockItem = db.inventoryItems.find((i) => i.id === ing.inventoryItemId);
-        if (!stockItem) return;
-        const perPortion = convertQuantity(ing.quantityPerPortion, ing.unit, stockItem.unit);
-        if (perPortion === null) return;
+      this.lineRequirements(recipe, line.modifiers).forEach((ing) => {
+        const stockItem = ing.stockItem;
+        const perPortion = ing.perPortion;
+        if (!stockItem || perPortion === null) return;
         const prev = needed.get(stockItem.id) || { itemName: stockItem.name, needed: 0, unit: stockItem.unit };
         prev.needed += perPortion * line.quantity;
         needed.set(stockItem.id, prev);
@@ -4177,7 +4534,9 @@ export class InventoryRepository {
       stockAdjustmentApprovalLimit: stored?.stockAdjustmentApprovalLimit ?? db.restaurant.stockAdjustmentApprovalLimit,
       categories: stored?.categories?.length ? stored.categories : this.DEFAULT_INVENTORY_CATEGORIES,
       units: stored?.units ?? [],
-      customWastageReasons: stored?.customWastageReasons ?? []
+      customWastageReasons: stored?.customWastageReasons ?? [],
+      purchaseTaxRecoverable: stored?.purchaseTaxRecoverable,
+      cancelledAfterPrepIsWaste: stored?.cancelledAfterPrepIsWaste
     };
   }
 
@@ -4266,7 +4625,9 @@ export class InventoryRepository {
     db.inventoryBatches = [];
     db.stockCounts = [];
     db.purchaseOrders = [];
-    InventoryItemSync.reset(); RecipeSync.reset(); SupplierSync.reset();
+    db.purchaseReturns = [];
+    db.supplierPayments = [];
+    InventoryItemSync.reset(); RecipeSync.reset(); SupplierSync.reset(); GoodsReceiptSync.reset(); PurchaseOrderSync.reset(); StockCountSync.reset(); PurchaseReturnSync.reset(); SupplierPaymentSync.reset();
     AuditRepository.log({
       action: 'INVENTORY_CLEARED_ON_ACTIVATION',
       category: 'INVENTORY',
@@ -4298,7 +4659,7 @@ export class RecipeRepository {
     const prior = existing !== -1 ? db.recipes[existing] : undefined;
     // Only worth a history entry when the ingredient list actually changed -- re-saving the same
     // recipe unedited (e.g. toggling isActive) shouldn't pad the history with identical copies.
-    const ingredientsChanged = prior && JSON.stringify(prior.ingredients) !== JSON.stringify(recipe.ingredients);
+    const ingredientsChanged = prior && (JSON.stringify(prior.ingredients) !== JSON.stringify(recipe.ingredients) || (recipe.modifierIngredients !== undefined && JSON.stringify(prior.modifierIngredients ?? []) !== JSON.stringify(recipe.modifierIngredients)));
     const history = prior && ingredientsChanged
       ? [{ at: new Date().toISOString(), ingredients: prior.ingredients, changedBy: prior.lastChangedBy }, ...(prior.history ?? [])].slice(0, this.MAX_RECIPE_HISTORY)
       : prior?.history;
@@ -4308,6 +4669,8 @@ export class RecipeRepository {
       menuItemName: recipe.menuItemName,
       ingredients: recipe.ingredients,
       preparationNotes: recipe.preparationNotes ?? prior?.preparationNotes,
+      modifierIngredients: recipe.modifierIngredients ?? prior?.modifierIngredients,
+      sizeMultipliers: recipe.sizeMultipliers ?? prior?.sizeMultipliers,
       isActive: recipe.isActive ?? true,
       history,
       lastChangedBy: changedBy
@@ -4327,7 +4690,7 @@ export class RecipeRepository {
     return newRecipe;
   }
 
-  public static deleteRecipe(id: string): boolean {
+  public static deleteRecipe(id: string, actor: string = 'Manager'): boolean {
     const idx = db.recipes.findIndex((r) => r.id === id);
     if (idx === -1) return false;
     const name = db.recipes[idx].menuItemName;
@@ -4337,7 +4700,7 @@ export class RecipeRepository {
       action: 'RECIPE_DELETED',
       category: 'INVENTORY',
       details: `Deleted recipe for ${name}`,
-      username: 'Manager'
+      username: actor
     });
     db.notify();
     return true;

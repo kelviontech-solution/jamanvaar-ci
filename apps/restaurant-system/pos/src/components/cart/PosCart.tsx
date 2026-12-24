@@ -1,4 +1,5 @@
 import { PosLoyaltyRewards } from '../customers/PosLoyaltyRewards';
+import { PosGuestCard } from '../customers/PosGuestCard';
 import { CachedImg, useConfirm } from '@jamanvaar/ui';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -234,6 +235,7 @@ export const PosCart: React.FC = () => {
             <User className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
             <span className="truncate max-w-[130px]">{selectedCustomer ? selectedCustomer.name : 'Attach Customer'}</span>
           </button>
+          <PosGuestCard />
           <PosLoyaltyRewards />
           <button
             type="button"

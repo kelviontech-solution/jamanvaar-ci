@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, onAppResume } from '@jamanvaar/sync';
+import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncCustomerCreditPayments, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, onAppResume } from '@jamanvaar/sync';
 import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements, pushDeviceBackup, primeDeviceToken } from '../cloud/cloudClient';
 import { db } from '@jamanvaar/database';
 
@@ -39,7 +39,8 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
 
     // Guests registered here reach Restaurant Admin's CRM and back (BUG-159): only what changed is sent, and the
     // newer change wins, so a stale copy cannot overwrite loyalty points changed elsewhere.
-    const syncCrm = () => syncCustomers({ push: true });
+    // C-04: House Account settlements come along, so a credit limit is checked against what is really owed.
+    const syncCrm = () => { void syncCustomerCreditPayments({ push: true }).catch(() => undefined); return syncCustomers({ push: true }); };
 
     // Database-layer gap: the menu previously lived only in this device's
     // own browser storage — clearing it, or a brand-new terminal, meant

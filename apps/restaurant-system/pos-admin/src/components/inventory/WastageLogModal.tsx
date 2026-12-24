@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { InventoryItem, WastageReasonCode } from '@jamanvaar/types';
 import { Modal, Button, FormInput, FormSelect } from '@jamanvaar/ui';
 import { InventoryRepository } from '@jamanvaar/database';
+import { getCurrentAdminName } from '../../currentAdminIdentity';
 import { Camera, X } from 'lucide-react';
 
 interface WastageLogModalProps {
@@ -103,7 +104,7 @@ export const WastageLogModal: React.FC<WastageLogModalProps> = ({
       reason: notes.trim() ? `${reasonLabel} — ${notes.trim()}` : reasonLabel,
       wastageReasonCode: reasonCode,
       photoUrl: photoUrl || undefined,
-      performedBy: 'Manager'
+      performedBy: getCurrentAdminName()
     });
     // "Other" is the one reason with no structured taxonomy of its own; remembering what an
     // owner has typed here before (e.g. "Power cut", "Delivery truck accident") lets the next

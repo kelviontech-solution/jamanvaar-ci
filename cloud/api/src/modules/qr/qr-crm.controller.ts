@@ -36,6 +36,10 @@ export class QrCrmController {
   @Post('customers') @UsePipes(new ZodValidationPipe(qrCustomerSchema)) customer(@CurrentDevice() d: Device, @Body() body: z.infer<typeof qrCustomerSchema>) {
     return this.crm.customer(d, body);
   }
+  /** C-09 (DPDP): erase a customer's profile and remove their identity from past orders. Owner only. */
+  @Post('customers/:phone/erase') erase(@CurrentDevice() d: Device, @Param('phone') phone: string) {
+    return this.crm.erase(d, phone);
+  }
   @Get('customers/:phone') detail(@CurrentDevice() d: Device, @Param('phone') phone: string) {
     return this.crm.detail(d, phone);
   }

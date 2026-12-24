@@ -82,11 +82,9 @@ export async function commitKioskAdmission(orderId: string, verifiedPaymentId?: 
       // A prepaid guest spends points before earning on this bill, using the
       // saved customer's identity rather than whoever is now at this terminal.
       if (order.paymentStatus === 'SUCCESS' && !order.serverQrLoyalty) {
+        // Earning is booked by the cloud against the real customer profile (kiosk-loyalty-ledger.ts):
+        // this public device holds no customer records, so a local earn only created a stray copy.
         if (order.loyaltyRedemption) CustomerRepository.commitOrderRedemption(order);
-        if (order.customerPhone && order.loyaltyPointsEarned === undefined) {
-          CustomerRepository.getOrCreateAccount(order.customerPhone, order.customerName);
-          order.loyaltyPointsEarned = CustomerRepository.earnPointsForOrder(order.customerPhone, order.totalAmount, order.id);
-        }
       }
       if (order.couponCode && order.discountAmount > 0) CouponRepository.incrementUsage(order.couponCode);
       const label = String(order.orderNumber || order.tokenNumber || order.id).replace(/[^A-Za-z0-9-]/g, '');

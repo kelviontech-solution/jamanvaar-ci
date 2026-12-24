@@ -38,6 +38,13 @@ export const ENTITY_WRITE_AUTHORITY: Record<SyncableEntityType, readonly DeviceT
   SUPPLIER: CONSOLES,
   WAREHOUSE: CONSOLES,
   INVENTORY_SETTINGS: CONSOLES,
+  PURCHASE_ORDER: CONSOLES,
+  GOODS_RECEIPT: CONSOLES,
+  STOCK_COUNT: CONSOLES,
+  MARKETING_CAMPAIGN: CONSOLES,
+  PURCHASE_RETURN: CONSOLES,
+  SUPPLIER_PAYMENT: CONSOLES,
+  CUSTOMER_CREDIT_PAYMENT: ['POS', 'POS_ADMIN'],
   PAYMENT_TRANSACTION: ['POS', 'POS_ADMIN'],
   SHIFT: ['POS', 'POS_ADMIN'],
   CASH_MOVEMENT: ['POS', 'POS_ADMIN'],
@@ -58,7 +65,16 @@ export const ENTITY_READ_AUTHORITY: Partial<Record<SyncableEntityType, readonly 
   RECIPE: ['POS', 'POS_ADMIN'],
   SUPPLIER: ['POS', 'POS_ADMIN'],
   WAREHOUSE: ['POS', 'POS_ADMIN'],
-  INVENTORY_SETTINGS: ['POS', 'POS_ADMIN']
+  INVENTORY_SETTINGS: ['POS', 'POS_ADMIN'],
+  PURCHASE_ORDER: ['POS', 'POS_ADMIN'],
+  GOODS_RECEIPT: ['POS', 'POS_ADMIN'],
+  STOCK_COUNT: ['POS', 'POS_ADMIN'],
+  MARKETING_CAMPAIGN: ['POS_ADMIN'],
+  PURCHASE_RETURN: ['POS', 'POS_ADMIN'],
+  // POS shares the inventory sync loop with Restaurant Admin, so it must be able to read every type that loop pulls
+  // (a 403 here showed as SYNC ERROR on the counter). It never writes these.
+  SUPPLIER_PAYMENT: ['POS', 'POS_ADMIN'],
+  CUSTOMER_CREDIT_PAYMENT: ['POS', 'POS_ADMIN']
 };
 
 /** Which staff roles may sign in on which terminal. Mirrors `StaffRepository.TERMINAL_ROLES`; a role not listed is not restricted. */

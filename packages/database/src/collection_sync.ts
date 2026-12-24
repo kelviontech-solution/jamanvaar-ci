@@ -1,6 +1,6 @@
 import { mergeCustomerLoyalty } from '@jamanvaar/types';
 import { KeyValueStore } from './key_value_store';
-import type { CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, SavedCustomerSegment, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, MenuItem, ModifierGroup, Reservation, ShiftRecord, TaxGroup } from '@jamanvaar/types';
+import type { CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, SavedCustomerSegment, MarketingCampaign, CustomerCreditPayment, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, MenuItem, ModifierGroup, Reservation, ShiftRecord, TaxGroup } from '@jamanvaar/types';
 import { db } from './db';
 
 /**
@@ -387,6 +387,14 @@ export const SavedSegmentSync = new CollectionSync<SavedCustomerSegment>(
   (r) => typeof r.name === 'string' && r.name.length > 0 && typeof r.filter === 'object'
 );
 
+// Campaigns and their "already sent to" list (FX-09): used to live on one Restaurant Admin machine only, so a
+// second console (or a reinstall) lost them and could message the same guests again.
+export const MarketingCampaignSync = new CollectionSync<MarketingCampaign & { updatedAt?: string }>(
+  'jamanvaar_marketing_campaign_sync_v1',
+  () => db.marketingCampaigns as Array<MarketingCampaign & { updatedAt?: string }>,
+  (r) => typeof r.name === 'string' && typeof r.messageTemplate === 'string' && Array.isArray(r.sentToPhones)
+);
+
 // Restaurant Admin configures these (tier point multipliers, the rewards catalog), but POS and Captain
 // only ever read them — nothing synced either collection before, so a customer's real tier or an active
 // reward never reached the counter where a purchase is actually rung up or a reward actually redeemed.
@@ -446,4 +454,11 @@ export const ReservationSync = new CollectionSync<Reservation>(
   'jamanvaar_reservation_sync_v1',
   () => db.reservations,
   (r) => typeof r.customerName === 'string' && typeof r.reservationTime === 'string'
+);
+
+// C-04: House Account settlements. Recorded at Restaurant Admin or the counter, read by both.
+export const CustomerCreditPaymentSync = new CollectionSync<CustomerCreditPayment>(
+  'jamanvaar_customer_credit_payment_sync_v1',
+  () => db.customerCreditPayments,
+  (r) => typeof r.phone === 'string' && typeof r.amount === 'number'
 );

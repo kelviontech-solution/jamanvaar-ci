@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CustomerAccount, Order } from '@jamanvaar/types';
-import { db, CustomerRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates, ComplaintRepository, MarketingRepository } from '@jamanvaar/database';
+import { db, CustomerRepository, CustomerCreditRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates, ComplaintRepository, MarketingRepository } from '@jamanvaar/database';
 import { LoyaltyProgramModal } from './LoyaltyProgramModal';
 import { MarketingCampaignsModal } from './MarketingCampaignsModal';
 import { CustomerDuplicateModal } from './CustomerDuplicateModal';
@@ -8,9 +8,10 @@ import { ComplaintsModal } from './ComplaintsModal';
 import { SegmentBuilderModal } from './SegmentBuilderModal';
 import { CustomerImportModal } from './CustomerImportModal';
 import { CrmReportsModal } from './CrmReportsModal';
-import { formatINR, formatDate, formatTime, toCsvRow } from '@jamanvaar/utils';
+import { formatINR, formatDate, formatTime, toCsvRow, normalizeIndianPhone } from '@jamanvaar/utils';
 import { EmptyState, ModalBackdrop } from '@jamanvaar/ui';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
+import { eraseCloudCustomer } from '../../cloud/cloudClient';
 import { Users, Search, Plus, Award, DollarSign, Edit2, Trash2, FileSpreadsheet, MessageSquare, ShoppingBag, Star, X, Megaphone, Copy, AlertTriangle, Layers, Upload, BarChart3, PartyPopper } from 'lucide-react';
 
 interface CustomersCrmModuleProps {
@@ -96,8 +97,21 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
    * silently folded into either "visited" or "spent".
    */
   const richCustomers = useMemo(() => {
+    // FX-17: one pass over the orders, keyed by normalised phone, instead of scanning every order for every
+    // customer -- and FX-11: "+91 98765 43210" and "9876543210" are the same guest.
+    const ordersByPhone = new Map<string, Order[]>();
+    for (const o of orders) {
+      if (!o.customerPhone) continue;
+      const key = normalizeIndianPhone(o.customerPhone) || o.customerPhone;
+      const list = ordersByPhone.get(key);
+      if (list) list.push(o); else ordersByPhone.set(key, [o]);
+    }
+    // FX-10: "VIP" follows the owner's own loyalty tiers when there are at least two (the highest tier is VIP), and
+    // only falls back to the old fixed rule (₹5,000 spend or 5 visits) when no tier ladder is configured.
+    const tiers = CustomerRepository.getTiers();
+    const topTier = tiers.length >= 2 ? tiers[tiers.length - 1] : undefined;
     return customers.map((cust) => {
-      const custOrders = orders.filter((o) => o.customerPhone === cust.phone);
+      const custOrders = ordersByPhone.get(normalizeIndianPhone(cust.phone) || cust.phone) ?? [];
       const paidOrders = custOrders.filter((o) => o.orderStatus !== 'CANCELLED' && o.orderStatus !== 'REFUNDED' && !isUnpaidOpenOrder(o));
       const refundedOrders = custOrders.filter((o) => o.orderStatus === 'REFUNDED');
       const totalOrderSpend = paidOrders.reduce((sum, o) => sum + o.totalAmount, 0);
@@ -113,7 +127,7 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
       }
 
       // Check if VIP
-      const isVip = (cust.tags && cust.tags.includes('VIP')) || totalSpend >= 5000 || totalVisits >= 5;
+      const isVip = (cust.tags && cust.tags.includes('VIP')) || (topTier ? totalSpend >= topTier.minLifetimeSpend : totalSpend >= 5000 || totalVisits >= 5);
 
       return {
         ...cust,
@@ -148,6 +162,7 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
   }, [richCustomers]);
 
   const todaysCelebrations = useMemo(() => MarketingRepository.getTodaysCelebrations(), [customers]);
+  const debtors = useMemo(() => CustomerCreditRepository.getDebtors(), [customers, orders]);
   const waPhone = (phone: string) => {
     const digits = phone.replace(/[^0-9]/g, '');
     return digits.length === 10 ? `91${digits}` : digits;
@@ -469,6 +484,17 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
       {/* Today's Celebrations: a daily "who to greet today" list, tighter than the existing
           CELEBRATION segment (which matches the whole month) -- for a staff member acting on it
           right now, not for monthly campaign targeting. */}
+      {debtors.length > 0 && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4" data-testid="house-account-debtors">
+          <h3 className="text-xs font-bold text-rose-900 uppercase tracking-wide">House Account: {formatINR(debtors.reduce((s2, d) => s2 + d.outstanding, 0))} due from {debtors.length} customer(s)</h3>
+          <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+            {debtors.slice(0, 8).map((d) => {
+              const c = customers.find((x) => normalizeIndianPhone(x.phone) === normalizeIndianPhone(d.phone));
+              return <li key={d.phone}><button type="button" className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 font-bold text-rose-800" onClick={() => c && setDetailCustomer(c)}>{d.name || d.phone} · {formatINR(d.outstanding)}</button></li>;
+            })}
+          </ul>
+        </div>
+      )}
       {todaysCelebrations.length > 0 && (
         <div className="rounded-2xl border border-pink-200 bg-pink-50/60 p-4 space-y-2">
           <h3 className="text-xs font-bold text-pink-900 uppercase tracking-wide flex items-center gap-1.5">
@@ -1173,6 +1199,39 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                 )}
               </div>
 
+              {/* C-09 (DPDP): a data-access request and an erasure request */}
+              <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="customer-privacy">
+                <span className="font-bold text-slate-500 uppercase">Privacy</span>
+                <button type="button" className="rounded-lg border border-jaman-border px-3 py-1.5 font-bold text-jaman-navy" onClick={() => {
+                  const data = CustomerRepository.exportCustomerData(detailCustomer.phone);
+                  if (!data) return;
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+                  const a = document.createElement('a'); a.href = url; a.download = `customer-data-${detailCustomer.phone.slice(-4)}.json`; document.body.appendChild(a); a.click(); a.remove();
+                  AuditRepository.log({ action: 'CUSTOMER_DATA_EXPORTED', category: 'CUSTOMER', details: `Exported the data held for ••••${detailCustomer.phone.slice(-4)} on request`, username: getCurrentAdminName() });
+                  showToast('Customer data downloaded');
+                }}>Export their data</button>
+                <button type="button" className="rounded-lg border border-rose-200 px-3 py-1.5 font-bold text-rose-700" onClick={() => {
+                  const target = detailCustomer;
+                  const run = async () => {
+                    try {
+                      const cloud = await eraseCloudCustomer(target.phone);
+                      const local = CustomerRepository.eraseCustomer(target.phone, getCurrentAdminName());
+                      setDetailCustomer(null);
+                      onCustomerUpdated();
+                      showToast(`Erased. Identity removed from ${Math.max(cloud.ordersScrubbed, local.ordersScrubbed)} order(s); bill amounts are kept.`);
+                    } catch (e) {
+                      showToast(e instanceof Error ? `Could not erase: ${e.message}` : 'Could not erase. The owner must be signed in and online.');
+                    }
+                  };
+                  const message = `Erase ${target.name || target.phone} on their request? Their profile, points and notes are deleted on every device, and their name and number are removed from past bills (the amounts stay for your accounts). This cannot be undone. Owner only; needs internet.`;
+                  if (onRequestConfirm) onRequestConfirm({ isOpen: true, title: 'Erase customer data', message, confirmText: 'Erase permanently', isDanger: true, onConfirm: () => { void run(); } });
+                  else if (window.confirm(message)) void run();
+                }}>Erase on request</button>
+              </div>
+
+              {/* C-04 House Account: what this customer owes, their limit, and settlements */}
+              <HouseAccountSection phone={detailCustomer.phone} showToast={showToast} onChanged={() => { onCustomerUpdated(); const u = CustomerRepository.getByPhone(detailCustomer.phone); if (u) setDetailCustomer({ ...u }); }} />
+
               {/* Complaint History — reads from ComplaintRepository.forCustomer; full workflow
                   (assign/resolve) lives in the Complaints panel, opened from the toolbar above. */}
               {(() => {
@@ -1315,6 +1374,71 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
         orders={orders}
       />
 
+    </div>
+  );
+};
+
+/** C-04: House Account (customer credit) for one customer. */
+const HouseAccountSection: React.FC<{ phone: string; showToast: (m: string) => void; onChanged: () => void }> = ({ phone, showToast, onChanged }) => {
+  const balance = CustomerCreditRepository.getBalance(phone);
+  const statement = CustomerCreditRepository.getStatement(phone);
+  const account = CustomerRepository.getByPhone(phone);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<'CASH' | 'UPI' | 'CARD' | 'BANK' | 'CHEQUE' | 'OTHER'>('UPI');
+  const [reference, setReference] = useState('');
+  const [limit, setLimit] = useState(account?.creditLimit !== undefined ? String(account.creditLimit) : '');
+  const [error, setError] = useState('');
+  if (balance.charged === 0 && account?.creditLimit === undefined && statement.length === 0) {
+    return (
+      <div className="rounded-2xl border border-jaman-border p-3 text-xs flex flex-wrap items-center gap-2" data-testid="house-account">
+        <span className="font-bold text-jaman-navy">House Account</span><span className="text-slate-500">No credit bills. Set a limit to allow (and cap) credit at the counter:</span>
+        <input aria-label="Credit limit" className="w-28 px-2 py-1 border border-jaman-border rounded-lg" type="number" min="0" placeholder="No limit" value={limit} onChange={(e) => setLimit(e.target.value)} />
+        <button type="button" className="font-bold text-jaman-navy underline" onClick={() => { CustomerRepository.updateCustomer(phone, { creditLimit: limit === '' ? undefined : Math.max(0, Number(limit) || 0) }); onChanged(); showToast('Credit limit saved'); }}>Save limit</button>
+      </div>
+    );
+  }
+  const pay = () => {
+    setError('');
+    try {
+      const p = CustomerCreditRepository.recordPayment({ phone, amount: Number(amount), method, reference, receivedBy: getCurrentAdminName() });
+      showToast(`Recorded ${formatINR(p.amount)} received`);
+      setAmount(''); setReference('');
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not record the payment');
+    }
+  };
+  return (
+    <div className="rounded-2xl border border-jaman-border p-3 space-y-2 text-xs" data-testid="house-account">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-bold text-jaman-navy text-sm">House Account</span>
+        <span>Billed {formatINR(balance.charged)} · Paid {formatINR(balance.settled)} · <strong className={balance.outstanding > 0 ? 'text-rose-700' : 'text-emerald-700'} data-testid="house-account-due">Due {formatINR(balance.outstanding)}</strong></span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span>Credit limit ₹</span>
+        <input aria-label="Credit limit" className="w-28 px-2 py-1 border border-jaman-border rounded-lg" type="number" min="0" placeholder="No limit" value={limit} onChange={(e) => setLimit(e.target.value)} />
+        <button type="button" className="font-bold text-jaman-navy underline" onClick={() => { CustomerRepository.updateCustomer(phone, { creditLimit: limit === '' ? undefined : Math.max(0, Number(limit) || 0) }); onChanged(); showToast('Credit limit saved'); }}>Save limit</button>
+      </div>
+      {balance.outstanding > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input aria-label="Amount received" className="w-28 px-2 py-1 border border-jaman-border rounded-lg" type="number" min="0" placeholder="Amount ₹" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <select aria-label="Received by" className="px-2 py-1 border border-jaman-border rounded-lg" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
+            {['UPI', 'CASH', 'CARD', 'BANK', 'CHEQUE', 'OTHER'].map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <input aria-label="Payment reference" className="w-40 px-2 py-1 border border-jaman-border rounded-lg" placeholder="Reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+          <button type="button" onClick={pay} className="px-3 py-1.5 rounded-lg bg-jaman-navy text-white font-bold">Record payment</button>
+          <a className="font-bold text-emerald-700 underline" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.replace(/[^0-9]/g, '').length === 10 ? '91' : ''}${phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${account?.name || ''}, a gentle reminder that ${formatINR(balance.outstanding)} is due on your account with ${db.restaurant.name}. Thank you!`)}`}>Send reminder</a>
+        </div>
+      )}
+      {error && <p role="alert" className="text-rose-700 font-bold">{error}</p>}
+      {statement.length > 0 && (
+        <table className="w-full text-left">
+          <thead className="text-slate-500 uppercase"><tr><th>Date</th><th>Entry</th><th className="text-right">Amount</th><th className="text-right">Balance</th></tr></thead>
+          <tbody>
+            {statement.slice(-10).reverse().map((e, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1">{formatDate(e.at)}</td><td>{e.kind === 'BILL' ? 'Bill' : 'Payment'} · {e.reference}</td><td className="text-right">{formatINR(e.amount)}</td><td className="text-right font-bold">{formatINR(e.balance)}</td></tr>)}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 };

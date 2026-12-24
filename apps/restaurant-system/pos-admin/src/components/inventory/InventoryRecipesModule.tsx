@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { InventoryItem, Recipe } from '@jamanvaar/types';
 import { InventoryRepository, RecipeRepository, InventoryControl, db } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
+import { getCurrentAdminName } from '../../currentAdminIdentity';
 import { Package, Sliders, Plus, Search, X, Edit2, Trash2, Trash, Truck } from 'lucide-react';
 
 interface InventoryRecipesModuleProps {
@@ -82,13 +83,13 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         confirmText: 'Delete Item',
         isDanger: true,
         onConfirm: () => {
-          InventoryRepository.deleteItem(stock.id);
+          InventoryRepository.deleteItem(stock.id, getCurrentAdminName());
           showToast(`Deleted raw stock: ${stock.name}`);
         }
       });
     } else {
       if (window.confirm(`Delete raw stock item "${stock.name}"?`)) {
-        InventoryRepository.deleteItem(stock.id);
+        InventoryRepository.deleteItem(stock.id, getCurrentAdminName());
         showToast(`Deleted raw stock: ${stock.name}`);
       }
     }
@@ -103,13 +104,13 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         confirmText: 'Delete Recipe',
         isDanger: true,
         onConfirm: () => {
-          RecipeRepository.deleteRecipe(rec.id);
+          RecipeRepository.deleteRecipe(rec.id, getCurrentAdminName());
           showToast(`Deleted recipe for: ${rec.menuItemName}`);
         }
       });
     } else {
       if (window.confirm(`Delete recipe formula for "${rec.menuItemName}"?`)) {
-        RecipeRepository.deleteRecipe(rec.id);
+        RecipeRepository.deleteRecipe(rec.id, getCurrentAdminName());
         showToast(`Deleted recipe for: ${rec.menuItemName}`);
       }
     }

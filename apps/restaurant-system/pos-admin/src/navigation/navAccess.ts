@@ -34,3 +34,25 @@ export function filterNavSections<T extends GatedNavItem>(sections: Array<GatedN
     }))
     .filter((group) => group.items.length > 0);
 }
+
+/**
+ * Plan feature flags (Super Admin → Plans) that switch whole Restaurant Admin sections off. A flag only hides its
+ * section when the plan explicitly sets it to false; a plan that leaves it unset (or a device that has not yet
+ * fetched its plan) keeps the section, so nothing a restaurant already uses disappears because of missing data.
+ */
+export const NAV_PLAN_FEATURE: Record<string, 'customerManagement' | 'inventoryManagement'> = {
+  CUSTOMERS: 'customerManagement',
+  INVENTORY: 'inventoryManagement',
+  INVENTORY_CONTROL: 'inventoryManagement'
+};
+
+export function planAllowsNavItem(id: string, entitlements: object | null | undefined): boolean {
+  const feature = NAV_PLAN_FEATURE[id];
+  return !feature || (entitlements as Record<string, unknown> | null | undefined)?.[feature] !== false;
+}
+
+export function filterNavSectionsByPlan<T extends GatedNavItem>(sections: Array<GatedNavSection<T>>, entitlements: object | null | undefined): Array<GatedNavSection<T>> {
+  return sections
+    .map((group) => ({ ...group, items: group.items.filter((item) => planAllowsNavItem(item.id, entitlements)) }))
+    .filter((group) => group.items.length > 0);
+}

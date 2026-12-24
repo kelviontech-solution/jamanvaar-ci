@@ -6,7 +6,7 @@ import {
 } from '@jamanvaar/business';
 import { copyText, formatINR, formatRestaurantDate } from '@jamanvaar/utils';
 import { AlertTriangle, Copy, MessageCircle } from 'lucide-react';
-import type { ReportDateRange, ReportSummaryMetrics, DishPerformanceRow, CustomerReportResult, InventoryReportResult } from './reportDataEngine';
+import type { ReportDateRange, ReportSummaryMetrics, DishPerformanceRow, CustomerReportResult, InventoryReportResult, FoodCostSummary, PurchaseConsumptionRow, LoyaltyReportResult } from './reportDataEngine';
 
 const cell = 'p-3';
 const headRow = 'bg-jaman-cream border-b border-jaman-border text-slate-500 font-bold uppercase text-[11px]';
@@ -249,7 +249,41 @@ const Tile: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   </div>
 );
 
-export const CustomerReportPanel: React.FC<{ report: CustomerReportResult }> = ({ report }) => {
+export const CustomerReportPanel: React.FC<{ report: CustomerReportResult; mode?: 'PERIOD' | 'LIFETIME' }> = ({ report, mode = 'PERIOD' }) => {
+  if (mode === 'LIFETIME') {
+    return (
+      <div className={card}>
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 className="font-bold text-sm text-jaman-navy">Customer lifetime value</h3>
+          <span className="text-xs text-slate-500">All-time, not limited to the selected period</span>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <Tile label="Avg lifetime spend" value={formatINR(report.avgLifetimeSpend)} />
+          <Tile label="Customers with spend" value={String(db.customerAccounts.filter((c) => (c.totalSpend ?? 0) > 0).length)} />
+          <Tile label="Repeat rate (period)" value={`${report.repeatVisitRatePercent}%`} />
+        </div>
+        {report.lifetimeTop.length === 0 ? (
+          <p className="text-sm text-slate-500 py-6 text-center">No customer has a recorded spend yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-jaman-border">
+            <table className="w-full text-left text-xs">
+              <thead className={headRow}><tr><th className={cell}>Customer</th><th className={cell}>Visits</th><th className={cell}>Lifetime spend</th><th className={cell}>Avg bill</th></tr></thead>
+              <tbody>
+                {report.lifetimeTop.map((r) => (
+                  <tr key={r.phone} className="border-b border-slate-100 last:border-0">
+                    <td className={`${cell} font-bold text-jaman-navy`}>{r.name || r.phone}<span className="block text-[11px] text-slate-500 font-mono">{r.phone}</span></td>
+                    <td className={`${cell} font-mono`}>{r.lifetimeVisits}</td>
+                    <td className={`${cell} tabular-nums font-bold`}>{formatINR(r.lifetimeSpend)}</td>
+                    <td className={`${cell} tabular-nums`}>{formatINR(r.avgOrderValue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={card}>
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -261,7 +295,7 @@ export const CustomerReportPanel: React.FC<{ report: CustomerReportResult }> = (
         <Tile label="New customers" value={String(report.newCustomers)} />
         <Tile label="Repeat customers" value={String(report.repeatCustomers)} />
         <Tile label="Avg spend / visit" value={formatINR(report.avgSpendPerVisit.current)} />
-        <Tile label="Top spenders tracked" value={String(report.topSpenders.length)} />
+        <Tile label="Came 2+ times" value={`${report.repeatVisitRatePercent}%`} />
       </div>
 
       {report.topSpenders.length === 0 ? (
@@ -412,3 +446,107 @@ export const OwnerSummaryPanel: React.FC<{ range: ReportDateRange; summary: Repo
     </div>
   );
 };
+
+export const FoodCostPanel: React.FC<{ summary: FoodCostSummary; dishes: DishPerformanceRow[] }> = ({ summary, dishes }) => {
+  const costed = dishes.filter((d) => d.foodCostEstimate !== null).sort((a, b) => (b.foodCostEstimate! * b.quantitySold) - (a.foodCostEstimate! * a.quantitySold));
+  return (
+    <div className={card}>
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 className="font-bold text-sm text-jaman-navy">Food cost and gross margin of what was sold</h3>
+        <span className="text-xs text-slate-500">Recipe cost x quantity sold, at today&apos;s ingredient costs</span>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tile label="Food cost %" value={summary.foodCostPercent === null ? '-' : `${summary.foodCostPercent}%`} />
+        <Tile label="Gross margin %" value={summary.grossMarginPercent === null ? '-' : `${summary.grossMarginPercent}%`} />
+        <Tile label="Ingredient cost" value={formatINR(summary.costedFoodCost)} />
+        <Tile label="Sales with a recipe" value={formatINR(summary.costedRevenue)} />
+      </div>
+      {summary.uncostedDishes > 0 && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          {summary.uncostedDishes} dish(es) worth {formatINR(summary.uncostedRevenue)} have no complete recipe and are left out of these figures. Add their recipes in Inventory &amp; Recipes.
+        </p>
+      )}
+      {costed.length === 0 ? (
+        <p className="text-sm text-slate-500 py-6 text-center">No dish sold in this period has a complete recipe yet.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-jaman-border">
+          <table className="w-full text-left text-xs">
+            <thead className={headRow}><tr><th className={cell}>Dish</th><th className={cell}>Sold</th><th className={cell}>Avg price</th><th className={cell}>Cost / plate</th><th className={cell}>Food cost %</th><th className={cell}>Margin %</th></tr></thead>
+            <tbody>
+              {costed.map((d) => (
+                <tr key={d.id} className="border-b border-slate-100 last:border-0">
+                  <td className={`${cell} font-bold text-jaman-navy`}>{d.name}</td>
+                  <td className={`${cell} font-mono`}>{d.quantitySold}</td>
+                  <td className={`${cell} tabular-nums`}>{formatINR(d.avgSellingPrice)}</td>
+                  <td className={`${cell} tabular-nums`}>{formatINR(d.foodCostEstimate!)}</td>
+                  <td className={`${cell} tabular-nums font-bold`}>{d.avgSellingPrice > 0 ? `${Math.round((d.foodCostEstimate! / d.avgSellingPrice) * 100)}%` : '-'}</td>
+                  <td className={`${cell} tabular-nums`}>{d.grossMarginPercent === null ? '-' : `${d.grossMarginPercent}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const PurchaseConsumptionPanel: React.FC<{ rows: PurchaseConsumptionRow[]; mode: 'USAGE' | 'PURCHASE' }> = ({ rows, mode }) => (
+  <div className={card}>
+    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <h3 className="font-bold text-sm text-jaman-navy">{mode === 'USAGE' ? 'Ingredient usage in this period' : 'Purchases against what was used'}</h3>
+      <span className="text-xs text-slate-500">From goods received and the stock ledger</span>
+    </div>
+    {rows.length === 0 ? (
+      <p className="text-sm text-slate-500 py-6 text-center">No purchases or stock use recorded in this period.</p>
+    ) : (
+      <div className="overflow-x-auto rounded-2xl border border-jaman-border">
+        <table className="w-full text-left text-xs">
+          <thead className={headRow}><tr><th className={cell}>Item</th>{mode === 'PURCHASE' && <><th className={cell}>Bought</th><th className={cell}>Spent</th></>}<th className={cell}>Sold (recipes)</th><th className={cell}>Wasted</th><th className={cell}>Count adj.</th><th className={cell}>Value used</th></tr></thead>
+          <tbody>
+            {rows.filter((r) => mode === 'PURCHASE' || r.soldQty || r.wastedQty || r.adjustedQty).map((r) => (
+              <tr key={r.itemId} className="border-b border-slate-100 last:border-0">
+                <td className={`${cell} font-bold text-jaman-navy`}>{r.itemName}</td>
+                {mode === 'PURCHASE' && <><td className={`${cell} font-mono`}>{r.purchasedQty} {r.unit}</td><td className={`${cell} tabular-nums`}>{formatINR(r.purchasedValue)}</td></>}
+                <td className={`${cell} font-mono`}>{r.soldQty} {r.unit}</td>
+                <td className={`${cell} font-mono`}>{r.wastedQty} {r.unit}</td>
+                <td className={`${cell} font-mono`}>{r.adjustedQty > 0 ? '+' : ''}{r.adjustedQty} {r.unit}</td>
+                <td className={`${cell} tabular-nums font-bold`}>{formatINR(r.consumedValue)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+);
+
+export const LoyaltyReportPanel: React.FC<{ report: LoyaltyReportResult }> = ({ report }) => (
+  <div className={card}>
+    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <h3 className="font-bold text-sm text-jaman-navy">Loyalty points given, spent and still owed</h3>
+      <span className="text-xs text-slate-500">Outstanding points are a promise to your guests</span>
+    </div>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <Tile label="Issued (period)" value={String(report.pointsIssued)} />
+      <Tile label="Redeemed (period)" value={String(report.pointsRedeemed)} />
+      <Tile label="Reversed / expired" value={String(report.pointsReversed)} />
+      <Tile label="Outstanding now" value={`${report.outstandingPoints} · ${report.customersWithBalance} guests`} />
+    </div>
+    {report.topBalances.length > 0 && (
+      <div className="overflow-x-auto rounded-2xl border border-jaman-border">
+        <table className="w-full text-left text-xs">
+          <thead className={headRow}><tr><th className={cell}>Customer</th><th className={cell}>Points balance</th></tr></thead>
+          <tbody>
+            {report.topBalances.map((r) => (
+              <tr key={r.phone} className="border-b border-slate-100 last:border-0">
+                <td className={`${cell} font-bold text-jaman-navy`}>{r.name || r.phone}<span className="block text-[11px] text-slate-500 font-mono">{r.phone}</span></td>
+                <td className={`${cell} font-mono font-bold`}>{r.points}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+);

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { InventoryItem, StockMovement } from '@jamanvaar/types';
 import { Modal, Button, FormInput, FormSelect } from '@jamanvaar/ui';
 import { InventoryRepository } from '@jamanvaar/database';
+import { getCurrentAdminName } from '../currentAdminIdentity';
 
 interface StockAdjustModalProps {
   isOpen: boolean;
@@ -43,7 +44,7 @@ export const StockAdjustModal: React.FC<StockAdjustModalProps> = ({
       unit: item.unit,
       costImpact: Math.abs(delta * item.costPerUnit),
       reason,
-      performedBy: 'Manager'
+      performedBy: getCurrentAdminName()
     });
 
     onSaved();

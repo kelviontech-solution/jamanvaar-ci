@@ -1,5 +1,5 @@
-import { db, isUnpaidOpenOrder, BusinessDayRepository, resolveOperatingProfile } from '@jamanvaar/database';
-import { Order, User } from '@jamanvaar/types';
+import { db, isUnpaidOpenOrder, BusinessDayRepository, resolveOperatingProfile, InventoryControl } from '@jamanvaar/database';
+import { Order, StockMovement, User } from '@jamanvaar/types';
 import { formatDate } from '@jamanvaar/utils';
 
 /**
@@ -222,6 +222,42 @@ export interface CustomerReportResult {
   repeatCustomers: number;
   topSpenders: CustomerReportRow[];
   avgSpendPerVisit: MetricWithVariance;
+  /** Share of customers seen in the period who came two or more times in it (0-100). */
+  repeatVisitRatePercent: number;
+  /** Lifetime value: the customers with the highest all-time spend, independent of the period. */
+  lifetimeTop: Array<{ phone: string; name?: string; lifetimeSpend: number; lifetimeVisits: number; avgOrderValue: number }>;
+  avgLifetimeSpend: number;
+}
+
+/** Food cost and gross margin from the sales mix: only dishes with a complete recipe are costed, never guessed. */
+export interface FoodCostSummary {
+  costedRevenue: number;
+  costedFoodCost: number;
+  foodCostPercent: number | null;
+  grossMarginPercent: number | null;
+  uncostedDishes: number;
+  uncostedRevenue: number;
+}
+
+export interface PurchaseConsumptionRow {
+  itemId: string;
+  itemName: string;
+  unit: string;
+  purchasedQty: number;
+  purchasedValue: number;
+  soldQty: number;
+  wastedQty: number;
+  adjustedQty: number;
+  consumedValue: number;
+}
+
+export interface LoyaltyReportResult {
+  pointsIssued: number;
+  pointsRedeemed: number;
+  pointsReversed: number;
+  outstandingPoints: number;
+  customersWithBalance: number;
+  topBalances: Array<{ phone: string; name?: string; points: number }>;
 }
 
 export interface InventoryReportRow {
@@ -235,7 +271,7 @@ export interface InventoryReportRow {
 }
 
 export interface InventoryMovementSummary {
-  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
+  type: StockMovement['type'];
   count: number;
   quantityTotal: number;
   costImpactTotal: number;
@@ -1002,7 +1038,74 @@ export class ReportDataEngine {
     const totalSpend = [...byPhone.values()].reduce((sum, v) => sum + v.spendInRange, 0);
     const avgSpendPerVisit: MetricWithVariance = { current: matchedOrders > 0 ? Math.round((totalSpend / matchedOrders) * 100) / 100 : 0 };
 
-    return { matchedOrders, unmatchedOrders, newCustomers, repeatCustomers, topSpenders, avgSpendPerVisit };
+    const seen = [...byPhone.values()];
+    const repeatVisitRatePercent = seen.length > 0 ? Math.round((seen.filter((v) => v.ordersInRange >= 2).length / seen.length) * 100) : 0;
+    const lifetime = db.customerAccounts.filter((c) => (c.totalSpend ?? 0) > 0);
+    const lifetimeTop = [...lifetime]
+      .sort((a, b) => (b.totalSpend ?? 0) - (a.totalSpend ?? 0))
+      .slice(0, 10)
+      .map((c) => ({ phone: c.phone, name: c.name, lifetimeSpend: c.totalSpend ?? 0, lifetimeVisits: c.totalVisits ?? 0, avgOrderValue: (c.totalVisits ?? 0) > 0 ? Math.round((c.totalSpend ?? 0) / (c.totalVisits ?? 1)) : 0 }));
+    const avgLifetimeSpend = lifetime.length > 0 ? Math.round(lifetime.reduce((sum, c) => sum + (c.totalSpend ?? 0), 0) / lifetime.length) : 0;
+
+    return { matchedOrders, unmatchedOrders, newCustomers, repeatCustomers, topSpenders, avgSpendPerVisit, repeatVisitRatePercent, lifetimeTop, avgLifetimeSpend };
+  }
+
+  /** Theoretical food cost of what was sold (recipe cost x quantity) against what it sold for. */
+  public static getFoodCostSummary(dishes: DishPerformanceRow[]): FoodCostSummary {
+    let costedRevenue = 0, costedFoodCost = 0, uncostedDishes = 0, uncostedRevenue = 0;
+    for (const d of dishes) {
+      if (d.foodCostEstimate === null) { uncostedDishes++; uncostedRevenue += d.grossRevenue; continue; }
+      costedRevenue += d.grossRevenue;
+      costedFoodCost += d.foodCostEstimate * d.quantitySold;
+    }
+    const foodCostPercent = costedRevenue > 0 ? Math.round((costedFoodCost / costedRevenue) * 1000) / 10 : null;
+    return { costedRevenue: Math.round(costedRevenue), costedFoodCost: Math.round(costedFoodCost), foodCostPercent, grossMarginPercent: foodCostPercent === null ? null : Math.round((100 - foodCostPercent) * 10) / 10, uncostedDishes, uncostedRevenue: Math.round(uncostedRevenue) };
+  }
+
+  /** What was bought (goods received) against what was used (sold, wasted, counted adjustments), per stock item. */
+  public static getPurchaseVsConsumption(range: ReportDateRange): PurchaseConsumptionRow[] {
+    const rows = new Map<string, PurchaseConsumptionRow>();
+    const row = (itemId: string, itemName: string, unit: string) => {
+      let r = rows.get(itemId);
+      if (!r) { r = { itemId, itemName, unit, purchasedQty: 0, purchasedValue: 0, soldQty: 0, wastedQty: 0, adjustedQty: 0, consumedValue: 0 }; rows.set(itemId, r); }
+      return r;
+    };
+    for (const g of db.goodsReceipts ?? []) {
+      const t = Date.parse(g.receivedAt);
+      if (t < range.startDate.getTime() || t > range.endDate.getTime()) continue;
+      for (const l of g.lines) { const r = row(l.itemId, l.itemName, l.unit); r.purchasedQty += l.quantity; r.purchasedValue += l.lineTotal; }
+    }
+    for (const c of InventoryControl.getConsumptionReport(range.startDate, range.endDate)) {
+      const r = row(c.itemId, c.itemName, c.unit);
+      r.soldQty = c.sold; r.wastedQty = c.wasted; r.adjustedQty = c.adjusted; r.consumedValue = c.valueConsumed;
+    }
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return [...rows.values()]
+      .map((r) => ({ ...r, purchasedQty: round(r.purchasedQty), purchasedValue: round(r.purchasedValue) }))
+      .filter((r) => r.purchasedQty || r.soldQty || r.wastedQty || r.adjustedQty)
+      .sort((a, b) => b.consumedValue + b.purchasedValue - (a.consumedValue + a.purchasedValue));
+  }
+
+  /** Points given out, spent and taken back in the period (from each customer's ledger), and what is still owed. */
+  public static getLoyaltyReport(range: ReportDateRange): LoyaltyReportResult {
+    let pointsIssued = 0, pointsRedeemed = 0, pointsReversed = 0;
+    for (const c of db.customerAccounts) {
+      for (const [key, e] of Object.entries(c.loyaltyLedger ?? {})) {
+        const t = Date.parse(e.at);
+        if (Number.isNaN(t) || t < range.startDate.getTime() || t > range.endDate.getTime()) continue;
+        if (key.startsWith('redeem:')) pointsRedeemed += -e.points;
+        else if (key.startsWith('refund:') || key.includes('-refund-') || key.startsWith('expire:')) pointsReversed += -e.points;
+        else if (e.points > 0) pointsIssued += e.points;
+        else pointsRedeemed += -e.points;
+      }
+    }
+    const withBalance = db.customerAccounts.filter((c) => (c.loyaltyPoints ?? 0) > 0);
+    return {
+      pointsIssued, pointsRedeemed, pointsReversed,
+      outstandingPoints: withBalance.reduce((sum, c) => sum + c.loyaltyPoints, 0),
+      customersWithBalance: withBalance.length,
+      topBalances: [...withBalance].sort((a, b) => b.loyaltyPoints - a.loyaltyPoints).slice(0, 10).map((c) => ({ phone: c.phone, name: c.name, points: c.loyaltyPoints }))
+    };
   }
 
   /** Inventory report: a live low-stock snapshot (NOT period-scoped — db.inventoryItems.status is

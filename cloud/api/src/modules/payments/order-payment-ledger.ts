@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { Prisma, SyncedOrder } from "@prisma/client";
 import { reconcileQrLoyalty } from "./qr-loyalty-ledger";
+import { reconcileKioskLoyalty } from "./kiosk-loyalty-ledger";
 import { nextSyncSequence } from "../../common/sync-sequence";
 import { reconcileQrDishStock } from "./qr-dish-stock";
 
@@ -170,6 +171,7 @@ export async function reconcileOrderPayments(
   }
   const balance = paymentBalance(order.totalAmount, entries);
   await reconcileQrLoyalty(tx, order, balance);
+  await reconcileKioskLoyalty(tx, order, balance);
   await reconcileQrDishStock(tx, order);
   return { ...balance, entries };
 }

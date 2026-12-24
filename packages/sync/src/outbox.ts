@@ -346,6 +346,8 @@ function applyPaymentAndTotals(local: Order, remote: CloudSyncedOrder): void {
   if (m) {
     if (m.tableReleasedAt && (!local.tableReleasedAt || m.tableReleasedAt > local.tableReleasedAt)) local.tableReleasedAt = m.tableReleasedAt;
     if (m.paymentConfirmation) local.paymentConfirmation = m.paymentConfirmation;
+    // C-09: the cloud erased this customer on request -- drop their identity from the local copy too.
+    if ((m as { customerErased?: boolean }).customerErased) { local.customerPhone = undefined; local.customerName = undefined; }
     if (m.customerPhone !== undefined) local.customerPhone = m.customerPhone;
     if (m.customerName !== undefined) local.customerName = m.customerName;
     if (m.loyaltyRedemption) local.loyaltyRedemption = m.loyaltyRedemption;
@@ -891,11 +893,14 @@ export class SyncOutboxEngine {
             // matching recipe (still true for POS/Kiosk today) it is a complete no-op. This
             // naturally becomes the one place a sale's ingredients get booked, on whichever
             // device actually owns the recipe/inventory data (Restaurant Admin) — without needing
-            // to sync inventory/recipes themselves bidirectionally to every terminal. Skipped for
-            // a CANCELLED order — it was never actually served, so nothing was consumed.
-            // (A synced-in REFUND is a known, smaller follow-up: restoreForOrder's exact
-            // full-vs-partial-refund rule isn't replicated here yet, only the base deduction.)
-            if (existing.orderStatus !== 'CANCELLED') {
+            // to sync inventory/recipes themselves bidirectionally to every terminal. A CANCELLED or
+            // REFUNDED (full refund; a partial refund keeps its status) order is given back instead.
+            if (existing.orderStatus === 'CANCELLED' || existing.orderStatus === 'REFUNDED') {
+              // Cancelled or fully refunded on another device: give back what this device had booked for it.
+              // restoreForOrder is a no-op when nothing was consumed here, and its movement ids match the ones
+              // the cancelling device used, so the ledger counts the give-back once.
+              InventoryRepository.restoreForOrder(existing, existing.orderStatus === 'CANCELLED' ? 'Order cancelled' : 'Refund');
+            } else {
               InventoryRepository.reconcileOrder(existing);
             }
           }
@@ -907,7 +912,7 @@ export class SyncOutboxEngine {
           ensureKotsForOrder(localOrder);
           if (localOrder.businessDayId) touchedDays.add(localOrder.businessDayId);
           pageCreated++;
-          if (localOrder.orderStatus !== 'CANCELLED') {
+          if (localOrder.orderStatus !== 'CANCELLED' && localOrder.orderStatus !== 'REFUNDED') {
             InventoryRepository.reconcileOrder(localOrder);
           }
         }

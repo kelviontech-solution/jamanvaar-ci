@@ -5,7 +5,7 @@ import {checkBranchService} from './branchService';
 import { DeviceCommandRunner, AppUpdate, type AppUpdateOffer } from '@jamanvaar/sync';
 import { KioskWelcomeScreen, KioskLanguageScreen, registerNativeUpdateGuard } from '@jamanvaar/ui';
 import { KioskConfigurationRepository } from '@jamanvaar/database';
-import { welcomePresentation, languageScreenPresentation, kioskScreenBackgroundSources, welcomeBackgroundUrl, WelcomeImageCache, resolveMenuImage } from '@jamanvaar/utils';
+import { normalizeIndianPhone, welcomePresentation, languageScreenPresentation, kioskScreenBackgroundSources, welcomeBackgroundUrl, WelcomeImageCache, resolveMenuImage } from '@jamanvaar/utils';
 import { kioskActivationError } from './activationErrors';
 import { resetTerminal, deviceFetch } from './cloud/cloudClient';
 import { syncKioskConfiguration } from '@jamanvaar/sync';
@@ -1918,7 +1918,12 @@ export default function KioskUserApp() {
       return;
     }
     if (otpInput.length === 4 && otpInput === otpGenerated) {
-      const account = CustomerRepository.getOrCreateAccount(phoneInput);
+      // A kiosk may not read or store customer records (it is a public device, see
+      // entity-authority.ts), so it cannot know a real balance. This used to create a fresh local
+      // profile with 50 welcome points that existed only on this kiosk and could be redeemed. The
+      // guest's number now just travels on the order; the cloud books the points against the real
+      // profile once the order is paid (cloud/api/.../kiosk-loyalty-ledger.ts).
+      const account: CustomerAccount = { phone: normalizeIndianPhone(phoneInput) || phoneInput, name: '', loyaltyPoints: 0, favoriteItemIds: [], recentOrderIds: [] };
       setLoggedInAccount(account);
       setAuthError(null);
       setIsAuthModalOpen(false);
@@ -1927,7 +1932,7 @@ export default function KioskUserApp() {
       setOtpInput('');
       setOtpGenerated('');
       setOtpAttempts(0);
-      showToast(`Welcome back, ${account.name}! (${account.loyaltyPoints} Loyalty Points Available)`);
+      showToast(kioskCopy("screen_points_will_be_added_7c1e40", "Signed in. Points for this order will be added to your account."));
     } else {
       const attempts = otpAttempts + 1;
       setOtpAttempts(attempts);
@@ -2290,7 +2295,7 @@ export default function KioskUserApp() {
           {loggedInAccount && (
             <div className="hidden sm:flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800">
               <Award className="w-4 h-4 text-emerald-700" />
-              <span>{loggedInAccount.loyaltyPoints}{kioskCopy("screen_pts__f501d5", "Pts (₹")}{loggedInAccount.loyaltyPoints})</span>
+              <span>{kioskCopy("screen_earning_points_for_2b9d11", "Earning points for")} ••{loggedInAccount.phone.slice(-4)}</span>
             </div>
           )}
 
@@ -2419,7 +2424,7 @@ export default function KioskUserApp() {
                   {loggedInAccount ? (
                     <div className="sm:hidden flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-emerald-800">
                       <Award className="w-4 h-4 text-emerald-700" />
-                      {loggedInAccount.loyaltyPoints}{kioskCopy("screen_loyalty_points_d9d154", "Loyalty Points")}</div>
+                      {kioskCopy("screen_earning_points_for_2b9d11", "Earning points for")} ••{loggedInAccount.phone.slice(-4)}</div>
                   ) : (
                     <button
                       onClick={() => {

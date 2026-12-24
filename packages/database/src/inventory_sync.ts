@@ -1,4 +1,4 @@
-import type { InventoryItem, Recipe, Supplier, Warehouse, InventorySettings } from '@jamanvaar/types';
+import type { InventoryItem, Recipe, Supplier, Warehouse, InventorySettings, GoodsReceipt, PurchaseOrder, StockCount, PurchaseReturn, SupplierPayment } from '@jamanvaar/types';
 import { CollectionSync } from './collection_sync';
 import { db } from './db';
 
@@ -33,4 +33,25 @@ export const WarehouseSync = new CollectionSync<Warehouse>(
 /** A single-row "collection" (id is always 'default'), reusing CollectionSync's diffing and conflict resolution -- see LoyaltyProgramSettingsSync. */
 export const InventorySettingsSync = new CollectionSync<InventorySettings>(
   'jamanvaar_inventory_settings_sync_v1', () => db.inventorySettings, r => Array.isArray(r.categories) && Array.isArray(r.units)
+);
+
+/** Purchasing records (goods received, purchase orders, stock counts) used to exist on one Restaurant Admin machine
+ *  only, so a reinstall or a second console lost the purchase history, supplier price history and count history.
+ *  Their stock effect is never synced through these records -- that travels once, through the movement ledger. Batches
+ *  (expiry tracking) stay per device on purpose: every selling device consumes them, so a last-change-wins copy would
+ *  corrupt the remaining quantities. */
+export const GoodsReceiptSync = new CollectionSync<GoodsReceipt & { updatedAt?: string }>(
+  'jamanvaar_goods_receipt_sync_v1', () => db.goodsReceipts as Array<GoodsReceipt & { updatedAt?: string }>, r => typeof r.number === 'string' && Array.isArray(r.lines)
+);
+export const PurchaseOrderSync = new CollectionSync<PurchaseOrder & { updatedAt?: string }>(
+  'jamanvaar_purchase_order_sync_v1', () => db.purchaseOrders as Array<PurchaseOrder & { updatedAt?: string }>, r => typeof r.number === 'string' && Array.isArray(r.lines) && typeof r.status === 'string'
+);
+export const StockCountSync = new CollectionSync<StockCount & { updatedAt?: string }>(
+  'jamanvaar_stock_count_sync_v1', () => db.stockCounts as Array<StockCount & { updatedAt?: string }>, r => typeof r.number === 'string' && Array.isArray(r.lines)
+);
+export const PurchaseReturnSync = new CollectionSync<PurchaseReturn>(
+  'jamanvaar_purchase_return_sync_v1', () => db.purchaseReturns, r => typeof r.number === 'string' && Array.isArray(r.lines) && typeof r.receiptId === 'string'
+);
+export const SupplierPaymentSync = new CollectionSync<SupplierPayment>(
+  'jamanvaar_supplier_payment_sync_v1', () => db.supplierPayments, r => typeof r.supplierId === 'string' && typeof r.amount === 'number'
 );

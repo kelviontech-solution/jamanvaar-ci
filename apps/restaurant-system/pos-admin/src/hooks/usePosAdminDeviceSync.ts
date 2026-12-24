@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { activeAdminBranch } from '../adminBranchScope';
-import { ReservationRepository } from '@jamanvaar/database';
+import { CustomerRepository, FeedbackRepository, ReservationRepository } from '@jamanvaar/database';
 import {
   EntitySyncEngine,
   SyncOutboxEngine,
@@ -14,6 +14,8 @@ import {
   syncFeedback,
   syncComplaints,
   syncSavedSegments,
+  syncMarketingCampaigns,
+  syncCustomerCreditPayments,
   syncLoyaltyTiers,
   syncLoyaltyRewards,
   syncLoyaltyProgramSettings,
@@ -86,7 +88,7 @@ export function usePosAdminDeviceSync(
     // still applies whatever it pulls back in case another admin device edited a record first.
     const syncStaff = () => syncStaffUsers({ push: true });
 
-    const stopLocalChanges = startLocalChangeSync({ customers: true, menu: true, tables: true, staff: true, promotions: true, inventory: restaurantAccess, complaints: restaurantAccess, segments: restaurantAccess });
+    const stopLocalChanges = startLocalChangeSync({ customers: true, menu: true, tables: true, staff: true, promotions: true, inventory: restaurantAccess, complaints: restaurantAccess, segments: restaurantAccess, campaigns: restaurantAccess });
     void syncMenuCatalog({ push: true });
     void syncPromotions({ pushCombos: true, pushCoupons: true });
     if (restaurantAccess) void syncCustomers({ push: true }); // BUG-159: guests registered at the counter show up in the CRM
@@ -99,12 +101,15 @@ export function usePosAdminDeviceSync(
     if (restaurantAccess) void syncShifts({ push: false });
     // The Customer Experience & Feedback tab only ever reads ratings; the kiosk is the only place
     // they're ever submitted, so this device only ever pulls, never pushes.
-    if (restaurantAccess) void syncFeedback({ push: false });
+    if (restaurantAccess) void syncFeedback({ push: false }).then(() => FeedbackRepository.raiseLowRatingFollowUps()).catch(() => undefined);
+    if (restaurantAccess) CustomerRepository.expirePoints();
     // The Loyalty Program modal (tiers, rewards catalog) is edited only here — POS and Captain only read it.
     if (restaurantAccess) void syncLoyaltyTiers({ push: true });
     if (restaurantAccess) void syncLoyaltyRewards({ push: true });
     if (restaurantAccess) void syncLoyaltyProgramSettings({ push: true });
     if (restaurantAccess) void syncSavedSegments({ push: true });
+    if (restaurantAccess) void syncMarketingCampaigns({ push: true }).catch(() => undefined);
+    if (restaurantAccess) void syncCustomerCreditPayments({ push: true }).catch(() => undefined);
     if (restaurantAccess) void syncReservations({ push: true });
     // B2-055: keeps LicenseRepository (plan tier, sidebar badges, JAMAN AI button) in step with a
     // Super Admin plan change regardless of which screen is open — was only ever refreshed when
@@ -120,11 +125,14 @@ export function usePosAdminDeviceSync(
       if (restaurantAccess) void syncComplaints({ push: true });
       void syncStaff();
       if (restaurantAccess) void syncShifts({ push: false });
-      if (restaurantAccess) void syncFeedback({ push: false });
+      if (restaurantAccess) void syncFeedback({ push: false }).then(() => FeedbackRepository.raiseLowRatingFollowUps()).catch(() => undefined);
+      if (restaurantAccess) CustomerRepository.expirePoints();
       if (restaurantAccess) void syncLoyaltyTiers({ push: true });
       if (restaurantAccess) void syncLoyaltyRewards({ push: true });
       if (restaurantAccess) void syncLoyaltyProgramSettings({ push: true });
       if (restaurantAccess) void syncSavedSegments({ push: true });
+      if (restaurantAccess) void syncMarketingCampaigns({ push: true }).catch(() => undefined);
+      if (restaurantAccess) void syncCustomerCreditPayments({ push: true }).catch(() => undefined);
       // Guests who did not come free their table, then the change goes out with the rest.
       ReservationRepository.releaseOverdue();
       if (restaurantAccess) void syncReservations({ push: true });

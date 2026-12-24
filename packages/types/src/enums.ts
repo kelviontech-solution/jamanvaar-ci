@@ -78,7 +78,8 @@ export type ManagerOverrideAction =
   | 'MANUAL_CASH_DRAWER'
   | 'HOUSE_ACCOUNT_SETTLE'
   | 'CLOSE_DAY'
-  | 'SETTLE_UNVERIFIED_PAYMENT';
+  | 'SETTLE_UNVERIFIED_PAYMENT'
+  | 'LOYALTY_REDEMPTION';
 
 export type ServiceRequestType =
   | 'CALL_STAFF'

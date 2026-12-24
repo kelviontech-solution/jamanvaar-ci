@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { InventoryItem } from '@jamanvaar/types';
 import { Modal, Button, FormInput, FormSelect } from '@jamanvaar/ui';
 import { InventoryRepository, InventoryControl, RecipeRepository } from '@jamanvaar/database';
+import { getCurrentAdminName } from '../currentAdminIdentity';
 
 const MAX_STOCK_QUANTITY = 1_000_000;
 
@@ -54,6 +55,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   const [reorderLevel, setReorderLevel] = useState('5');
   const [costPerUnit, setCostPerUnit] = useState('100');
   const [supplierName, setSupplierName] = useState('');
+  // I-03: the supplier's pack unit (tray, bag, tin) and how many stock units one holds.
+  const [purchaseUnit, setPurchaseUnit] = useState('');
+  const [parLevel, setParLevel] = useState('');
+  const [purchaseUnitFactor, setPurchaseUnitFactor] = useState('');
   const [formError, setFormError] = useState('');
 
   const [settings, setSettings] = useState(() => InventoryRepository.getSettings());
@@ -78,6 +83,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       setReorderLevel(itemToEdit.reorderLevel.toString());
       setCostPerUnit(itemToEdit.costPerUnit.toString());
       setSupplierName(itemToEdit.supplierName || '');
+      setPurchaseUnit(itemToEdit.purchaseUnit || '');
+      setParLevel(itemToEdit.parLevel ? String(itemToEdit.parLevel) : '');
+      setPurchaseUnitFactor(itemToEdit.purchaseUnitFactor ? String(itemToEdit.purchaseUnitFactor) : '');
     } else {
       setName('');
       setSku(generateUniqueSku());
@@ -89,6 +97,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       setReorderLevel('5');
       setCostPerUnit('100');
       setSupplierName('');
+      setPurchaseUnit('');
+      setPurchaseUnitFactor('');
+      setParLevel('');
     }
     setShowAddCategory(false);
     setShowAddUnit(false);
@@ -197,12 +208,15 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       minStockLevel: minNum,
       reorderLevel: reorderNum,
       costPerUnit: costNum,
-      supplierName
+      supplierName,
+      parLevel: Number(parLevel) > 0 ? Number(parLevel) : undefined,
+      purchaseUnit: purchaseUnit.trim() && Number(purchaseUnitFactor) > 0 ? purchaseUnit.trim() : undefined,
+      purchaseUnitFactor: purchaseUnit.trim() && Number(purchaseUnitFactor) > 0 ? Number(purchaseUnitFactor) : undefined
     };
 
     const saved = itemToEdit
-      ? InventoryRepository.updateItem(itemToEdit.id, payload)
-      : InventoryRepository.createItem(payload);
+      ? InventoryRepository.updateItem(itemToEdit.id, payload, getCurrentAdminName())
+      : InventoryRepository.createItem(payload, getCurrentAdminName());
 
     if (!saved) {
       setFormError('Could not save this item — check the SKU is not already in use on another item.');
@@ -378,6 +392,20 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           <datalist id="inventory-supplier-list">
             {InventoryControl.getSuppliers().map((s) => <option key={s.id} value={s.name} />)}
           </datalist>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Supplier pack (optional)</label>
+          <div className="flex items-center gap-2 text-xs">
+            <span>1</span>
+            <FormInput type="text" aria-label="Pack unit name" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} placeholder="tray / bag / tin" />
+            <span>=</span>
+            <FormInput type="number" aria-label="Stock units per pack" value={purchaseUnitFactor} onChange={(e) => setPurchaseUnitFactor(e.target.value)} placeholder="30" />
+            <span className="whitespace-nowrap">{unit}</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">Lets you receive deliveries in the supplier's own unit; stock is still kept in {unit}.</p>
+          <label className="flex items-center gap-2 text-xs mt-2"><span className="font-bold text-slate-600">Buy back up to (par level)</span>
+            <FormInput type="number" aria-label="Par level" value={parLevel} onChange={(e) => setParLevel(e.target.value)} placeholder="optional" /><span>{unit}</span></label>
         </div>
 
         {itemToEdit && usedInRecipes.length > 0 && (

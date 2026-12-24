@@ -1,7 +1,7 @@
 import { BranchWaitEstimate } from '@jamanvaar/ui';
 const loadWait = async () => { const r = await deviceFetch('/api/v1/operations/device/wait-estimate'); if(!r.ok) throw new Error('Wait estimate unavailable'); return r.json(); };
 import { ThaliRefills } from './ThaliRefills';
-import { db } from '@jamanvaar/database';
+import { db, CustomerRepository } from '@jamanvaar/database';
 import { deviceFetch } from '../../cloud/cloudClient';
 const loadOrderActivity = async (id: string): Promise<CanonicalOrderActivity> => {const r=await deviceFetch(`/api/v1/orders/sync/${encodeURIComponent(id)}/activity`);if(!r.ok)throw new Error('Activity unavailable');return r.json();};
 import React, { useState, useMemo, useRef } from 'react';
@@ -532,6 +532,20 @@ export const CaptainTableWorkspaceModal: React.FC<CaptainTableWorkspaceModalProp
                       </span>
                     </button>
                   )}
+                  {/* C-08: what the waiter should know about this guest */}
+                  {attachedCustomer && (() => {
+                    const g = CustomerRepository.getGuestSnapshot(attachedCustomer.phone);
+                    if (!g || (!g.favourites.length && !g.dietary.length && !g.notes && !g.openComplaints)) return null;
+                    return (
+                      <div className="text-[11px] text-slate-700 bg-white border border-jaman-border rounded-2xl p-2.5 space-y-0.5" data-testid="captain-guest-card">
+                        {g.visits > 1 && <p className="font-bold text-jaman-navy">Regular · {g.visits} visits{g.tier ? ` · ${g.tier}` : ''}</p>}
+                        {g.favourites.length > 0 && <p>Usually orders: {g.favourites.join(', ')}</p>}
+                        {g.dietary.length > 0 && <p className="font-bold text-emerald-800">Diet: {g.dietary.join(', ')}</p>}
+                        {g.notes && <p className="italic">{g.notes}</p>}
+                        {g.openComplaints > 0 && <p className="font-bold text-rose-700">Had a complaint recently: tell the manager</p>}
+                      </div>
+                    );
+                  })()}
                   <div className="space-y-2 text-xs font-semibold text-slate-600 bg-white p-3.5 rounded-2xl border border-jaman-border">
                     <div className="flex justify-between"><span>Subtotal</span><span className="font-mono text-jaman-navy">{formatINR(subtotal)}</span></div>
                     <div className="flex justify-between"><span>{gstLabels.combined}</span><span className="font-mono text-jaman-navy">{formatINR(gst)}</span></div>

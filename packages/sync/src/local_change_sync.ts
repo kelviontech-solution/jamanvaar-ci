@@ -1,11 +1,11 @@
-import { db, CustomerSync, ComplaintSync, SavedSegmentSync, MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, TableSync } from '@jamanvaar/database';
-import { pendingCatalogChanges, syncMenuCatalog, syncPromotions, syncCustomers, syncComplaints, syncSavedSegments } from './menu_sync';
+import { db, CustomerSync, ComplaintSync, SavedSegmentSync, MarketingCampaignSync, MenuItemSync, CategorySync, ModifierGroupSync, TaxGroupSync, ComboSync, CouponSync, TableSync } from '@jamanvaar/database';
+import { pendingCatalogChanges, syncMenuCatalog, syncPromotions, syncCustomers, syncComplaints, syncSavedSegments, syncMarketingCampaigns } from './menu_sync';
 import { pendingStaffChanges, syncStaffUsers } from './staff_sync';
 import { syncDiningTables } from './floor_sync';
 import { pendingInventoryMasterChanges, syncInventoryMasters } from './inventory_master_sync';
 
 /** Publish actual local edits immediately. Remote application updates the collection acknowledgements first. */
-export function startLocalChangeSync(opts: { menu?: boolean; promotions?: boolean; staff?: boolean; tables?: boolean; inventory?: boolean; customers?: boolean; complaints?: boolean; segments?: boolean }): () => void {
+export function startLocalChangeSync(opts: { menu?: boolean; promotions?: boolean; staff?: boolean; tables?: boolean; inventory?: boolean; customers?: boolean; complaints?: boolean; segments?: boolean; campaigns?: boolean }): () => void {
   let queued = false;
   let stopped = false;
   const unsubscribe = db.subscribe(() => {
@@ -25,6 +25,10 @@ export function startLocalChangeSync(opts: { menu?: boolean; promotions?: boolea
       if (opts.segments) {
         SavedSegmentSync.stampChanges();
         if (SavedSegmentSync.collectSyncRecords().length) void syncSavedSegments({ push: true }).catch(() => undefined);
+      }
+      if (opts.campaigns) {
+        MarketingCampaignSync.stampChanges();
+        if (MarketingCampaignSync.collectSyncRecords().length) void syncMarketingCampaigns({ push: true }).catch(() => undefined);
       }
       if (opts.inventory && pendingInventoryMasterChanges()) void syncInventoryMasters({ push: true }).catch(() => undefined);
       if (opts.menu) {

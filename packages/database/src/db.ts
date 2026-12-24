@@ -61,7 +61,10 @@ import {
   StockCount,
   Warehouse,
   InventorySettings,
-  PurchaseOrder
+  PurchaseOrder,
+  PurchaseReturn,
+  SupplierPayment,
+  CustomerCreditPayment
 } from '@jamanvaar/types';
 
 
@@ -95,7 +98,7 @@ const FINANCIAL_STATE_FIELDS = [
   'receipts', 'printJobs', 'orders', 'tables', 'floorPlanStartedEmpty', 'coupons', 'kiosks',
   'serviceRequests', 'auditLogs', 'shifts', 'cashMovements', 'kots', 'heldOrders', 'reservations',
   'waitlist', 'inventoryItems', 'stockMovements', 'suppliers', 'goodsReceipts', 'inventoryBatches',
-  'stockCounts', 'warehouses', 'inventorySettings', 'purchaseOrders', 'recipes', 'customerAccounts', 'users', 'roles', 'configuredPrinters', 'license',
+  'stockCounts', 'warehouses', 'inventorySettings', 'purchaseOrders', 'purchaseReturns', 'supplierPayments', 'customerCreditPayments', 'recipes', 'customerAccounts', 'users', 'roles', 'configuredPrinters', 'license',
   'taxGroups', 'businessDays', 'eodReports', 'notifications', 'syncEvents', 'kioskDisplaySettings',
   'welcomeScreenSettings', 'tokenSequenceResets', 'qrSettings'
 ] as const;
@@ -429,6 +432,9 @@ export class JamanvaarDatabase {
   public warehouses: Warehouse[] = [];
   public inventorySettings: InventorySettings[] = [];
   public purchaseOrders: PurchaseOrder[] = [];
+  public purchaseReturns: PurchaseReturn[] = [];
+  public supplierPayments: SupplierPayment[] = [];
+  public customerCreditPayments: CustomerCreditPayment[] = [];
 
   public recipes: Recipe[] = [
     {
@@ -1262,6 +1268,9 @@ export class JamanvaarDatabase {
       put('warehouses', this.warehouses);
       put('inventory_settings', this.inventorySettings);
       put('purchase_orders', this.purchaseOrders);
+      put('purchase_returns', this.purchaseReturns);
+      put('supplier_payments', this.supplierPayments);
+      put('customer_credit_payments', this.customerCreditPayments);
       put('recipes', this.recipes);
       // security-audit LOW-pos-admin-02: customer PII is encrypted at rest -- see pii_encryption.ts.
       // AES-GCM's nonce must differ every call, so re-encrypting on every save would make
@@ -1559,6 +1568,12 @@ export class JamanvaarDatabase {
       if (storedInventorySettings) this.inventorySettings = JSON.parse(storedInventorySettings);
       const storedPurchaseOrders = localStorage.getItem(`${p}purchase_orders`);
       if (storedPurchaseOrders) this.purchaseOrders = JSON.parse(storedPurchaseOrders);
+      const storedPurchaseReturns = localStorage.getItem(`${p}purchase_returns`);
+      if (storedPurchaseReturns) this.purchaseReturns = JSON.parse(storedPurchaseReturns);
+      const storedSupplierPayments = localStorage.getItem(`${p}supplier_payments`);
+      if (storedSupplierPayments) this.supplierPayments = JSON.parse(storedSupplierPayments);
+      const storedCreditPayments = localStorage.getItem(`${p}customer_credit_payments`);
+      if (storedCreditPayments) this.customerCreditPayments = JSON.parse(storedCreditPayments);
 
       const storedRecipes = localStorage.getItem(`${p}recipes`);
       if (storedRecipes) this.recipes = JSON.parse(storedRecipes);

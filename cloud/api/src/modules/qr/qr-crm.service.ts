@@ -317,6 +317,45 @@ export class QrCrmService {
       };
     });
   }
+  /**
+   * C-09 (DPDP): erase one customer. The profile becomes a tombstone that keeps nothing but its key, so every device
+   * drops it, and the phone number and name are removed from that customer's synced orders. Bill amounts, taxes and
+   * payments stay: they are the restaurant's own accounting records, not the customer's. Owner only.
+   */
+  async erase(device: Device, rawPhone: string) {
+    if (!isValidIndianPhone(rawPhone)) throw new BadRequestException('Enter a valid Indian mobile number');
+    const phone = normalizeIndianPhone(rawPhone);
+    const result = await this.prisma.runAsTenant(device.restaurantId, async (tx) => {
+      const user = await this.authorize(tx, device, true);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'entity:' + device.restaurantId}))`;
+      const at = new Date().toISOString();
+      const row = await tx.syncedEntity.findUnique({ where: this.where(device.restaurantId, 'CUSTOMER', phone) });
+      if (row) {
+        const seq = await nextSyncSequence(tx, device.restaurantId);
+        await tx.syncedEntity.update({ where: { id: row.id }, data: { payload: { phone, deleted: true, updatedAt: at, erasedAt: at }, seq, syncVersion: { increment: 1 } } });
+      }
+      const last10 = phone.slice(-10);
+      const candidates = await tx.syncedOrder.findMany({
+        where: { restaurantId: device.restaurantId, OR: [{ meta: { path: ['customerPhone'], string_contains: last10 } }, { meta: { path: ['verifiedCustomerId'], string_contains: last10 } }] },
+        select: { id: true, meta: true }
+      });
+      let ordersScrubbed = 0;
+      for (const order of candidates) {
+        const meta = { ...((order.meta as Record<string, unknown>) ?? {}) };
+        const matches = [meta.customerPhone, meta.verifiedCustomerId].some((v) => typeof v === 'string' && isValidIndianPhone(v) && normalizeIndianPhone(v) === phone);
+        if (!matches) continue;
+        delete meta.customerPhone; delete meta.customerName; delete meta.verifiedCustomerId;
+        meta.customerErased = true;
+        const seq = await nextSyncSequence(tx, device.restaurantId);
+        await tx.syncedOrder.update({ where: { id: order.id }, data: { meta: meta as Prisma.InputJsonValue, seq, syncVersion: { increment: 1 } } });
+        ordersScrubbed++;
+      }
+      await this.audit.log({ actorType: 'TENANT', actorId: user.id, restaurantId: device.restaurantId, action: 'CUSTOMER_ERASED', category: 'CUSTOMER', details: { customerId: `••••${phone.slice(-4)}`, ordersScrubbed, profileFound: !!row } }, tx);
+      return { erased: true, profileFound: !!row, ordersScrubbed };
+    });
+    this.notify(device);
+    return result;
+  }
   async followup(device: Device, phone: string, b: { version: number; note: string; idempotencyKey: string }) {
     await this.prisma.runAsTenant(device.restaurantId, async (tx) => {
       const user = await this.authorize(tx, device);

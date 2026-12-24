@@ -1032,6 +1032,25 @@ export interface CustomerAccount {
   lastVisitAt?: string;
   /** When this profile was last changed on any device (cross-device sync: the newer change wins). */
   updatedAt?: string;
+  /** C-04: the most this customer may owe on House Account (₹). Unset means no limit. */
+  creditLimit?: number;
+  /** C-04: company details for a corporate credit account. */
+  companyName?: string;
+  gstin?: string;
+}
+
+/** C-04: money a House Account customer paid towards what they owe. */
+export interface CustomerCreditPayment {
+  id: string;
+  phone: string;
+  customerName?: string;
+  amount: number;
+  method: 'CASH' | 'UPI' | 'CARD' | 'BANK' | 'CHEQUE' | 'OTHER';
+  reference?: string;
+  note?: string;
+  receivedAt: string;
+  receivedBy: string;
+  updatedAt?: string;
 }
 
 /**
@@ -1080,6 +1099,17 @@ export interface LoyaltyProgramSettings {
   referralEnabled?: boolean;
   referrerBonusPoints?: number;
   refereeBonusPoints?: number;
+  /** C-01 program rules. Each is optional; unset (or 0) means "no rule", so existing programs behave exactly as before. */
+  /** Points expire this many months after they were earned, oldest first. */
+  pointsExpiryMonths?: number;
+  /** A bill below this (₹) still counts as a visit but earns no points. */
+  minBillToEarn?: number;
+  /** A reward can only be used on a bill of at least this much (₹). */
+  minBillToRedeem?: number;
+  /** A reward can cover at most this share of the bill (1-100). */
+  maxRedeemPercentOfBill?: number;
+  /** C-02: redeeming a reward that costs more points than this needs a manager's approval at the counter. */
+  redemptionApprovalAbovePoints?: number;
   updatedAt?: string;
 }
 
@@ -1534,6 +1564,8 @@ export interface InventoryItem {
   openingStock?: number;
   minStockLevel: number;
   reorderLevel: number;
+  /** I-10: the level to buy back up to (max stock). Unset uses the old rule (twice the reorder level, or a week's use). */
+  parLevel?: number;
   costPerUnit: number;
   supplierName?: string;
   status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
@@ -1543,6 +1575,12 @@ export interface InventoryItem {
    *  for it (the order has arrived) or when a manager un-marks it. Never hides the suggestion itself
    *  -- only annotates it, since the underlying shortage is still real data. */
   reorderMarkedAt?: string;
+  /** I-02: made in-house (a gravy, dough, marinade): one production run of `yieldQuantity` (in this item's unit) uses
+   *  these raw ingredients. Dishes then use the prepared item in their own recipes. */
+  production?: { yieldQuantity: number; ingredients: RecipeIngredient[] };
+  /** I-03: the unit a supplier sells this in ("tray", "bag") and how many stock units one holds (1 tray = 30 pcs). */
+  purchaseUnit?: string;
+  purchaseUnitFactor?: number;
   updatedAt: string;
 }
 
@@ -1579,6 +1617,12 @@ export interface InventorySettings {
   units: InventoryUnitDefinition[];
   /** Free-text reasons the restaurant has added beyond the built-in WastageReasonCode taxonomy, filed as OTHER with this label kept in the movement's own reason text. */
   customWastageReasons?: string[];
+  /** I-04: whether GST paid on purchases is claimed back (input tax credit). Most standalone Indian restaurants charge
+   *  5% GST without input credit, so by default the GST paid is part of what an ingredient really costs. */
+  purchaseTaxRecoverable?: boolean;
+  /** I-08: when a dish the kitchen already started is cancelled or refunded, book its ingredients as waste instead of
+   *  putting them back on the shelf. Off by default (everything is given back, as before). */
+  cancelledAfterPrepIsWaste?: boolean;
   updatedAt?: string;
 }
 
@@ -1594,7 +1638,7 @@ export interface StockMovement {
   id: string;
   itemId: string;
   itemName: string;
-  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
+  type: 'PURCHASE' | 'RESTOCK' | 'SALE' | 'SALE_REVERSAL' | 'WASTE' | 'SPOILAGE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'PURCHASE_RETURN' | 'PRODUCTION_IN' | 'PRODUCTION_OUT';
   quantityDelta: number;
   unit: string;
   costImpact?: number;
@@ -1626,6 +1670,8 @@ export interface Supplier {
   gstin?: string;
   paymentTerms?: string;
   notes?: string;
+  /** I-10: days from ordering to delivery, so reorder suggestions cover the wait. */
+  leadTimeDays?: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1639,6 +1685,12 @@ export interface GoodsReceiptLine {
   unitCost: number;
   expiryDate?: string;
   lineTotal: number;
+  /** I-04: GST on this line (percent) and its amount, when the supplier's invoice charges it. */
+  taxPercent?: number;
+  taxAmount?: number;
+  /** I-03: what was typed when the delivery was entered in the supplier's own unit (e.g. 2 trays). */
+  purchaseQuantity?: number;
+  purchaseUnit?: string;
 }
 
 /** A delivery booked into stock (a goods-received note). */
@@ -1655,6 +1707,40 @@ export interface GoodsReceipt {
   notes?: string;
   /** Set when this delivery was received against a Purchase Order, linking the two records. */
   purchaseOrderId?: string;
+  /** I-04: invoice-level figures. totalCost = goods + taxTotal + charges - discount: what is owed to the supplier. */
+  goodsTotal?: number;
+  taxTotal?: number;
+  charges?: number;
+  discount?: number;
+}
+
+/** I-05: goods sent back to a supplier against a delivery (a debit note): reduces stock and what is owed. */
+export interface PurchaseReturn {
+  id: string;
+  number: string;
+  receiptId: string;
+  receiptNumber: string;
+  supplierId: string;
+  supplierName: string;
+  lines: Array<{ itemId: string; itemName: string; unit: string; quantity: number; unitCost: number; lineTotal: number; reason: string }>;
+  totalValue: number;
+  returnedAt: string;
+  returnedBy: string;
+  updatedAt?: string;
+}
+
+/** I-04: money paid to a supplier against what is owed. */
+export interface SupplierPayment {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  amount: number;
+  method: 'CASH' | 'UPI' | 'BANK' | 'CHEQUE' | 'OTHER';
+  reference?: string;
+  note?: string;
+  paidAt: string;
+  paidBy: string;
+  updatedAt?: string;
 }
 
 export type PurchaseOrderStatus = 'DRAFT' | 'ORDERED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
@@ -1737,11 +1823,21 @@ export interface RecipeHistoryEntry {
   changedBy?: string;
 }
 
+/** I-01: what one modifier option adds to (positive) or takes off (negative) one portion of this dish. */
+export interface RecipeModifierIngredient extends RecipeIngredient {
+  optionId: string;
+  optionName: string;
+}
+
 export interface Recipe {
   id: string;
   menuItemId: string;
   menuItemName: string;
   ingredients: RecipeIngredient[];
+  /** I-01: per-dish add-on/removal amounts for modifier options ("Extra cheese" +30 g, "No onion" -20 g). */
+  modifierIngredients?: RecipeModifierIngredient[];
+  /** I-01: a size option scales the whole base recipe (optionId -> multiplier, e.g. Large = 1.5, Half = 0.5). */
+  sizeMultipliers?: Record<string, number>;
   preparationNotes?: string;
   isActive: boolean;
   /** The ingredient list immediately before each save, newest first, capped at 20 entries. */
@@ -1831,7 +1927,8 @@ export type NotificationType =
   | 'SHIFT_OPENED'
   | 'SHIFT_CLOSED'
   | 'MANAGER_ALERT'
-  | 'GUEST_HELP';
+  | 'GUEST_HELP'
+  | 'LOW_RATING';
 
 export type NotificationRole = 'POS' | 'POS_ADMIN' | 'CAPTAIN' | 'KDS' | 'ALL';
 

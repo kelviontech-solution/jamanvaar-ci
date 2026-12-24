@@ -120,7 +120,10 @@ describe('kiosk durable submission and kitchen admission', () => {
     const repeated = await commitKioskAdmission(id);
     expect(repeated.result.firstAdmission).toBe(false); expect(db.kots).toHaveLength(1); expect(db.coupons[0].usageCount).toBe(1);
   });
-  it('atomically records verified collection and spends loyalty before earning using the saved customer', async () => {
+  // FX-01: a kiosk no longer earns points locally -- it may not hold customer records, so the cloud books the earn
+  // against the real profile when the paid order syncs (cloud/api kiosk-loyalty-ledger.ts). Spending a reward that
+  // was already applied to the bill is still committed here exactly once.
+  it('atomically records verified collection and spends loyalty once, leaving the earn to the cloud', async () => {
     CustomerRepository.createCustomer({ name: 'Original guest', phone: '9876500012', loyaltyPoints: 200 });
     CustomerRepository.updateProgramSettings({ enabled: true, earnPoints: 1, perRupeesSpent: 10 });
     CustomerRepository.updateReward('reward-100off', { pointsCost: 150, discountAmount: 100, isActive: true });
@@ -128,10 +131,11 @@ describe('kiosk durable submission and kitchen admission', () => {
       loyaltyRedemption: { rewardId: 'reward-100off', name: '100 off', pointsCost: 150, discountAmount: 100, customerPhone: '9876500012' } });
     const result = await commitKioskAdmission(id, 'server-confirmed-payment');
     expect(OrderRepository.getOrderById(id)).toMatchObject({ paymentStatus: 'SUCCESS', paymentTransactionId: 'server-confirmed-payment', orderStatus: 'CONFIRMED', loyaltyPointsRedeemed: 150 });
-    expect(CustomerRepository.getByPhone('9876500012')?.loyaltyPoints).toBe(90);
+    expect(CustomerRepository.getByPhone('9876500012')?.loyaltyPoints).toBe(50);
+    expect(OrderRepository.getOrderById(id)?.loyaltyPointsEarned).toBeUndefined();
     await db.acknowledgeFinancialMutation(result.operationId);
     await commitKioskAdmission(id, 'server-confirmed-payment');
-    expect(CustomerRepository.getByPhone('9876500012')?.loyaltyPoints).toBe(90); expect(db.kots).toHaveLength(1);
+    expect(CustomerRepository.getByPhone('9876500012')?.loyaltyPoints).toBe(50); expect(db.kots).toHaveLength(1);
   });
   it('rolls back collection, points and ticket intent together if ticket creation fails', async () => {
     const id = await draft();

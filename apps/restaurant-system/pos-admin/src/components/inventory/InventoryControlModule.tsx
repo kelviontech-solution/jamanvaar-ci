@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { InventoryControl, InventoryRepository, StaffRepository, DEFAULT_ADJUSTMENT_APPROVAL_LIMIT } from '@jamanvaar/database';
+import { InventoryControl, InventoryRepository, StaffRepository, DEFAULT_ADJUSTMENT_APPROVAL_LIMIT, convertQuantity } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { ClipboardCheck, Truck, Users, TrendingDown, Calculator, AlertTriangle, Plus, Trash2, MapPin, ArrowRightLeft, Settings as SettingsIcon, FileText, X } from 'lucide-react';
+import { getCurrentAdminName } from '../../currentAdminIdentity';
+import { ChefHat, ClipboardCheck, Truck, Users, TrendingDown, Calculator, AlertTriangle, Plus, Trash2, MapPin, ArrowRightLeft, Settings as SettingsIcon, FileText, X } from 'lucide-react';
 
-type Tab = 'ORDERS' | 'RECEIVE' | 'SUPPLIERS' | 'LOCATIONS' | 'COUNT' | 'REORDER' | 'REPORTS' | 'SETTINGS';
+type Tab = 'ORDERS' | 'RECEIVE' | 'SUPPLIERS' | 'LOCATIONS' | 'COUNT' | 'PRODUCTION' | 'REORDER' | 'REPORTS' | 'SETTINGS';
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'ORDERS', label: 'Purchase orders', icon: FileText },
@@ -11,6 +12,7 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
   { id: 'SUPPLIERS', label: 'Suppliers', icon: Users },
   { id: 'LOCATIONS', label: 'Stock locations', icon: MapPin },
   { id: 'COUNT', label: 'Stock count', icon: ClipboardCheck },
+  { id: 'PRODUCTION', label: 'Production', icon: ChefHat },
   { id: 'REORDER', label: 'Reorder & expiry', icon: AlertTriangle },
   { id: 'REPORTS', label: 'Costing & reports', icon: Calculator },
   { id: 'SETTINGS', label: 'Settings', icon: SettingsIcon }
@@ -70,12 +72,110 @@ export const InventoryControlModule: React.FC<Props> = ({ showToast }) => {
       {tab === 'SUPPLIERS' && <Suppliers showToast={showToast} />}
       {tab === 'LOCATIONS' && <StockLocations showToast={showToast} />}
       {tab === 'COUNT' && <StockCountPanel showToast={showToast} />}
+      {tab === 'PRODUCTION' && <Production showToast={showToast} />}
       {tab === 'REORDER' && <ReorderAndExpiry showToast={showToast} />}
       {tab === 'REPORTS' && <CostingAndReports />}
       {tab === 'SETTINGS' && <InventorySettingsPanel showToast={showToast} />}
     </div>
   );
 };
+
+/** I-02: prepared items (gravies, dough) -- what one batch is made from, and booking a batch that was made. */
+function Production({ showToast }: Props) {
+  const items = InventoryRepository.getAllItems();
+  const prepared = InventoryControl.getPreparedItems();
+  const [setupId, setSetupId] = useState('');
+  const setupItem = items.find((i) => i.id === setupId);
+  const [yieldQty, setYieldQty] = useState('');
+  const [ings, setIngs] = useState<Array<{ inventoryItemId: string; quantity: string }>>([]);
+  const [runId, setRunId] = useState('');
+  const [runQty, setRunQty] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const runs = InventoryControl.getProductionRuns(new Date(Date.now() - 30 * 86_400_000), new Date());
+
+  function pickSetup(id: string) {
+    setSetupId(id);
+    const it = items.find((i) => i.id === id);
+    setYieldQty(it?.production ? String(it.production.yieldQuantity) : '');
+    setIngs(it?.production ? it.production.ingredients.map((g) => ({ inventoryItemId: g.inventoryItemId, quantity: String(convertQuantity(g.quantityPerPortion, g.unit, items.find((x) => x.id === g.inventoryItemId)?.unit ?? g.unit) ?? g.quantityPerPortion) })) : []);
+  }
+  function saveSetup(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      InventoryControl.setProductionRecipe(setupId, { yieldQuantity: Number(yieldQty), ingredients: ings.filter((g) => g.inventoryItemId).map((g) => ({ inventoryItemId: g.inventoryItemId, quantityPerPortion: Number(g.quantity) })) }, getCurrentAdminName());
+      showToast(`Saved what ${setupItem?.name} is made from`);
+    } catch (err) { setError(errorText(err)); }
+  }
+  function produce(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const r = InventoryControl.produce({ itemId: runId, quantity: Number(runQty), producedBy: getCurrentAdminName() });
+      showToast(`Booked: ingredients worth ${formatINR(r.cost)} used`);
+      setRunQty('');
+    } catch (err) { setError(errorText(err)); }
+  }
+  return (
+    <div className="grid gap-4 lg:grid-cols-2" data-testid="production">
+      {error && <div role="alert" className="lg:col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+      <form onSubmit={produce} className={`${card} space-y-3`} noValidate>
+        <h2 className="text-sm font-bold text-jaman-navy">Record a batch that was made</h2>
+        {prepared.length === 0 ? <p className="text-xs text-slate-500">Set up a prepared item on the right first (for example a gravy made from onion, tomato and butter).</p> : (
+          <>
+            <select aria-label="Prepared item" className={field} value={runId} onChange={(e) => setRunId(e.target.value)}>
+              <option value="">Choose…</option>
+              {prepared.map((p) => <option key={p.id} value={p.id}>{p.name} (one batch = {p.production!.yieldQuantity} {p.unit})</option>)}
+            </select>
+            <input aria-label="Quantity made" className={field} type="number" min="0" step="any" placeholder={`How much was made${runId ? ` (${items.find((i) => i.id === runId)?.unit})` : ''}`} value={runQty} onChange={(e) => setRunQty(e.target.value)} />
+            <button type="submit" className={primary}>Book production</button>
+          </>
+        )}
+        {runs.length > 0 && (
+          <table className="w-full text-left text-xs">
+            <thead className="text-slate-500 uppercase"><tr><th>Date</th><th>Made</th><th className="text-right">Input cost</th></tr></thead>
+            <tbody>{runs.slice(0, 10).map((r) => <tr key={r.productionId} className="border-t border-slate-100"><td className="py-1">{day(r.at)}</td><td>{r.quantity} {r.unit} {r.itemName}</td><td className="text-right">{formatINR(r.cost)}</td></tr>)}</tbody>
+          </table>
+        )}
+      </form>
+      <form onSubmit={saveSetup} className={`${card} space-y-3`} noValidate>
+        <h2 className="text-sm font-bold text-jaman-navy">What a prepared item is made from</h2>
+        <select aria-label="Item to set up" className={field} value={setupId} onChange={(e) => pickSetup(e.target.value)}>
+          <option value="">Choose a stock item that you make in-house…</option>
+          {items.map((it) => <option key={it.id} value={it.id}>{it.name} ({it.unit}){it.production ? ' · set up' : ''}</option>)}
+        </select>
+        {setupItem && (
+          <>
+            <label className="text-xs font-bold text-slate-700 flex items-center gap-2">One batch makes
+              <input aria-label="Batch yield" className={`${field} !w-28`} type="number" min="0" step="any" value={yieldQty} onChange={(e) => setYieldQty(e.target.value)} /> {setupItem.unit}
+            </label>
+            {ings.map((g, i) => {
+              const it = items.find((x) => x.id === g.inventoryItemId);
+              return (
+                <div key={i} className="flex items-center gap-2">
+                  <select aria-label={`Ingredient ${i + 1}`} className={field} value={g.inventoryItemId} onChange={(e) => setIngs(ings.map((x, j) => (j === i ? { ...x, inventoryItemId: e.target.value } : x)))}>
+                    <option value="">Choose…</option>
+                    {items.filter((x) => x.id !== setupId).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}
+                  </select>
+                  <input aria-label={`Ingredient ${i + 1} quantity`} className={`${field} !w-28`} type="number" min="0" step="any" value={g.quantity} onChange={(e) => setIngs(ings.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} />
+                  <span className="text-xs text-slate-500 w-8">{it?.unit}</span>
+                  <button type="button" aria-label="Remove ingredient" onClick={() => setIngs(ings.filter((_, j) => j !== i))} className="p-1.5 text-slate-500"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              );
+            })}
+            <div className="flex items-center justify-between">
+              <button type="button" onClick={() => setIngs([...ings, { inventoryItemId: '', quantity: '' }])} className="inline-flex items-center gap-1 text-xs font-bold text-jaman-navy"><Plus className="w-3.5 h-3.5" /> Add ingredient</button>
+              <span className="flex gap-2">
+                {setupItem.production && <button type="button" className="text-xs font-bold text-rose-700 underline" onClick={() => { InventoryControl.setProductionRecipe(setupId, null, getCurrentAdminName()); pickSetup(setupId); showToast('Removed'); }}>Stop making in-house</button>}
+                <button type="submit" className={primary}>Save</button>
+              </span>
+            </div>
+          </>
+        )}
+      </form>
+    </div>
+  );
+}
 
 function PurchaseOrders({ showToast }: Props) {
   const items = InventoryRepository.getAllItems();
@@ -94,7 +194,7 @@ function PurchaseOrders({ showToast }: Props) {
     try {
       const order = InventoryControl.createPurchaseOrder({
         supplierId,
-        orderedBy: 'Restaurant Admin',
+        orderedBy: getCurrentAdminName(),
         notes: notes.trim() || undefined,
         lines: lines.map((l) => ({ itemId: l.itemId, quantity: Number(l.quantity), expectedUnitCost: Number(l.expectedUnitCost) }))
       });
@@ -108,7 +208,7 @@ function PurchaseOrders({ showToast }: Props) {
 
   function cancel(id: string) {
     try {
-      InventoryControl.cancelPurchaseOrder(id, 'Restaurant Admin');
+      InventoryControl.cancelPurchaseOrder(id, getCurrentAdminName());
       showToast('Purchase order cancelled');
     } catch (err) {
       setError(errorText(err));
@@ -218,11 +318,23 @@ function ReceiveGoods({ showToast }: Props) {
   const receivableOrders = InventoryControl.getPurchaseOrders().filter((o) => o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED');
   const [supplierId, setSupplierId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [lines, setLines] = useState([{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
+  const [lines, setLines] = useState([{ itemId: '', quantity: '', unitCost: '', expiryDate: '', taxPercent: '', inPacks: false }]);
+  const [charges, setCharges] = useState('');
+  const [discount, setDiscount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [purchaseOrderId, setPurchaseOrderId] = useState('');
+  const [returning, setReturning] = useState<string | null>(null);
 
-  const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
+  // I-03: a line can be typed in the supplier's pack unit (2 trays at ₹180/tray); it is booked in stock units.
+  const packOf = (itemId: string) => { const it = items.find((x) => x.id === itemId); return it?.purchaseUnit && it.purchaseUnitFactor && it.purchaseUnitFactor > 0 ? { unit: it.purchaseUnit, factor: it.purchaseUnitFactor } : null; };
+  const stockLine = (l: (typeof lines)[number]) => {
+    const pack = l.inPacks ? packOf(l.itemId) : null;
+    const qty = Number(l.quantity) || 0, cost = Number(l.unitCost) || 0;
+    return pack ? { quantity: qty * pack.factor, unitCost: cost / pack.factor, purchaseQuantity: qty, purchaseUnit: pack.unit } : { quantity: qty, unitCost: cost };
+  };
+  const goods = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
+  const tax = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0) * ((Number(l.taxPercent) || 0) / 100), 0);
+  const total = goods + tax + (Number(charges) || 0) - (Number(discount) || 0);
   const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
   function applyPurchaseOrder(id: string) {
@@ -233,8 +345,8 @@ function ReceiveGoods({ showToast }: Props) {
     setSupplierId(order.supplierId);
     const outstanding = order.lines.filter((l) => l.quantityReceived < l.quantityOrdered);
     setLines(outstanding.length > 0
-      ? outstanding.map((l) => ({ itemId: l.itemId, quantity: String(l.quantityOrdered - l.quantityReceived), unitCost: String(l.expectedUnitCost), expiryDate: '' }))
-      : [{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
+      ? outstanding.map((l) => ({ itemId: l.itemId, quantity: String(l.quantityOrdered - l.quantityReceived), unitCost: String(l.expectedUnitCost), expiryDate: '', taxPercent: '', inPacks: false }))
+      : [{ itemId: '', quantity: '', unitCost: '', expiryDate: '', taxPercent: '', inPacks: false }]);
   }
 
   function submit(e: React.FormEvent) {
@@ -244,12 +356,16 @@ function ReceiveGoods({ showToast }: Props) {
       const grn = InventoryControl.receiveGoods({
         supplierId,
         invoiceNumber: invoiceNumber.trim() || undefined,
-        receivedBy: 'Restaurant Admin',
+        receivedBy: getCurrentAdminName(),
         purchaseOrderId: purchaseOrderId || undefined,
-        lines: lines.map((l) => ({ itemId: l.itemId, quantity: Number(l.quantity), unitCost: Number(l.unitCost), expiryDate: l.expiryDate ? new Date(`${l.expiryDate}T23:59:59`).toISOString() : undefined }))
+        charges: Number(charges) || undefined,
+        discount: Number(discount) || undefined,
+        lines: lines.map((l) => ({ itemId: l.itemId, ...stockLine(l), taxPercent: l.taxPercent === '' ? undefined : Number(l.taxPercent), expiryDate: l.expiryDate ? new Date(`${l.expiryDate}T23:59:59`).toISOString() : undefined }))
       });
+      setCharges('');
+      setDiscount('');
       showToast(`${grn.number} booked: ${grn.lines.length} item(s), ${formatINR(grn.totalCost)}`);
-      setLines([{ itemId: '', quantity: '', unitCost: '', expiryDate: '' }]);
+      setLines([{ itemId: '', quantity: '', unitCost: '', expiryDate: '', taxPercent: '', inPacks: false }]);
       setInvoiceNumber('');
       setPurchaseOrderId('');
     } catch (err) {
@@ -288,18 +404,27 @@ function ReceiveGoods({ showToast }: Props) {
           {lines.map((l, i) => {
             const item = items.find((x) => x.id === l.itemId);
             return (
-              <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1.3fr_auto] items-end">
+              <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_0.7fr_1.3fr_auto] items-end">
                 <label className="text-[11px] font-bold text-slate-600">Item
                   <select className={`${field} mt-1`} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })}>
                     <option value="">Choose…</option>
                     {items.map((it) => <option key={it.id} value={it.id}>{itemLabel(it, warehouses)}</option>)}
                   </select>
                 </label>
-                <label className="text-[11px] font-bold text-slate-600">Quantity {item ? `(${item.unit})` : ''}
+                <label className="text-[11px] font-bold text-slate-600">Quantity {item ? `(${l.inPacks && packOf(l.itemId) ? packOf(l.itemId)!.unit : item.unit})` : ''}
                   <input className={`${field} mt-1`} type="number" min="0" step="any" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                  {packOf(l.itemId) && (
+                    <span className="mt-1 flex items-center gap-1 font-normal">
+                      <input type="checkbox" checked={l.inPacks} onChange={(e) => setLine(i, { inPacks: e.target.checked })} aria-label={`Enter in ${packOf(l.itemId)!.unit}`} />
+                      in {packOf(l.itemId)!.unit} (1 = {packOf(l.itemId)!.factor} {item?.unit})
+                    </span>
+                  )}
                 </label>
-                <label className="text-[11px] font-bold text-slate-600">Cost per {item?.unit ?? 'unit'} (₹)
+                <label className="text-[11px] font-bold text-slate-600">Cost per {l.inPacks && packOf(l.itemId) ? packOf(l.itemId)!.unit : item?.unit ?? 'unit'} (₹, before GST)
                   <input className={`${field} mt-1`} type="number" min="0" step="any" value={l.unitCost} onChange={(e) => setLine(i, { unitCost: e.target.value })} />
+                </label>
+                <label className="text-[11px] font-bold text-slate-600">GST %
+                  <input className={`${field} mt-1`} type="number" min="0" max="40" step="any" placeholder="0" aria-label="GST percent" value={l.taxPercent} onChange={(e) => setLine(i, { taxPercent: e.target.value })} />
                 </label>
                 <label className="text-[11px] font-bold text-slate-600">Best before (optional)
                   <input className={`${field} mt-1`} type="date" value={l.expiryDate} onChange={(e) => setLine(i, { expiryDate: e.target.value })} />
@@ -312,26 +437,30 @@ function ReceiveGoods({ showToast }: Props) {
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" onClick={() => setLines((prev) => [...prev, { itemId: '', quantity: '', unitCost: '', expiryDate: '' }])} className="inline-flex items-center gap-1 text-xs font-bold text-jaman-navy">
+          <button type="button" onClick={() => setLines((prev) => [...prev, { itemId: '', quantity: '', unitCost: '', expiryDate: '', taxPercent: '', inPacks: false }])} className="inline-flex items-center gap-1 text-xs font-bold text-jaman-navy">
             <Plus className="w-3.5 h-3.5" /> Add another item
           </button>
-          <div className="flex items-center gap-4">
-            <span className="text-sm font-bold text-jaman-navy">Total {formatINR(total)}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">Charges ₹<input aria-label="Delivery charges" className={`${field} !w-24`} type="number" min="0" step="any" value={charges} onChange={(e) => setCharges(e.target.value)} /></label>
+            <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">Discount ₹<input aria-label="Invoice discount" className={`${field} !w-24`} type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+            <span className="text-sm font-bold text-jaman-navy" data-testid="grn-total">{tax > 0 ? `GST ${formatINR(tax)} · ` : ''}Total {formatINR(total)}</span>
             <button type="submit" className={primary}>Book delivery</button>
           </div>
         </div>
       </form>
 
+      {returning && <ReturnToSupplier receiptId={returning} onDone={() => setReturning(null)} showToast={showToast} />}
       <div className={card}>
         <h2 className="text-sm font-bold text-jaman-navy mb-3">Recent deliveries</h2>
         {InventoryControl.getGoodsReceipts().length === 0 ? (
           <p className="text-xs text-slate-500">Nothing received yet.</p>
         ) : (
           <table className="w-full text-left text-xs">
-            <thead className="text-slate-500 uppercase"><tr><th className="py-1">No.</th><th>Date</th><th>Supplier</th><th>Invoice</th><th className="text-right">Items</th><th className="text-right">Total</th></tr></thead>
+            <thead className="text-slate-500 uppercase"><tr><th className="py-1">No.</th><th>Date</th><th>Supplier</th><th>Invoice</th><th className="text-right">Items</th><th className="text-right">Total</th><th></th></tr></thead>
             <tbody>
               {InventoryControl.getGoodsReceipts().slice(0, 15).map((g) => (
-                <tr key={g.id} className="border-t border-slate-100"><td className="py-1.5 font-mono">{g.number}</td><td>{day(g.receivedAt)}</td><td>{g.supplierName}</td><td>{g.invoiceNumber || '—'}</td><td className="text-right">{g.lines.length}</td><td className="text-right font-bold">{formatINR(g.totalCost)}</td></tr>
+                <tr key={g.id} className="border-t border-slate-100"><td className="py-1.5 font-mono">{g.number}</td><td>{day(g.receivedAt)}</td><td>{g.supplierName}</td><td>{g.invoiceNumber || '—'}</td><td className="text-right">{g.lines.length}</td><td className="text-right font-bold">{formatINR(g.totalCost)}</td>
+                  <td className="text-right"><button type="button" className="font-bold text-jaman-navy underline" onClick={() => setReturning(g.id)}>Return items</button></td></tr>
               ))}
             </tbody>
           </table>
@@ -341,11 +470,101 @@ function ReceiveGoods({ showToast }: Props) {
   );
 }
 
+/** I-05: send short, damaged or wrong goods back against a delivery. */
+function ReturnToSupplier({ receiptId, onDone, showToast }: Props & { receiptId: string; onDone: () => void }) {
+  const receipt = InventoryControl.getGoodsReceipts().find((g) => g.id === receiptId);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  if (!receipt) return null;
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const lines = Object.entries(qty).filter(([, v]) => Number(v) > 0).map(([itemId, v]) => ({ itemId, quantity: Number(v), reason }));
+      const ret = InventoryControl.returnToSupplier({ receiptId, returnedBy: getCurrentAdminName(), lines });
+      showToast(`${ret.number}: ${formatINR(ret.totalValue)} taken off what you owe ${ret.supplierName}`);
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+  return (
+    <form onSubmit={submit} className={`${card} space-y-3 border-amber-300`} data-testid="return-form" noValidate>
+      <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-jaman-navy">Return items from {receipt.number} ({receipt.supplierName})</h2><button type="button" aria-label="Close" onClick={onDone}><X className="w-4 h-4" /></button></div>
+      {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
+      {receipt.lines.map((l) => {
+        const left = InventoryControl.returnableQuantity(receipt.id, l.itemId);
+        return (
+          <label key={l.itemId} className="flex items-center justify-between gap-2 text-xs">
+            <span><strong className="text-jaman-navy">{l.itemName}</strong> <span className="text-slate-500">received {l.quantity} {l.unit}, {left} can be returned</span></span>
+            <input aria-label={`Return quantity for ${l.itemName}`} className={`${field} !w-28`} type="number" min="0" max={left} step="any" disabled={left <= 0} value={qty[l.itemId] ?? ''} onChange={(e) => setQty({ ...qty, [l.itemId]: e.target.value })} />
+          </label>
+        );
+      })}
+      <input aria-label="Return reason" placeholder="Why is it going back? (damaged, short, wrong item)" className={field} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <button type="submit" className={primary}>Record return</button>
+    </form>
+  );
+}
+
+/** I-04: what is owed to one supplier, its statement, and a payment form. */
+function SupplierLedger({ supplierId, showToast }: Props & { supplierId: string }) {
+  const balance = InventoryControl.getSupplierBalance(supplierId);
+  const statement = InventoryControl.getSupplierStatement(supplierId);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<'CASH' | 'UPI' | 'BANK' | 'CHEQUE' | 'OTHER'>('UPI');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  function pay(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const p = InventoryControl.recordSupplierPayment({ supplierId, amount: Number(amount), method, reference, paidBy: getCurrentAdminName() });
+      showToast(`Recorded ${formatINR(p.amount)} paid to ${p.supplierName}`);
+      setAmount('');
+      setReference('');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+  return (
+    <div className="space-y-2" data-testid="supplier-ledger">
+      <div className="grid grid-cols-4 gap-2 text-xs">
+        <div><span className="block text-slate-500">Billed</span><strong>{formatINR(balance.billed)}</strong></div>
+        <div><span className="block text-slate-500">Returned</span><strong>{formatINR(balance.returned)}</strong></div>
+        <div><span className="block text-slate-500">Paid</span><strong>{formatINR(balance.paid)}</strong></div>
+        <div><span className="block text-slate-500">You owe</span><strong className={balance.outstanding > 0 ? 'text-rose-700' : 'text-emerald-700'} data-testid="supplier-outstanding">{formatINR(balance.outstanding)}</strong></div>
+      </div>
+      <form onSubmit={pay} className="flex flex-wrap items-end gap-2" noValidate>
+        <input aria-label="Payment amount" placeholder="Amount ₹" className={`${field} !w-28`} type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <select aria-label="Payment method" className={`${field} !w-auto`} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
+          {['UPI', 'CASH', 'BANK', 'CHEQUE', 'OTHER'].map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <input aria-label="Payment reference" placeholder="Reference (UTR / cheque no.)" className={`${field} !w-48`} value={reference} onChange={(e) => setReference(e.target.value)} />
+        <button type="submit" className={primary}>Record payment</button>
+      </form>
+      {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">{error}</div>}
+      {statement.length > 0 && (
+        <table className="w-full text-left text-xs">
+          <thead className="text-slate-500 uppercase"><tr><th>Date</th><th>Entry</th><th className="text-right">Amount</th><th className="text-right">Balance</th></tr></thead>
+          <tbody>
+            {statement.slice(-12).reverse().map((e, i) => (
+              <tr key={i} className="border-t border-slate-100"><td className="py-1">{day(e.at)}</td><td>{e.kind === 'BILL' ? 'Bill' : e.kind === 'RETURN' ? 'Return' : 'Payment'} · {e.reference}</td><td className="text-right">{formatINR(e.amount)}</td><td className="text-right font-bold">{formatINR(e.balance)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 function Suppliers({ showToast }: Props) {
   const suppliers = InventoryControl.getSuppliers({ includeInactive: true });
-  const [form, setForm] = useState({ name: '', contactName: '', phone: '', paymentTerms: '' });
+  const [form, setForm] = useState({ name: '', contactName: '', phone: '', paymentTerms: '', leadTimeDays: '' });
   const [error, setError] = useState<string | null>(null);
   const [historyItem, setHistoryItem] = useState('');
+  const [ledgerFor, setLedgerFor] = useState<string | null>(null);
   const items = InventoryRepository.getAllItems();
   const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
   const history = historyItem ? InventoryControl.getSupplierPriceHistory(historyItem) : [];
@@ -354,8 +573,8 @@ function Suppliers({ showToast }: Props) {
     e.preventDefault();
     setError(null);
     try {
-      InventoryControl.addSupplier({ name: form.name, contactName: form.contactName || undefined, phone: form.phone || undefined, paymentTerms: form.paymentTerms || undefined });
-      setForm({ name: '', contactName: '', phone: '', paymentTerms: '' });
+      InventoryControl.addSupplier({ name: form.name, contactName: form.contactName || undefined, phone: form.phone || undefined, paymentTerms: form.paymentTerms || undefined, leadTimeDays: Number(form.leadTimeDays) > 0 ? Number(form.leadTimeDays) : undefined });
+      setForm({ name: '', contactName: '', phone: '', paymentTerms: '', leadTimeDays: '' });
       showToast('Supplier added');
     } catch (err) {
       setError(errorText(err));
@@ -371,22 +590,32 @@ function Suppliers({ showToast }: Props) {
           <input aria-label="Contact person" placeholder="Contact person" className={field} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
           <input aria-label="Phone" placeholder="Phone" className={field} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           <input aria-label="Payment terms" placeholder="Payment terms, e.g. 15 days" className={field} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
+          <input aria-label="Delivery lead time" placeholder="Delivers in (days)" type="number" min="0" className={field} value={form.leadTimeDays} onChange={(e) => setForm({ ...form, leadTimeDays: e.target.value })} />
           <button type="submit" className={`${primary} sm:col-span-2`}>Add supplier</button>
         </form>
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
         <ul className="divide-y divide-slate-100">
           {suppliers.length === 0 && <li className="py-2 text-xs text-slate-500">No suppliers yet.</li>}
-          {suppliers.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 py-2 text-xs">
-              <span className={s.isActive ? '' : 'text-slate-500 line-through'}>
-                <strong className="text-jaman-navy">{s.name}</strong>
-                <span className="block text-slate-500">{[s.contactName, s.phone, s.paymentTerms].filter(Boolean).join(' · ') || '—'}</span>
-              </span>
-              <button type="button" className="font-bold text-jaman-navy underline" onClick={() => InventoryControl.updateSupplier(s.id, { isActive: !s.isActive })}>
-                {s.isActive ? 'Deactivate' : 'Reactivate'}
-              </button>
-            </li>
-          ))}
+          {suppliers.map((s) => {
+            const owed = InventoryControl.getSupplierBalance(s.id).outstanding;
+            return (
+              <li key={s.id} className="py-2 text-xs space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={s.isActive ? '' : 'text-slate-500 line-through'}>
+                    <strong className="text-jaman-navy">{s.name}</strong>
+                    <span className="block text-slate-500">{[s.contactName, s.phone, s.paymentTerms].filter(Boolean).join(' · ') || '—'}</span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <button type="button" className={`font-bold underline ${owed > 0 ? 'text-rose-700' : 'text-jaman-navy'}`} onClick={() => setLedgerFor(ledgerFor === s.id ? null : s.id)}>{owed > 0 ? `Owe ${formatINR(owed)}` : 'Account'}</button>
+                    <button type="button" className="font-bold text-jaman-navy underline" onClick={() => InventoryControl.updateSupplier(s.id, { isActive: !s.isActive })}>
+                      {s.isActive ? 'Deactivate' : 'Reactivate'}
+                    </button>
+                  </span>
+                </div>
+                {ledgerFor === s.id && <SupplierLedger supplierId={s.id} showToast={showToast} />}
+              </li>
+            );
+          })}
         </ul>
       </div>
       <div className={`${card} space-y-3`}>
@@ -440,7 +669,7 @@ function StockCountPanel({ showToast }: Props) {
     }
     try {
       const count = InventoryControl.recordStockCount({
-        countedBy: 'Restaurant Admin',
+        countedBy: getCurrentAdminName(),
         approvedBy,
         note: note.trim() || undefined,
         counts: entered.map((i) => ({ itemId: i.id, countedQuantity: Number(counted[i.id]) }))
@@ -511,7 +740,15 @@ function ReorderAndExpiry({ showToast }: Props) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className={card}>
-        <h2 className="text-sm font-bold text-jaman-navy mb-3">What to buy</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-bold text-jaman-navy">What to buy</h2>
+          {suggestions.some((sg) => !sg.alreadyOrderedAt) && (
+            <button type="button" className={primary} onClick={() => {
+              const r = InventoryControl.createPurchaseOrdersFromSuggestions({ orderedBy: getCurrentAdminName() });
+              showToast(r.orders.length ? `Created ${r.orders.map((o) => o.number).join(', ')}${r.skipped.length ? ` · no supplier yet for ${r.skipped.join(', ')}` : ''}` : r.skipped.length ? `Set a supplier first for ${r.skipped.join(', ')}` : 'Nothing to order');
+            }}>Create purchase orders</button>
+          )}
+        </div>
         {suggestions.length === 0 ? <p className="text-xs text-slate-500">Everything is comfortably stocked.</p> : (
           <table className="w-full text-left text-xs">
             <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">In stock</th><th className="text-right">Lasts</th><th className="text-right">Buy about</th><th className="text-right">Ordered?</th></tr></thead>
@@ -577,6 +814,8 @@ function CostingAndReports() {
   const valuation = InventoryControl.getStockValuation();
   const wastage = InventoryControl.getWastageReport(from, to);
   const consumption = InventoryControl.getConsumptionReport(from, to).sort((a, b) => b.valueConsumed - a.valueConsumed).slice(0, 10);
+  const avt = InventoryControl.getActualVsTheoretical(from, to);
+  const avtLoss = avt.filter((r) => r.counted && r.varianceValue < 0).reduce((sum, r) => sum + r.varianceValue, 0);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
@@ -618,6 +857,31 @@ function CostingAndReports() {
             </>
           )}
         </div>
+      </div>
+      <div className={card} data-testid="avt-report">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-sm font-bold text-jaman-navy">Actual vs theoretical usage</h2>
+          {avtLoss < 0 && <span className="text-xs font-bold text-rose-700">{formatINR(-avtLoss)} unexplained on counted items</span>}
+        </div>
+        <p className="text-xs text-slate-500 mb-3">Theoretical = what recipes and logged waste say was used. Actual = what the shelf count says. A gap means unrecorded waste, over-portioning, theft or a wrong recipe. Only items counted in this period have a real actual figure.</p>
+        {avt.length === 0 ? <p className="text-xs text-slate-500">No stock moved in this period.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">Opening</th><th className="text-right">Bought</th><th className="text-right">Theoretical use</th><th className="text-right">Actual use</th><th className="text-right">Variance</th><th className="text-right">Value</th></tr></thead>
+              <tbody>
+                {avt.slice(0, 25).map((r) => (
+                  <tr key={r.itemId} className="border-t border-slate-100">
+                    <td className="py-1.5 font-bold text-jaman-navy">{r.itemName}{!r.counted && <span className="ml-2 text-[11px] font-bold text-slate-400">not counted</span>}</td>
+                    <td className="text-right">{r.opening} {r.unit}</td><td className="text-right">{r.purchased}</td><td className="text-right">{r.theoreticalUse}</td>
+                    <td className="text-right">{r.counted ? r.actualUse : '—'}</td>
+                    <td className={`text-right font-bold ${r.counted && r.variance < 0 ? 'text-rose-600' : ''}`}>{r.counted ? `${r.variance > 0 ? '+' : ''}${r.variance}` : '—'}</td>
+                    <td className="text-right">{r.counted ? formatINR(r.varianceValue) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
       <div className={card}>
         <h2 className="text-sm font-bold text-jaman-navy mb-3">Dish cost and margin</h2>
@@ -692,7 +956,7 @@ function StockLocations({ showToast }: Props) {
         toItemId: transfer.toItemId,
         quantity: Number(transfer.quantity),
         reason: transfer.reason.trim() || undefined,
-        performedBy: 'Restaurant Admin'
+        performedBy: getCurrentAdminName()
       });
       showToast('Stock transferred');
       setTransfer({ fromItemId: '', toItemId: '', quantity: '', reason: '' });
@@ -790,6 +1054,19 @@ function InventorySettingsPanel({ showToast }: Props) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <div className={`${card} space-y-2 lg:col-span-2`}>
+        <h2 className="text-sm font-bold text-jaman-navy">Costing rules</h2>
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" aria-label="GST on purchases is claimed back" checked={settings.purchaseTaxRecoverable === true}
+            onChange={(e) => { InventoryRepository.updateSettings({ purchaseTaxRecoverable: e.target.checked }); refresh(); showToast('Saved'); }} />
+          <span><strong>We claim back GST paid on purchases (input tax credit).</strong> Leave this off if your restaurant charges 5% GST without input credit, which is most standalone restaurants: the GST you pay suppliers is then counted as part of what each ingredient costs.</span>
+        </label>
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" aria-label="Cancelled cooked food is waste" checked={settings.cancelledAfterPrepIsWaste === true}
+            onChange={(e) => { InventoryRepository.updateSettings({ cancelledAfterPrepIsWaste: e.target.checked }); refresh(); showToast('Saved'); }} />
+          <span><strong>Count a cancelled dish as waste once the kitchen has started it.</strong> Off: every cancelled or refunded dish puts its ingredients back. On: only dishes the kitchen had not started go back; the rest show in the wastage report.</span>
+        </label>
+      </div>
       <div className={`${card} space-y-3`}>
         <h2 className="text-sm font-bold text-jaman-navy">Stock count approval limit</h2>
         <p className="text-xs text-slate-500">A stock count (or other adjustment) worth more than this, in rupees, needs a manager's approval.</p>

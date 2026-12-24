@@ -86,6 +86,8 @@ All technical specifications, operational runbooks, architecture designs, and ha
 | **[`reports/AUDIT_BRIEF.md`](./reports/AUDIT_BRIEF.md)** | Onboarding brief for whoever picks up the next audit/bug pass. |
 | **[`reports/BUG_LIST_2.md`](./reports/BUG_LIST_2.md)** | Second-generation tracked bug list (B2-xxx). |
 | **[`reports/BUG_LIST_3.md`](./reports/BUG_LIST_3.md)** | Third-generation tracked bug list. |
+| **[`reports/CRM_INVENTORY_FIX_LIST.md`](./reports/CRM_INVENTORY_FIX_LIST.md)** | Bugs and risks in the existing CRM and inventory code (FX-01…FX-18). |
+| **[`reports/CRM_INVENTORY_INDUSTRY_GAP_ANALYSIS.md`](./reports/CRM_INVENTORY_INDUSTRY_GAP_ANALYSIS.md)** | CRM and inventory compared with the industry and Indian market: what's built, real gaps, what to remove, build order. |
 | **[`reports/SESSION_HANDOFF.md`](./reports/SESSION_HANDOFF.md)** | Point-in-time handoff notes between work sessions. |
 | **[`reports/JAMANVAAR_REDESIGN_DELIVERABLES.md`](./reports/JAMANVAAR_REDESIGN_DELIVERABLES.md)** | Deliverables tracking for the platform redesign effort. |
 | **[`reports/QA_FULL_PLATFORM_CLICKTHROUGH_2026-09-27.md`](./reports/QA_FULL_PLATFORM_CLICKTHROUGH_2026-09-27.md)** | Full-platform manual click-through QA pass. |

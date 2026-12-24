@@ -1,4 +1,4 @@
-import type { GoodsReceipt, InventoryBatch, StockCount, Supplier, PurchaseOrder, PurchaseOrderLine } from '@jamanvaar/types';
+import type { GoodsReceipt, InventoryBatch, StockCount, Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseReturn, SupplierPayment } from '@jamanvaar/types';
 import { db } from './db';
 import { AuditRepository, convertQuantity, InventoryRepository, NotificationRepository } from './repositories';
 
@@ -15,6 +15,7 @@ const DAY_MS = 86_400_000;
 export const DEFAULT_ADJUSTMENT_APPROVAL_LIMIT = 5000;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2Qty = (n: number) => Math.round(n * 1e6) / 1e6;
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const sequence = (prefix: string, existing: string[]) => {
   const highest = existing.reduce((max, n) => Math.max(max, Number(n.slice(prefix.length + 1)) || 0), 0);
@@ -26,9 +27,12 @@ export interface ReceiveGoodsInput {
   invoiceNumber?: string;
   receivedBy: string;
   notes?: string;
-  lines: Array<{ itemId: string; quantity: number; unitCost: number; expiryDate?: string }>;
+  lines: Array<{ itemId: string; quantity: number; unitCost: number; expiryDate?: string; taxPercent?: number; purchaseQuantity?: number; purchaseUnit?: string }>;
   /** When this delivery is against an existing Purchase Order, links the two and advances the PO's own received quantities/status. */
   purchaseOrderId?: string;
+  /** I-04: freight/packing charges and a discount on the whole invoice, shared across the lines by value. */
+  charges?: number;
+  discount?: number;
 }
 
 export interface CreatePurchaseOrderInput {
@@ -111,6 +115,7 @@ export class InventoryControl {
       if (!item) throw new Error(`${where}: that item is not in your stock list.`);
       if (!(line.quantity > 0)) throw new Error(`${where}: quantity for ${item.name} must be more than zero.`);
       if (!(line.unitCost >= 0) || !Number.isFinite(line.unitCost)) throw new Error(`${where}: the cost for ${item.name} cannot be negative.`);
+      if (line.taxPercent !== undefined && (!Number.isFinite(line.taxPercent) || line.taxPercent < 0 || line.taxPercent > 40)) throw new Error(`${where}: GST for ${item.name} must be between 0 and 40%.`);
       if (line.expiryDate) {
         const expiry = Date.parse(line.expiryDate);
         if (Number.isNaN(expiry)) throw new Error(`${where}: the expiry date for ${item.name} is not a valid date.`);
@@ -119,6 +124,23 @@ export class InventoryControl {
       return { line, item };
     });
 
+    const charges = input.charges ?? 0;
+    const discount = input.discount ?? 0;
+    if (!Number.isFinite(charges) || charges < 0) throw new Error('Charges cannot be negative.');
+    if (!Number.isFinite(discount) || discount < 0) throw new Error('Discount cannot be negative.');
+    const taxRecoverable = InventoryRepository.getSettings().purchaseTaxRecoverable === true;
+    const goodsTotal = checked.reduce((sum, { line }) => sum + line.quantity * line.unitCost, 0);
+    const taxTotal = checked.reduce((sum, { line }) => sum + line.quantity * line.unitCost * ((line.taxPercent ?? 0) / 100), 0);
+    if (discount > goodsTotal + taxTotal + charges + 1e-9) throw new Error('The discount is more than the whole invoice.');
+    // What one unit really cost the restaurant: the supplier's price, plus GST when it cannot be claimed back, plus its
+    // share of charges less discount (shared by line value). Drives weighted-average cost, batches and returns.
+    const landed = (line: ReceiveGoodsInput['lines'][number]) => {
+      const value = line.quantity * line.unitCost;
+      const share = goodsTotal > 0 ? value / goodsTotal : 1 / checked.length;
+      const tax = taxRecoverable ? 0 : value * ((line.taxPercent ?? 0) / 100);
+      return line.quantity > 0 ? (value + tax + (charges - discount) * share) / line.quantity : line.unitCost;
+    };
+
     const receiptedAt = new Date().toISOString();
     const number = sequence('GRN', db.goodsReceipts.map((g) => g.number));
     const receiptId = uid('grn');
@@ -126,9 +148,11 @@ export class InventoryControl {
 
     for (const { line, item } of checked) {
       const lineTotal = round2(line.quantity * line.unitCost);
+      const taxAmount = round2(lineTotal * ((line.taxPercent ?? 0) / 100));
+      const landedUnitCost = landed(line);
       const heldValue = Math.max(0, item.currentStock) * item.costPerUnit;
       const heldQty = Math.max(0, item.currentStock);
-      const newCost = heldQty <= 0 ? line.unitCost : round2((heldValue + line.quantity * line.unitCost) / (heldQty + line.quantity));
+      const newCost = heldQty <= 0 ? round2(landedUnitCost) : round2((heldValue + line.quantity * landedUnitCost) / (heldQty + line.quantity));
 
       InventoryRepository.recordMovement({
         itemId: item.id,
@@ -136,11 +160,11 @@ export class InventoryControl {
         type: 'PURCHASE',
         quantityDelta: line.quantity,
         unit: item.unit,
-        costImpact: lineTotal,
+        costImpact: round2(line.quantity * landedUnitCost),
         reason: `Goods received ${number} from ${supplier.name}${input.invoiceNumber ? ` (invoice ${input.invoiceNumber})` : ''}`,
         performedBy: input.receivedBy
       });
-      InventoryRepository.updateItem(item.id, { costPerUnit: newCost, supplierName: supplier.name });
+      InventoryRepository.updateItem(item.id, { costPerUnit: newCost, supplierName: supplier.name }, input.receivedBy);
 
       const batch: InventoryBatch = {
         id: uid('batch'),
@@ -150,10 +174,14 @@ export class InventoryControl {
         expiryDate: line.expiryDate,
         quantityReceived: line.quantity,
         quantityRemaining: line.quantity,
-        unitCost: line.unitCost
+        unitCost: round2(landedUnitCost)
       };
       db.inventoryBatches.push(batch);
-      lines.push({ itemId: item.id, itemName: item.name, unit: item.unit, quantity: line.quantity, unitCost: line.unitCost, expiryDate: line.expiryDate, lineTotal });
+      lines.push({
+        itemId: item.id, itemName: item.name, unit: item.unit, quantity: line.quantity, unitCost: line.unitCost, expiryDate: line.expiryDate, lineTotal,
+        ...(line.taxPercent ? { taxPercent: line.taxPercent, taxAmount } : {}),
+        ...(line.purchaseQuantity && line.purchaseUnit ? { purchaseQuantity: line.purchaseQuantity, purchaseUnit: line.purchaseUnit } : {})
+      });
     }
 
     const receipt: GoodsReceipt = {
@@ -165,9 +193,13 @@ export class InventoryControl {
       receivedAt: receiptedAt,
       receivedBy: input.receivedBy,
       lines,
-      totalCost: round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
+      totalCost: round2(goodsTotal + taxTotal + charges - discount),
       notes: input.notes,
-      purchaseOrderId: purchaseOrder?.id
+      purchaseOrderId: purchaseOrder?.id,
+      goodsTotal: round2(goodsTotal),
+      taxTotal: round2(taxTotal),
+      ...(charges ? { charges: round2(charges) } : {}),
+      ...(discount ? { discount: round2(discount) } : {})
     };
     db.goodsReceipts.unshift(receipt);
     AuditRepository.log({
@@ -187,6 +219,101 @@ export class InventoryControl {
 
     db.notify();
     return receipt;
+  }
+
+  // ---- purchase returns (I-05) -------------------------------------------------------------------------
+  // Short, damaged or wrong goods sent back against a delivery: stock goes down through the ledger (PURCHASE_RETURN),
+  // taken from that delivery's own batch first, and what is owed to the supplier goes down by the same value.
+
+  static getPurchaseReturns(): PurchaseReturn[] {
+    return [...db.purchaseReturns].sort((a, b) => b.returnedAt.localeCompare(a.returnedAt));
+  }
+
+  /** How much of a delivery line can still be returned (received minus what was already sent back). */
+  static returnableQuantity(receiptId: string, itemId: string): number {
+    const receipt = db.goodsReceipts.find((g) => g.id === receiptId);
+    const received = receipt?.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + l.quantity, 0) ?? 0;
+    const returned = db.purchaseReturns.filter((r) => r.receiptId === receiptId).flatMap((r) => r.lines).filter((l) => l.itemId === itemId).reduce((sum, l) => sum + l.quantity, 0);
+    return round2(received - returned);
+  }
+
+  static returnToSupplier(input: { receiptId: string; returnedBy: string; lines: Array<{ itemId: string; quantity: number; reason: string }> }): PurchaseReturn {
+    const receipt = db.goodsReceipts.find((g) => g.id === input.receiptId);
+    if (!receipt) throw new Error('That delivery was not found.');
+    if (!input.lines?.length) throw new Error('Choose at least one item to send back.');
+    const checked = input.lines.map((line, index) => {
+      const received = receipt.lines.find((l) => l.itemId === line.itemId);
+      const where = `Line ${index + 1}`;
+      if (!received) throw new Error(`${where}: that item was not on delivery ${receipt.number}.`);
+      if (!(line.quantity > 0) || !Number.isFinite(line.quantity)) throw new Error(`${where}: quantity for ${received.itemName} must be more than zero.`);
+      const left = this.returnableQuantity(receipt.id, line.itemId);
+      if (line.quantity > left + 1e-9) throw new Error(`${where}: only ${left} ${received.unit} of ${received.itemName} from ${receipt.number} can still be returned.`);
+      if (!line.reason?.trim()) throw new Error(`${where}: say why ${received.itemName} is going back.`);
+      // Valued at what that delivery really cost per unit (its batch keeps the landed cost; older receipts fall back to the invoice price).
+      const batch = db.inventoryBatches.find((b) => b.receiptId === receipt.id && b.itemId === line.itemId);
+      const unitCost = batch?.unitCost ?? received.unitCost;
+      return { line, received, unitCost };
+    });
+    const number = sequence('RTN', db.purchaseReturns.map((r) => r.number));
+    const now = new Date().toISOString();
+    return db.transaction(() => {
+      const lines: PurchaseReturn['lines'] = [];
+      for (const { line, received, unitCost } of checked) {
+        const lineTotal = round2(line.quantity * unitCost);
+        InventoryRepository.recordMovement({
+          itemId: received.itemId, itemName: received.itemName, type: 'PURCHASE_RETURN', quantityDelta: -line.quantity, unit: received.unit,
+          costImpact: -lineTotal, reason: `Returned to ${receipt.supplierName} (${number}, against ${receipt.number}): ${line.reason.trim()}`,
+          performedBy: input.returnedBy, batchReceiptId: receipt.id
+        });
+        lines.push({ itemId: received.itemId, itemName: received.itemName, unit: received.unit, quantity: line.quantity, unitCost: round2(unitCost), lineTotal, reason: line.reason.trim() });
+      }
+      const ret: PurchaseReturn = {
+        id: uid('rtn'), number, receiptId: receipt.id, receiptNumber: receipt.number, supplierId: receipt.supplierId, supplierName: receipt.supplierName,
+        lines, totalValue: round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)), returnedAt: now, returnedBy: input.returnedBy, updatedAt: now
+      };
+      db.purchaseReturns.unshift(ret);
+      AuditRepository.log({ action: 'PURCHASE_RETURNED', category: 'INVENTORY', details: `${number} to ${receipt.supplierName}: ${lines.length} item(s), ₹${ret.totalValue}`, username: input.returnedBy });
+      db.notify();
+      return ret;
+    });
+  }
+
+  // ---- supplier ledger (I-04) ----------------------------------------------------------------------------
+  // What is owed to each supplier: every delivery's invoice total, less returns, less payments made.
+
+  static recordSupplierPayment(input: { supplierId: string; amount: number; method: SupplierPayment['method']; reference?: string; note?: string; paidBy: string; paidAt?: string }): SupplierPayment {
+    const supplier = db.suppliers.find((s) => s.id === input.supplierId);
+    if (!supplier) throw new Error('Choose the supplier you paid.');
+    if (!(input.amount > 0) || !Number.isFinite(input.amount)) throw new Error('Enter an amount greater than zero.');
+    if (!['CASH', 'UPI', 'BANK', 'CHEQUE', 'OTHER'].includes(input.method)) throw new Error('Choose how it was paid.');
+    const now = new Date().toISOString();
+    const payment: SupplierPayment = {
+      id: uid('spay'), supplierId: supplier.id, supplierName: supplier.name, amount: round2(input.amount), method: input.method,
+      reference: input.reference?.trim() || undefined, note: input.note?.trim() || undefined, paidAt: input.paidAt ?? now, paidBy: input.paidBy, updatedAt: now
+    };
+    db.supplierPayments.unshift(payment);
+    AuditRepository.log({ action: 'SUPPLIER_PAID', category: 'INVENTORY', details: `Paid ${supplier.name} ₹${payment.amount} by ${payment.method}${payment.reference ? ` (${payment.reference})` : ''}`, username: input.paidBy });
+    db.notify();
+    return payment;
+  }
+
+  static getSupplierBalance(supplierId: string) {
+    const billed = db.goodsReceipts.filter((g) => g.supplierId === supplierId).reduce((sum, g) => sum + g.totalCost, 0);
+    const returned = db.purchaseReturns.filter((r) => r.supplierId === supplierId).reduce((sum, r) => sum + r.totalValue, 0);
+    const paid = db.supplierPayments.filter((p) => p.supplierId === supplierId).reduce((sum, p) => sum + p.amount, 0);
+    const lastPayment = db.supplierPayments.filter((p) => p.supplierId === supplierId).sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
+    return { billed: round2(billed), returned: round2(returned), paid: round2(paid), outstanding: round2(billed - returned - paid), lastPaidAt: lastPayment?.paidAt ?? null };
+  }
+
+  /** Every bill, return and payment for one supplier, oldest first, with the running amount owed. */
+  static getSupplierStatement(supplierId: string) {
+    const entries = [
+      ...db.goodsReceipts.filter((g) => g.supplierId === supplierId).map((g) => ({ at: g.receivedAt, kind: 'BILL' as const, reference: `${g.number}${g.invoiceNumber ? ` / ${g.invoiceNumber}` : ''}`, amount: g.totalCost })),
+      ...db.purchaseReturns.filter((r) => r.supplierId === supplierId).map((r) => ({ at: r.returnedAt, kind: 'RETURN' as const, reference: `${r.number} (against ${r.receiptNumber})`, amount: -r.totalValue })),
+      ...db.supplierPayments.filter((p) => p.supplierId === supplierId).map((p) => ({ at: p.paidAt, kind: 'PAYMENT' as const, reference: `${p.method}${p.reference ? ` ${p.reference}` : ''}`, amount: -p.amount }))
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    let balance = 0;
+    return entries.map((e) => ({ ...e, amount: round2(e.amount), balance: (balance = round2(balance + e.amount)) }));
   }
 
   // ---- purchase orders ------------------------------------------------------------------------------
@@ -248,6 +375,24 @@ export class InventoryControl {
     return order;
   }
 
+  /**
+   * I-10: turn reorder suggestions into purchase orders, one per supplier, for items not already marked as ordered.
+   * Items with no known active supplier are skipped and named, so nothing is silently dropped.
+   */
+  static createPurchaseOrdersFromSuggestions(input: { orderedBy: string; itemIds?: string[] }): { orders: PurchaseOrder[]; skipped: string[] } {
+    const wanted = this.getReorderSuggestions().filter((sg) => !sg.alreadyOrderedAt && sg.suggestedQuantity > 0 && (!input.itemIds || input.itemIds.includes(sg.itemId)));
+    const bySupplier = new Map<string, typeof wanted>();
+    const skipped: string[] = [];
+    for (const sg of wanted) {
+      if (!sg.supplierId) { skipped.push(sg.itemName); continue; }
+      bySupplier.set(sg.supplierId, [...(bySupplier.get(sg.supplierId) ?? []), sg]);
+    }
+    const orders = [...bySupplier.entries()].map(([supplierId, list]) =>
+      this.createPurchaseOrder({ supplierId, orderedBy: input.orderedBy, notes: 'From reorder suggestions', lines: list.map((sg) => ({ itemId: sg.itemId, quantity: sg.suggestedQuantity, expectedUnitCost: sg.lastUnitCost })) })
+    );
+    return { orders, skipped };
+  }
+
   /** What each supplier charged for an item, newest first, with how much the price moved since the purchase before. */
   static getSupplierPriceHistory(itemId: string) {
     const entries = db.goodsReceipts
@@ -304,6 +449,76 @@ export class InventoryControl {
       stored.notifiedExpiringAt = new Date().toISOString();
     }
     db.notify();
+  }
+
+  // ---- production of prepared items (I-02) ---------------------------------------------------------------
+  // Bulk prep: making 10 kg of makhani gravy uses its raw ingredients (PRODUCTION_OUT) and adds 10 kg of gravy
+  // (PRODUCTION_IN), priced at what the inputs cost. Two linked ledger movements per ingredient, like a transfer, so
+  // both sides appear in history, the AvT report treats them as internal moves, and other devices receive them once.
+
+  static getPreparedItems() {
+    return InventoryRepository.getAllItems().filter((i) => i.production && i.production.yieldQuantity > 0 && i.production.ingredients.length > 0);
+  }
+
+  static setProductionRecipe(itemId: string, production: { yieldQuantity: number; ingredients: Array<{ inventoryItemId: string; quantityPerPortion: number; unit?: string }> } | null, actor: string) {
+    const item = InventoryRepository.getItemById(itemId);
+    if (!item) throw new Error('That stock item was not found.');
+    if (production === null) return InventoryRepository.updateItem(itemId, { production: undefined }, actor);
+    if (!(production.yieldQuantity > 0)) throw new Error(`Enter how much one batch makes, in ${item.unit}.`);
+    if (!production.ingredients.length) throw new Error('Add at least one ingredient.');
+    const ingredients = production.ingredients.map((ing, index) => {
+      const input = InventoryRepository.getItemById(ing.inventoryItemId);
+      if (!input) throw new Error(`Ingredient ${index + 1} is not in your stock list.`);
+      if (input.id === item.id) throw new Error(`${item.name} cannot be an ingredient of itself.`);
+      if (input.production?.ingredients.some((x) => x.inventoryItemId === item.id)) throw new Error(`${input.name} is itself made from ${item.name}.`);
+      if (!(ing.quantityPerPortion > 0)) throw new Error(`Enter how much ${input.name} one batch uses.`);
+      const unit = ing.unit || input.unit;
+      if (convertQuantity(ing.quantityPerPortion, unit, input.unit) === null) throw new Error(`${unit} cannot be converted to ${input.name}'s unit (${input.unit}).`);
+      return { inventoryItemId: input.id, inventoryItemName: input.name, quantityPerPortion: ing.quantityPerPortion, unit };
+    });
+    return InventoryRepository.updateItem(itemId, { production: { yieldQuantity: production.yieldQuantity, ingredients } }, actor);
+  }
+
+  /** Books one production run of `quantity` (in the prepared item's unit). Inputs may go negative, like a sale. */
+  static produce(input: { itemId: string; quantity: number; producedBy: string; note?: string }): { productionId: string; cost: number } {
+    const item = InventoryRepository.getItemById(input.itemId);
+    if (!item?.production) throw new Error('Set up what this item is made from first.');
+    if (!(input.quantity > 0) || !Number.isFinite(input.quantity)) throw new Error('Enter how much was made.');
+    const factor = input.quantity / item.production.yieldQuantity;
+    const uses = item.production.ingredients.map((ing) => {
+      const stock = InventoryRepository.getItemById(ing.inventoryItemId);
+      const qty = stock ? convertQuantity(ing.quantityPerPortion * factor, ing.unit, stock.unit) : null;
+      if (!stock || qty === null) throw new Error(`${ing.inventoryItemName} is no longer in your stock list or its unit changed. Update the production recipe.`);
+      return { stock, qty };
+    });
+    const productionId = uid('prod');
+    const cost = round2(uses.reduce((sum, u) => sum + u.qty * u.stock.costPerUnit, 0));
+    return db.transaction(() => {
+      for (const { stock, qty } of uses) {
+        InventoryRepository.recordMovement({
+          id: `${productionId}:out:${stock.id}`, itemId: stock.id, itemName: stock.name, type: 'PRODUCTION_OUT', quantityDelta: -round2Qty(qty), unit: stock.unit,
+          costImpact: round2(qty * stock.costPerUnit), transferId: productionId, transferPeerItemId: item.id,
+          reason: `Used to make ${input.quantity} ${item.unit} of ${item.name}${input.note ? ` (${input.note})` : ''}`, performedBy: input.producedBy
+        });
+      }
+      // The new batch is valued at what went into it, blended with what is already on the shelf (weighted average).
+      const held = Math.max(0, item.currentStock);
+      const newCost = held + input.quantity > 0 ? round2((held * item.costPerUnit + cost) / (held + input.quantity)) : item.costPerUnit;
+      InventoryRepository.recordMovement({
+        id: `${productionId}:in`, itemId: item.id, itemName: item.name, type: 'PRODUCTION_IN', quantityDelta: input.quantity, unit: item.unit,
+        costImpact: cost, transferId: productionId, reason: `Made in-house${input.note ? `: ${input.note}` : ''}`, performedBy: input.producedBy
+      });
+      InventoryRepository.updateItem(item.id, { costPerUnit: newCost }, input.producedBy);
+      AuditRepository.log({ action: 'PRODUCTION_RECORDED', category: 'INVENTORY', details: `Made ${input.quantity} ${item.unit} of ${item.name} (inputs ₹${cost})`, username: input.producedBy });
+      return { productionId, cost };
+    });
+  }
+
+  /** Production runs in a period, newest first, from the ledger. */
+  static getProductionRuns(from: Date, to: Date) {
+    return db.stockMovements
+      .filter((m) => m.type === 'PRODUCTION_IN' && this.inPeriod(m.timestamp, from, to))
+      .map((m) => ({ productionId: m.transferId ?? m.id, itemId: m.itemId, itemName: m.itemName, quantity: m.quantityDelta, unit: m.unit, cost: Math.abs(m.costImpact ?? 0), at: m.timestamp, by: m.performedBy }));
   }
 
   // ---- warehouse transfers -------------------------------------------------------------------------------
@@ -490,14 +705,18 @@ export class InventoryControl {
     const since = (options.now ?? new Date()).getTime() - days * DAY_MS;
     return InventoryRepository.getAllItems()
       .map((item) => {
-        const used = db.stockMovements
-          .filter((m) => m.itemId === item.id && m.type === 'SALE' && Date.parse(m.timestamp) >= since)
-          .reduce((sum, m) => sum + Math.abs(m.quantityDelta), 0);
+        // Net of give-backs (FX-15): a voided sale was never really used.
+        const used = Math.max(0, db.stockMovements
+          .filter((m) => m.itemId === item.id && (m.type === 'SALE' || m.type === 'SALE_REVERSAL') && Date.parse(m.timestamp) >= since)
+          .reduce((sum, m) => sum - m.quantityDelta, 0));
         const averageDailyUse = round2(used / days);
         const daysOfStockLeft = averageDailyUse > 0 ? round2(Math.max(0, item.currentStock) / averageDailyUse) : null;
-        const target = Math.max(item.reorderLevel * 2, Math.ceil(averageDailyUse * 7));
         const last = db.goodsReceipts.flatMap((g) => g.lines.filter((l) => l.itemId === item.id).map((l) => ({ g, l }))).sort((a, b) => b.g.receivedAt.localeCompare(a.g.receivedAt))[0];
-        const needs = item.currentStock <= 0 || (item.reorderLevel > 0 && item.currentStock <= item.reorderLevel) || (daysOfStockLeft !== null && daysOfStockLeft <= 3);
+        // I-10: buy up to the item's par level (or the old rule), plus what will be used while the order is on its way.
+        const supplier = db.suppliers.find((sp) => sp.id === last?.g.supplierId) ?? db.suppliers.find((sp) => sp.name === item.supplierName);
+        const leadTime = supplier?.leadTimeDays && supplier.leadTimeDays > 0 ? supplier.leadTimeDays : 0;
+        const target = (item.parLevel && item.parLevel > 0 ? item.parLevel : Math.max(item.reorderLevel * 2, Math.ceil(averageDailyUse * 7))) + averageDailyUse * leadTime;
+        const needs = item.currentStock <= 0 || (item.reorderLevel > 0 && item.currentStock <= item.reorderLevel) || (daysOfStockLeft !== null && daysOfStockLeft <= Math.max(3, leadTime));
         return {
           needs,
           itemId: item.id,
@@ -510,6 +729,8 @@ export class InventoryControl {
           daysOfStockLeft,
           suggestedQuantity: Math.max(round2(target - item.currentStock), item.currentStock <= 0 ? 1 : 0),
           lastSupplierName: last?.g.supplierName ?? item.supplierName ?? null,
+          supplierId: supplier?.isActive ? supplier.id : null,
+          leadTimeDays: leadTime,
           lastUnitCost: last?.l.unitCost ?? item.costPerUnit,
           alreadyOrderedAt: item.reorderMarkedAt ?? null
         };
@@ -575,12 +796,59 @@ export class InventoryControl {
     };
   }
 
+  /**
+   * Actual vs theoretical usage (I-06): for each item that moved in the period, what the recipes and recorded waste
+   * say should have been used, against what the shelf says was used. The difference is exactly the stock-count and
+   * manual corrections booked in the period -- unrecorded waste, over-portioning, theft, or a wrong recipe. It is
+   * only meaningful for an item that was counted in the period, so each row says whether it was.
+   */
+  static getActualVsTheoretical(from: Date, to: Date) {
+    const counted = new Set(db.stockCounts.filter((c) => this.inPeriod(c.countedAt, from, to)).flatMap((c) => c.lines.map((l) => l.itemId)));
+    const rows = new Map<string, { itemId: string; itemName: string; unit: string; opening: number; purchased: number; transfers: number; theoreticalUse: number; corrections: number }>();
+    for (const m of db.stockMovements) {
+      const t = Date.parse(m.timestamp);
+      if (t > to.getTime()) continue;
+      const row = rows.get(m.itemId) ?? { itemId: m.itemId, itemName: m.itemName, unit: m.unit, opening: 0, purchased: 0, transfers: 0, theoreticalUse: 0, corrections: 0 };
+      rows.set(m.itemId, row);
+      if (t < from.getTime()) continue;
+      if (m.type === 'PURCHASE' || m.type === 'RESTOCK' || (m.type as string) === 'PURCHASE_RETURN') row.purchased += m.quantityDelta;
+      else if (m.type === 'TRANSFER_IN' || m.type === 'TRANSFER_OUT' || (m.type as string) === 'PRODUCTION_IN' || (m.type as string) === 'PRODUCTION_OUT') row.transfers += m.quantityDelta;
+      else if (m.type === 'SALE' || m.type === 'SALE_REVERSAL' || m.type === 'WASTE' || m.type === 'SPOILAGE') row.theoreticalUse -= m.quantityDelta;
+      else if (m.type === 'ADJUSTMENT') row.corrections += m.quantityDelta;
+    }
+    return [...rows.values()]
+      .map((r) => {
+        const item = InventoryRepository.getItemById(r.itemId);
+        // Stock at the end of the period is today's stock less what moved after it; opening is that less the period's moves.
+        const after = db.stockMovements.filter((m) => m.itemId === r.itemId && Date.parse(m.timestamp) > to.getTime()).reduce((sum, m) => sum + m.quantityDelta, 0);
+        const closing = (item?.currentStock ?? 0) - after;
+        const opening = closing - (r.purchased + r.transfers - r.theoreticalUse + r.corrections);
+        const actualUse = opening + r.purchased + r.transfers - closing;
+        const variance = -(actualUse - r.theoreticalUse); // negative = more went out than recipes and waste explain
+        const cost = item?.costPerUnit ?? 0;
+        return {
+          itemId: r.itemId, itemName: item?.name ?? r.itemName, unit: item?.unit ?? r.unit, counted: counted.has(r.itemId),
+          opening: round2(opening), purchased: round2(r.purchased), transfers: round2(r.transfers), closing: round2(closing),
+          theoreticalUse: round2(r.theoreticalUse), actualUse: round2(actualUse), variance: round2(variance), varianceValue: round2(variance * cost)
+        };
+      })
+      .filter((r) => r.purchased || r.transfers || r.theoreticalUse || r.actualUse)
+      .sort((a, b) => Number(b.counted) - Number(a.counted) || a.varianceValue - b.varianceValue);
+  }
+
   /** How much of each item went out in a period: sold, wasted, and net counted adjustments. */
   static getConsumptionReport(from: Date, to: Date) {
-    const rows = new Map<string, { itemId: string; itemName: string; unit: string; sold: number; wasted: number; adjusted: number }>();
+    const rows = new Map<string, { itemId: string; itemName: string; unit: string; sold: number; wasted: number; adjusted: number; recordedValue: number; unvaluedQty: number }>();
     for (const m of db.stockMovements) {
       if (!this.inPeriod(m.timestamp, from, to)) continue;
-      const row = rows.get(m.itemId) ?? { itemId: m.itemId, itemName: m.itemName, unit: m.unit, sold: 0, wasted: 0, adjusted: 0 };
+      const row = rows.get(m.itemId) ?? { itemId: m.itemId, itemName: m.itemName, unit: m.unit, sold: 0, wasted: 0, adjusted: 0, recordedValue: 0, unvaluedQty: 0 };
+      if (m.type === 'SALE' || m.type === 'SALE_REVERSAL' || m.type === 'WASTE' || m.type === 'SPOILAGE') {
+        // Valued at the cost recorded when it happened (FX-14); older movements without one use today's cost below.
+        // costImpact's sign is not consistent across movement types (wastage stores it positive), so take its size
+        // from the record and its direction from the quantity.
+        if (typeof m.costImpact === 'number') row.recordedValue += (m.quantityDelta < 0 ? 1 : -1) * Math.abs(m.costImpact);
+        else row.unvaluedQty += -m.quantityDelta;
+      }
       if (m.type === 'SALE') row.sold += -m.quantityDelta;
       else if (m.type === 'SALE_REVERSAL') row.sold -= m.quantityDelta;
       else if (m.type === 'WASTE' || m.type === 'SPOILAGE') row.wasted += -m.quantityDelta;
@@ -590,7 +858,8 @@ export class InventoryControl {
     return [...rows.values()].map((r) => {
       const item = InventoryRepository.getItemById(r.itemId);
       const cost = item?.costPerUnit ?? 0;
-      return { ...r, sold: round2(r.sold), wasted: round2(r.wasted), adjusted: round2(r.adjusted), valueConsumed: round2((r.sold + r.wasted) * cost), warehouseName: item ? this.warehouseName(item) : null };
+      const { recordedValue, unvaluedQty, ...rest } = r;
+      return { ...rest, sold: round2(r.sold), wasted: round2(r.wasted), adjusted: round2(r.adjusted), valueConsumed: round2(recordedValue + unvaluedQty * cost), warehouseName: item ? this.warehouseName(item) : null };
     });
   }
 }

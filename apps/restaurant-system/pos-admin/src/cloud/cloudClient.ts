@@ -1580,6 +1580,11 @@ export async function qrApi<T>(path: string, init: RequestInit = {}): Promise<T>
   return jsonOrThrowCloud<T>(await deviceFetch(path, init), 'QR ordering');
 }
 
+/** C-09 (DPDP): erase a customer in the cloud (profile tombstoned, identity removed from synced orders). Owner only. */
+export function eraseCloudCustomer(phone: string): Promise<{ erased: boolean; profileFound: boolean; ordersScrubbed: number }> {
+  return qrApi(`/api/v1/restaurant/qr/crm/customers/${encodeURIComponent(phone)}/erase`, { method: 'POST' });
+}
+
 /** Binary QR bills use the same authenticated, branch-scoped transport as other console calls. */
 export async function qrReceiptPdf(orderId:string):Promise<Blob> {
   const response=await deviceFetch(`/api/v1/restaurant/qr/receipts/orders/${encodeURIComponent(orderId)}/pdf`);

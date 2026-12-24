@@ -22,6 +22,11 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
   const [rewards, setRewards] = useState<LoyaltyReward[]>(() => CustomerRepository.getRewards());
   const [rate, setRate] = useState(() => CustomerRepository.getProgramSettings());
   const [rateDraft, setRateDraft] = useState({ earnPoints: String(rate.earnPoints), perRupeesSpent: String(rate.perRupeesSpent) });
+  const ruleText = (n: number | undefined) => (n ? String(n) : '');
+  const [rulesDraft, setRulesDraft] = useState({
+    pointsExpiryMonths: ruleText(rate.pointsExpiryMonths), minBillToEarn: ruleText(rate.minBillToEarn), minBillToRedeem: ruleText(rate.minBillToRedeem),
+    maxRedeemPercentOfBill: ruleText(rate.maxRedeemPercentOfBill), redemptionApprovalAbovePoints: ruleText(rate.redemptionApprovalAbovePoints)
+  });
   const [referralDraft, setReferralDraft] = useState({ referrerBonusPoints: String(rate.referrerBonusPoints ?? 100), refereeBonusPoints: String(rate.refereeBonusPoints ?? 50) });
   const [editingTierId, setEditingTierId] = useState<string | null>(null);
   const [tierDraft, setTierDraft] = useState<{ name: string; minLifetimeSpend: string; pointsMultiplier: string; perks: string }>({
@@ -97,6 +102,23 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
     showToast(`Removed reward: ${reward.name}`);
   };
 
+  const saveRules = () => {
+    const parsed: Record<string, number> = {};
+    for (const [key, text] of Object.entries(rulesDraft)) {
+      const n = text.trim() === '' ? 0 : Number(text);
+      if (!Number.isFinite(n) || n < 0) { showToast('Rules must be blank, zero or a positive number'); return; }
+      parsed[key] = n;
+    }
+    try {
+      const saved = CustomerRepository.updateProgramSettings({ ...CustomerRepository.getProgramSettings(), ...parsed });
+      setRate(saved);
+      syncProgram();
+      showToast('Saved loyalty rules');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not save the loyalty rules');
+    }
+  };
+
   const saveRate = () => {
     const earnPoints = Number(rateDraft.earnPoints);
     const perRupeesSpent = Number(rateDraft.perRupeesSpent);
@@ -163,6 +185,20 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
           <p className="text-[11px] text-slate-500">
             Applies to every dine-in and takeaway sale, on top of which each tier below multiplies the result. Currently: {rate.earnPoints} point(s) per ₹{rate.perRupeesSpent} spent.
           </p>
+        </div>
+
+        {/* C-01/C-02 program rules -- every one is optional; blank means "no rule". */}
+        <div className="space-y-2" data-testid="loyalty-rules">
+          <h4 className="font-bold text-xs text-jaman-navy uppercase tracking-wide">Rules</h4>
+          <div className="p-3 bg-jaman-cream border border-jaman-border rounded-xl space-y-2 text-sm">
+            <label className="flex items-center justify-between gap-2"><span className="text-jaman-navy font-semibold">Points expire after</span><span className="flex items-center gap-1"><input type="number" min={0} step={1} value={rulesDraft.pointsExpiryMonths} onChange={(e) => setRulesDraft((d) => ({ ...d, pointsExpiryMonths: e.target.value }))} className="w-24 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono" aria-label="Points expire after months" placeholder="off" /><span className="text-xs text-slate-500 w-14">months</span></span></label>
+            <label className="flex items-center justify-between gap-2"><span className="text-jaman-navy font-semibold">Minimum bill to earn points</span><span className="flex items-center gap-1"><input type="number" min={0} step={1} value={rulesDraft.minBillToEarn} onChange={(e) => setRulesDraft((d) => ({ ...d, minBillToEarn: e.target.value }))} className="w-24 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono" aria-label="Minimum bill to earn" placeholder="off" /><span className="text-xs text-slate-500 w-14">₹</span></span></label>
+            <label className="flex items-center justify-between gap-2"><span className="text-jaman-navy font-semibold">Minimum bill to use a reward</span><span className="flex items-center gap-1"><input type="number" min={0} step={1} value={rulesDraft.minBillToRedeem} onChange={(e) => setRulesDraft((d) => ({ ...d, minBillToRedeem: e.target.value }))} className="w-24 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono" aria-label="Minimum bill to redeem" placeholder="off" /><span className="text-xs text-slate-500 w-14">₹</span></span></label>
+            <label className="flex items-center justify-between gap-2"><span className="text-jaman-navy font-semibold">A reward can cover at most</span><span className="flex items-center gap-1"><input type="number" min={0} step={1} value={rulesDraft.maxRedeemPercentOfBill} onChange={(e) => setRulesDraft((d) => ({ ...d, maxRedeemPercentOfBill: e.target.value }))} className="w-24 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono" aria-label="Maximum percent of bill" placeholder="off" /><span className="text-xs text-slate-500 w-14">% of bill</span></span></label>
+            <label className="flex items-center justify-between gap-2"><span className="text-jaman-navy font-semibold">Manager approval for rewards above</span><span className="flex items-center gap-1"><input type="number" min={0} step={1} value={rulesDraft.redemptionApprovalAbovePoints} onChange={(e) => setRulesDraft((d) => ({ ...d, redemptionApprovalAbovePoints: e.target.value }))} className="w-24 px-2 py-1.5 border border-jaman-border rounded-lg text-center font-mono" aria-label="Approval above points" placeholder="off" /><span className="text-xs text-slate-500 w-14">points</span></span></label>
+            <div className="flex justify-end"><Button variant="accent" onClick={saveRules}>Save rules</Button></div>
+          </div>
+          <p className="text-[11px] text-slate-500">Leave a rule blank to switch it off. Expired points are taken from the oldest points first, once a day, and show in the loyalty report.</p>
         </div>
 
         {/* Referral Program — a one-time bonus paid to both sides on a referred customer's first
