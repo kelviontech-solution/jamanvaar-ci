@@ -33,6 +33,7 @@ describe('createDeviceCloudClient', () => {
 
   it('sends the Bearer token and surfaces server messages as CloudApiError', async () => {
     const c = make();
+    store.set(c.keys.deviceId, 'device-1');
     store.set(c.keys.deviceToken, 'tok');
     const spy = vi.spyOn(EndpointResolver, 'fetch').mockResolvedValue(json({ message: 'nope' }, 409));
     const err = await c.pushOrderSync([]).catch((e) => e);
@@ -45,6 +46,7 @@ describe('createDeviceCloudClient', () => {
 
   it('falls back to a status message when the error body has none', async () => {
     const c = make();
+    store.set(c.keys.deviceId, 'device-1');
     store.set(c.keys.deviceToken, 'tok');
     vi.spyOn(EndpointResolver, 'fetch').mockResolvedValue(new Response('boom', { status: 500 }));
     await expect(c.pullEntitySync('staff')).rejects.toMatchObject({ status: 500, message: 'Entity sync pull failed (500)' });
@@ -52,6 +54,7 @@ describe('createDeviceCloudClient', () => {
 
   it('leaseNumberBlock throws a plain Error on failure', async () => {
     const c = make();
+    store.set(c.keys.deviceId, 'device-1');
     store.set(c.keys.deviceToken, 'tok');
     vi.spyOn(EndpointResolver, 'fetch').mockResolvedValue(json({ message: 'full' }, 400));
     await expect(c.leaseNumberBlock('KOT', 5)).rejects.toThrow('full');

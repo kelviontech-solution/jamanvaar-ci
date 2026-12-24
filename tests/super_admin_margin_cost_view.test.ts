@@ -13,10 +13,14 @@ const PAGE = join(__dirname, '../cloud/super-admin-web/src/pages/Margins/Margins
 const ACCESS = join(__dirname, '../cloud/super-admin-web/src/auth/access.ts');
 
 describe('Margin & Cost view', () => {
-  it('getMargins only counts live subscriptions (TRIAL/ACTIVE/PAST_DUE), not every subscription ever created', () => {
+  it('getMargins only counts real recurring revenue (ACTIVE/PAST_DUE), not TRIAL or every subscription ever created', () => {
+    // security-audit high #7: Dashboard and Margins used to define "live" differently (ACTIVE-only
+    // vs TRIAL+ACTIVE+PAST_DUE). Both now share one definition, ReportsService.MRR_SUBSCRIPTION_STATUSES,
+    // which deliberately excludes TRIAL -- no money is actually recurring yet during a trial.
     const src = readFileSync(SERVICE, 'utf8');
+    expect(src).toMatch(/static readonly MRR_SUBSCRIPTION_STATUSES = \['ACTIVE', 'PAST_DUE'\] as const;/);
     const block = src.slice(src.indexOf('async getMargins('), src.indexOf('async getMargins(') + 900);
-    expect(block).toMatch(/status:\s*\{\s*in:\s*\['TRIAL',\s*'ACTIVE',\s*'PAST_DUE'\]\s*\}/);
+    expect(block).toMatch(/status:\s*\{\s*in:\s*\[\.\.\.ReportsService\.MRR_SUBSCRIPTION_STATUSES\]\s*\}/);
   });
 
   it('falls back to a sensible default cost assumption when none has been saved yet', () => {

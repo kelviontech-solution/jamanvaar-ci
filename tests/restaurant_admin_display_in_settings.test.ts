@@ -11,9 +11,11 @@ describe('Restaurant Admin: display preferences live in Settings, not a floating
   });
 
   it('keeps the size/contrast preference in Settings without the now-meaningless show/hide toggle', () => {
+    // One copy per top-level shell (the main admin app and the separate QR admin entry point) is
+    // enough -- OperationsConsole mounts *inside* App.tsx's shell, so a second copy there would
+    // just be a duplicate, not a second place preferences could live.
     expect(admin('App.tsx')).toContain('<DisplayPreferences showButtonSetting={false} />');
     expect(admin('components/qrconsole/QrConsole.tsx')).toContain('<DisplayPreferences showButtonSetting={false} />');
-    expect(admin('components/operations/OperationsConsole.tsx')).toContain('<DisplayPreferences showButtonSetting={false} />');
   });
 
   it('still applies the saved preset at startup', () => {

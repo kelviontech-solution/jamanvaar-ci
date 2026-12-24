@@ -12,11 +12,11 @@ describe('POS counter: simplified order panel', () => {
     expect(cart).not.toMatch(/ci\.item\.sku/);
     expect(cart).not.toMatch(/@ ₹/);
   });
-  it('shows one total only, in the PAY button, with no subtotal, GST or round-off rows', () => {
+  it('shows the subtotal/discount/tax breakdown behind the total, not hidden until payment (POS audit "what can be better" #2)', () => {
     expect(cart).toContain('PAY ₹{cart.totalPayable}');
     expect(cart).not.toContain('Total Payable');
-    expect(cart).not.toMatch(/Subtotal/);
-    expect(cart).not.toMatch(/cart\.taxAmount/);
+    expect(cart).toMatch(/Subtotal/);
+    expect(cart).toMatch(/cart\.taxAmount/);
     expect(cart).not.toMatch(/roundOffAmount/);
   });
   it('drops the suggestion strip but keeps every action and its handler', () => {

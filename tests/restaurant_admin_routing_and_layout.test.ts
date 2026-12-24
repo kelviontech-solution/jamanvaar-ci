@@ -36,7 +36,7 @@ describe('Restaurant Admin navigation contract', () => {
 
   it('renders a real page header for Menu templates and Kiosk payment settings', () => {
     const app = src('App.tsx');
-    expect(app).toMatch(/activeTab === 'TEMPLATES' && <SettingsPageHeader title="Menu Templates"/);
+    expect(app).toMatch(/activeTab === 'TEMPLATES' && \(\s*<SettingsPageHeader\s*title="Menu Templates"/);
     expect(app).toMatch(/activeTab === 'KIOSK_PAYMENTS' && [^\n]*SettingsPageHeader title="Kiosk payment settings"/);
   });
 });
@@ -44,7 +44,11 @@ describe('Restaurant Admin navigation contract', () => {
 describe('Operations Hub layout', () => {
   const css = src('components/operations/operations.css');
   it('bounds the sticky task list to the workspace so its lower entries stay reachable', () => {
-    expect(css).toMatch(/\.ops-layout > nav \{[^}]*position: sticky;[^}]*max-height: calc\(100dvh - 176px\);[^}]*overflow-y: auto/s);
+    // Grid-based bounding (both columns sized to one intrinsic row, each scrolling on its own)
+    // replaced the earlier position: sticky + hardcoded max-height: calc(100dvh - 176px) --
+    // same goal (the nav never grows past the workspace), no magic pixel offset to keep in sync.
+    expect(css).toMatch(/\.ops-layout \{[^}]*display: grid;[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*min-height: 0;/s);
+    expect(css).toMatch(/\.ops-layout > nav \{[^}]*min-height: 0;[^}]*overflow-y: auto;/s);
   });
   it('shows the selected task as a tint with an accent bar, not a filled navy block', () => {
     expect(css).toMatch(/button\[aria-current='page'\] \{\s*background: rgb\(191 84 15 \/ 0\.09\)/);
