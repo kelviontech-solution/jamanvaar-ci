@@ -441,9 +441,18 @@ export class DeviceGate {
     if (ageDays > graceDays) this.lock('OFFLINE_LIMIT');
   }
 
-  /** fetch() that feeds every response through the gate. */
-  static async gatedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const res = await fetchWithDeadline(input, init);
+  /**
+   * fetch() that feeds every response through the gate. This is the one low-level transport
+   * every device-authenticated request funnels through (EndpointResolver's apps all wire their
+   * transport to this), so `credentials: 'include'` is set here, not in the shared
+   * fetchWithDeadline (also used by contexts like qr-guest's public, uncredentialed routes,
+   * where forcing credentials would make the browser refuse a response that legitimately omits
+   * Access-Control-Allow-Credentials). POS audit Phase 1 #3: lets the httpOnly device-token
+   * cookie ride along automatically, so a request still authenticates after a reload even before
+   * the in-memory token is recovered.
+   */
+  static async gatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+    const res = await fetchWithDeadline(input, { credentials: 'include', ...init });
     await this.observe(res, !/\/devices\/me(\/|\?|$)/.test(String(input)));
     return res;
   }

@@ -76,12 +76,29 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
   const DEVICE_ID_KEY = `${options.keyPrefix}_device_id`;
   const DEVICE_TOKEN_KEY = `${options.keyPrefix}_device_token`;
 
-  const getDeviceToken = () => readStorage(DEVICE_TOKEN_KEY);
+  // POS audit Phase 1 #3: the device token used to be the plaintext value stored under
+  // DEVICE_TOKEN_KEY above, readable by any script on the page, indefinitely. A device
+  // activated after this fix keeps it here instead -- memory only, for this tab's own
+  // lifetime -- while cloud/api's DeviceAuthGuard also accepts the same credential via an
+  // httpOnly cookie set at activation (device-cookie.ts), so a request still authenticates
+  // after a reload even before this variable is repopulated. readStorage(DEVICE_TOKEN_KEY)
+  // is kept only as a READ fallback, for an already-activated device whose client hasn't
+  // migrated yet (see migrateLegacyToken below) -- never written to again by this file.
+  let deviceTokenMemory: string | null = null;
+
+  const getDeviceToken = () => deviceTokenMemory ?? readStorage(DEVICE_TOKEN_KEY) ?? '';
   const getRestaurantId = () => readStorage(RESTAURANT_ID_KEY);
+  // "Has this terminal ever activated" independent of whether a bearer string happens to be
+  // known right now -- DEVICE_ID_KEY is not a secret (it's an identifier, like a serial
+  // number, never flagged by the audit) and is written once at activation and never cleared
+  // until resetTerminal(), so its presence is a reliable signal even for a new-style
+  // activation whose token lives only in memory (and is gone after a reload) or only behind
+  // the httpOnly cookie.
+  const isActivated = () => deviceTokenMemory !== null || readStorage(DEVICE_ID_KEY) !== null;
 
   function deviceFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    if (!isActivated()) return Promise.reject(new CloudApiError('Device not activated', 401));
     const token = getDeviceToken();
-    if (!token) return Promise.reject(new CloudApiError('Device not activated', 401));
     return EndpointResolver.fetch(path, {
       ...init,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers ?? {}) }
@@ -95,11 +112,43 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
     return data;
   }
 
+  async function primeDeviceToken(): Promise<void> {
+    if (deviceTokenMemory !== null) return;
+    const legacy = readStorage(DEVICE_TOKEN_KEY);
+    if (legacy) {
+      try {
+        const res = await EndpointResolver.fetch('/api/v1/devices/me/migrate-token-cookie', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${legacy}` }
+        });
+        deviceTokenMemory = legacy;
+        if (res.ok) {
+          try { localStorage.removeItem(DEVICE_TOKEN_KEY); } catch { /* retried next call */ }
+        }
+      } catch {
+        deviceTokenMemory = legacy; // offline: keep working this session via the header, retry the migration later
+      }
+      return;
+    }
+    if (!isActivated()) return;
+    try {
+      const res = await EndpointResolver.fetch('/api/v1/devices/me/token');
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as { deviceToken?: string } | null;
+        if (data?.deviceToken) deviceTokenMemory = data.deviceToken;
+      }
+    } catch {
+      // Offline, or the cookie itself is gone (e.g. cleared) -- ordinary authenticated
+      // calls keep working via the cookie regardless; only the in-memory-string uses stay
+      // degraded until this succeeds on a later call.
+    }
+  }
+
   return {
     keys: { restaurantId: RESTAURANT_ID_KEY, deviceId: DEVICE_ID_KEY, deviceToken: DEVICE_TOKEN_KEY },
     isDeviceConnected: (): boolean => {
       try {
-        return localStorage.getItem(DEVICE_TOKEN_KEY) !== null;
+        return isActivated();
       } catch {
         return false;
       }
@@ -107,6 +156,33 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
     getDeviceToken,
     getRestaurantId,
     deviceFetch,
+
+    /**
+     * Call once, right after a fresh activation succeeds, instead of ever writing the raw
+     * token to localStorage (POS audit Phase 1 #3) -- the cloud already set the equivalent
+     * httpOnly cookie in the same response, so this tab keeps working this session and a
+     * later reload authenticates via that cookie. `null` clears it (resetTerminal()).
+     */
+    setDeviceTokenInMemory(token: string | null): void {
+      deviceTokenMemory = token;
+    },
+
+    /**
+     * Call at app boot. Two jobs, both best-effort: a no-op (and safe to call again) once
+     * deviceTokenMemory is set.
+     *  - an already-activated device whose only credential is still the legacy localStorage
+     *    value gets the same cookie set server-side, then that value is cleared from storage
+     *    for good -- this is what actually closes the gap for every device activated before
+     *    this fix shipped.
+     *  - a device that activated under the new, memory-only scheme but has no token in
+     *    memory right now (a reload) recovers the real string via the cookie alone, needed
+     *    for the couple of call sites that use the value itself (a LAN command's signature
+     *    key, the realtime channel's identity) rather than just making an authenticated call.
+     * Also retried once per heartbeat (reportHeartbeat, below) in case this first call
+     * doesn't land -- e.g. EndpointResolver racing its own configure() at boot -- so it is
+     * self-healing within the next ~15-30s rather than only "next full app restart".
+     */
+    primeDeviceToken,
 
     pushOrderSync: (events: OrderSyncPushEvent[]): Promise<{ results: OrderSyncPushResult[]; serverTime: string }> =>
       request('/api/v1/orders/sync', 'Order sync push failed', { method: 'POST', body: JSON.stringify({ events }) }),
@@ -135,12 +211,16 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
       request(`/api/v1/entity-sync/${entityType}${entitySyncPullQuery(since)}`, 'Entity sync pull failed'),
 
     async reportHeartbeat(): Promise<void> {
-      const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
-      if (!deviceToken) return;
+      if (!isActivated()) return;
+      if (deviceTokenMemory === null) void primeDeviceToken(); // retried every heartbeat until it lands
+      const deviceToken = getDeviceToken();
       const restaurantId = localStorage.getItem(RESTAURANT_ID_KEY);
       const deviceId = localStorage.getItem(DEVICE_ID_KEY);
       onBeforeHeartbeat?.({ apiBase, deviceToken, restaurantId, deviceId });
       // Real version, OS and sync backlog; also applies the answer: lock, notice, update offer, offline extension.
+      // deviceToken may be '' here (activated, but the value isn't in memory yet) -- the
+      // resulting "Authorization: Bearer " is harmless, and cloud/api's DeviceAuthGuard falls
+      // back to the httpOnly cookie, which DeviceGate.gatedFetch always sends.
       await sendHeartbeat({ apiBase, deviceToken, appVersion, restaurantId, deviceId });
     },
 
@@ -151,17 +231,15 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
      * ever uploads, never reads it back. A quiet no-op while offline or not yet activated.
      */
     async pushDeviceBackup(data: unknown): Promise<void> {
-      const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
-      if (!deviceToken) return;
+      if (!isActivated()) return;
       await deviceFetch('/api/v1/devices/me/backups', { method: 'POST', body: JSON.stringify({ data }) });
     },
 
     /** Picks up a restaurant-identity edit made on another device (or by Super Admin). */
     async syncRestaurantIdentity(): Promise<void> {
-      const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
       const restaurantId = localStorage.getItem(RESTAURANT_ID_KEY);
-      if (!deviceToken || !restaurantId) return;
-      await pullRestaurantIdentity({ apiBase, deviceToken, restaurantId });
+      if (!isActivated() || !restaurantId) return;
+      await pullRestaurantIdentity({ apiBase, deviceToken: getDeviceToken(), restaurantId });
     },
 
     /** Reserves a block of human order/KOT numbers for this device so offline terminals never issue the same number. */
