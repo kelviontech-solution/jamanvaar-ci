@@ -28,15 +28,45 @@ export class StaffApprovalService {
     private readonly sessions: StaffSessionService
   ) {}
 
-  /** Refuses a terminal or restaurant that has guessed wrong too often. */
-  private async assertNotLocked(device: Device): Promise<void> {
+  /** Reads the same two counters `reject()` bumps, without bumping them. Shared by the lockout check and the status a caller can poll. */
+  private async lockoutStatus(device: Device): Promise<{ locked: boolean; lockedForMs: number }> {
     const [deviceFails, restaurantFails] = await Promise.all([
       this.counters.count(`mgrpin:d:${device.id}`, WINDOW_MS),
       this.counters.count(`mgrpin:r:${device.restaurantId}`, WINDOW_MS)
     ]);
-    if (deviceFails >= MAX_FAILURES_PER_DEVICE || restaurantFails >= MAX_FAILURES_PER_RESTAURANT) {
+    const locked = deviceFails >= MAX_FAILURES_PER_DEVICE || restaurantFails >= MAX_FAILURES_PER_RESTAURANT;
+    // Windows are fixed-size buckets aligned to the epoch, not a rolling timer from the last
+    // failure -- this is the time left in the current bucket, a reasonable caller-facing estimate.
+    return { locked, lockedForMs: locked ? WINDOW_MS - (Date.now() % WINDOW_MS) : 0 };
+  }
+
+  /** Refuses a terminal or restaurant that has guessed wrong too often. */
+  private async assertNotLocked(device: Device): Promise<void> {
+    const { locked } = await this.lockoutStatus(device);
+    if (locked) {
       throw new HttpException({ statusCode: 429, code: 'PIN_LOCKED', message: 'Too many wrong PINs. Ask a manager to try again in a few minutes.' }, 429);
     }
+  }
+
+  /**
+   * POS audit follow-up #1/#3: a PIN a terminal checks against its own locally-synced copy (the
+   * normal offline-first path for staff sign-in and a manager override, both of which only ever
+   * reach this service's `signIn`/`verifyManagerPin` AFTER a local guess already succeeds) used
+   * to never tell the server about a WRONG local guess at all -- the server's own lockout counters
+   * only ever moved for a script calling verify-manager-pin/sign-in directly. Reporting every local
+   * failure here too means the same two counters, and the same lockout, cover both paths: a human
+   * standing at the counter and a script hitting the API directly are judged by the same rule.
+   * Never carries the guessed PIN itself -- there is nothing to verify, only a failure to count.
+   */
+  async reportFailedAttempt(device: Device, context: 'STAFF_LOGIN' | 'MANAGER_OVERRIDE'): Promise<{ locked: boolean; lockedForMs: number }> {
+    const bumps = [this.counters.add(`mgrpin:d:${device.id}`, WINDOW_MS)];
+    // Mirrors reject()'s own carve-out (security-audit HIGH kiosk-pin-lockout-01): a KIOSK's wrong
+    // guesses still cap out on its own device counter, they just never also lock every OTHER
+    // terminal in the building via the shared restaurant-wide one.
+    if (device.type !== 'KIOSK') bumps.push(this.counters.add(`mgrpin:r:${device.restaurantId}`, WINDOW_MS));
+    await Promise.all(bumps);
+    await this.audit.log({ actorType: 'TENANT', actorId: device.id, restaurantId: device.restaurantId, action: 'LOCAL_PIN_ATTEMPT_FAILED', category: 'AUTH', details: { deviceType: device.type, context } });
+    return this.lockoutStatus(device);
   }
 
   private async findStaff(device: Device, pin: string, accept: (roleId: string) => boolean): Promise<FoundStaff | null> {
@@ -70,12 +100,21 @@ export class StaffApprovalService {
     throw new ForbiddenException({ statusCode: 403, code: 'PIN_INVALID', message: 'That PIN was not accepted.' });
   }
 
-  /** Is this a manager PIN? Also returns a short approval token the terminal stamps onto the sensitive action it just unlocked. */
-  async verifyManagerPin(device: Device, pin: string, scope?: RefundApprovalScope): Promise<{ approved: true; staffName: string; roleId: string; approvalToken: string; approvalExpiresAt: string; approvalScope?: RefundApprovalScope }> {
+  /**
+   * Is this a manager PIN? Also returns a short approval token the terminal stamps onto the
+   * sensitive action it just unlocked.
+   *
+   * POS audit follow-up #6: `auditContext` is purely descriptive (unlike `scope`, which the
+   * signed approval token itself carries and REFUND's idempotency check later verifies against)
+   * -- it has no say in whether this PIN is approved, it only says WHAT was approved, so a
+   * high-discount override's amount/percent/order lands in this same audit entry instead of a
+   * bare "a manager pin was approved" with no financial detail at all.
+   */
+  async verifyManagerPin(device: Device, pin: string, scope?: RefundApprovalScope, auditContext?: Record<string, unknown>): Promise<{ approved: true; staffName: string; roleId: string; approvalToken: string; approvalExpiresAt: string; approvalScope?: RefundApprovalScope }> {
     await this.assertNotLocked(device);
     const staff = await this.findStaff(device, pin, (r) => MANAGER_ROLES.includes(r));
     if (!staff) return this.reject(device, 'MANAGER_PIN_REJECTED');
-    await this.audit.log({ actorType: 'TENANT', actorId: device.id, restaurantId: device.restaurantId, action: 'MANAGER_PIN_APPROVED', category: 'AUTH', details: { deviceType: device.type, staff: staff.fullName } });
+    await this.audit.log({ actorType: 'TENANT', actorId: device.id, restaurantId: device.restaurantId, action: 'MANAGER_PIN_APPROVED', category: 'AUTH', details: { deviceType: device.type, staff: staff.fullName, ...(scope ? { scope } : {}), ...(auditContext ? { context: auditContext } : {}) } });
     const t = this.sessions.issue('approval', { restaurantId: device.restaurantId, deviceId: device.id, staffId: staff.id, role: staff.roleId, name: staff.fullName, scope });
     return { approved: true, staffName: staff.fullName, roleId: staff.roleId, approvalToken: t.token, approvalExpiresAt: t.expiresAt, approvalScope: scope };
   }

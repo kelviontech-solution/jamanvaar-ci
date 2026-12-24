@@ -132,6 +132,9 @@ interface PosState {
     details?: string;
     onApprove: (managerName: string) => void | Promise<void>;
     approvalScope?: RefundApprovalScope;
+    // POS audit follow-up #6: purely descriptive context for the server's audit entry (what was
+    // approved), carrying no authorization weight of its own -- see StaffSession.approve.
+    auditContext?: Record<string, unknown>;
   } | null;
 
   // Data Actions
@@ -251,7 +254,8 @@ interface PosState {
     title: string,
     details?: string,
     onApprove?: (managerName: string) => void | Promise<void>,
-    approvalScope?: RefundApprovalScope
+    approvalScope?: RefundApprovalScope,
+    auditContext?: Record<string, unknown>
   ) => void;
   closeOverrideModal: () => void;
 
@@ -752,6 +756,13 @@ export const usePosStore = create<PosState>((set, get) => {
         return { success: true };
       }
 
+      // POS audit follow-up #1/#3: the server's own lockout (shared with a script calling
+      // sign-in directly) is told about this wrong guess too -- it survives this device's
+      // local storage being cleared, unlike the local-only counter alone.
+      const serverStatus = await StaffSession.reportFailedAttempt('STAFF_LOGIN', posDeviceFetch);
+      if (serverStatus?.locked) {
+        return { success: false, error: `Too many wrong PINs. Try again in ${Math.ceil(serverStatus.lockedForMs / 1000)}s.` };
+      }
       return { success: false, error: 'Invalid 4-digit PIN' };
     },
 
@@ -1275,6 +1286,15 @@ export const usePosStore = create<PosState>((set, get) => {
           `Cashier ${state.currentUser?.fullName || ''} is applying ${params.type === 'PERCENTAGE' ? `${params.value}%` : `₹${params.value}`} discount for "${params.reason}".`,
           (managerName) => {
             get().applyDiscountUnchecked({ ...params, reason: `${params.reason} (Approved by ${managerName})` });
+          },
+          undefined,
+          // POS audit follow-up #6: so MANAGER_PIN_APPROVED's audit entry records what was
+          // approved (which order, how much), not just that some manager pin was approved.
+          {
+            kind: 'HIGH_DISCOUNT',
+            orderIdentifier: state.runningOrderId ?? state.cartOrderBaseline?.orderId ?? undefined,
+            ...(params.type === 'PERCENTAGE' ? { discountPercent: params.value } : { discountAmountPaise: Math.round(params.value * 100) }),
+            reason: params.reason
           }
         );
         return;
@@ -1810,13 +1830,14 @@ export const usePosStore = create<PosState>((set, get) => {
       );
     },
 
-    requestManagerOverride: (action, title, details, onApprove, approvalScope) => {
+    requestManagerOverride: (action, title, details, onApprove, approvalScope, auditContext) => {
       set({
         pendingOverride: {
           action,
           title,
           details,
           approvalScope,
+          auditContext,
           onApprove: onApprove || (() => {})
         }
       });
