@@ -172,6 +172,7 @@ export const PosCart: React.FC = () => {
       ? 'Card'
       : 'Cash';
   const instantBillOn = db.restaurant?.instantBillConfig?.enabled !== false;
+  const showSendKotButton = db.restaurant?.instantBillConfig?.showSendKotButton !== false;
   const quiet = 'h-8 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
 
   return (
@@ -439,36 +440,43 @@ export const PosCart: React.FC = () => {
           <ArrowRight className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         </button>
 
-        <div className={`grid gap-2 ${instantBillOn ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <button
-            type="button"
-            onClick={handleSendKot}
-            disabled={!canSendKot}
-            className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors ${
-              canSendKot ? 'bg-jaman-cream hover:bg-[#F1ECE3] text-jaman-navy border border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border border-slate-200 text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            {kotSentState || (hasSentItems && unsentCount === 0)
-              ? <Check className="w-4 h-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              : <Flame className={`w-4 h-4 shrink-0 ${canSendKot ? 'text-jaman-saffronText' : 'text-slate-300'}`} aria-hidden="true" />}
-            <span className="truncate">{kotLabel}</span>
-          </button>
+        {/* Each quick-action button is independently hideable from Settings (Hardware & Printers
+            → Quick Action Buttons); whichever one(s) remain fill the row evenly, so a counter that
+            only ever uses one of them gets a single, full-width button, not a half-empty row. */}
+        {(showSendKotButton || instantBillOn) && (
+          <div className={`grid gap-2 ${showSendKotButton && instantBillOn ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {showSendKotButton && (
+              <button
+                type="button"
+                onClick={handleSendKot}
+                disabled={!canSendKot}
+                className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors ${
+                  canSendKot ? 'bg-jaman-cream hover:bg-[#F1ECE3] text-jaman-navy border border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border border-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                {kotSentState || (hasSentItems && unsentCount === 0)
+                  ? <Check className="w-4 h-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                  : <Flame className={`w-4 h-4 shrink-0 ${canSendKot ? 'text-jaman-saffronText' : 'text-slate-300'}`} aria-hidden="true" />}
+                <span className="truncate">{kotLabel}</span>
+              </button>
+            )}
 
-          {instantBillOn && (
-            <button
-              type="button"
-              onClick={() => executeInstantBill()}
-              disabled={!hasItems || isInstantBillProcessing}
-              title={`${paymentHint} • ${db.restaurant?.instantBillConfig?.autoPrint !== false ? 'Auto Print' : 'Manual Print'}`}
-              className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 border transition-colors min-w-0 ${
-                hasItems && !isInstantBillProcessing ? 'bg-white hover:bg-amber-50 text-jaman-navy border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <Zap className={`w-4 h-4 shrink-0 ${hasItems && !isInstantBillProcessing ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
-              <span className="truncate">{isInstantBillProcessing ? 'Processing...' : 'Instant Bill'}</span>
-            </button>
-          )}
-        </div>
+            {instantBillOn && (
+              <button
+                type="button"
+                onClick={() => executeInstantBill()}
+                disabled={!hasItems || isInstantBillProcessing}
+                title={`${paymentHint} • ${db.restaurant?.instantBillConfig?.autoPrint !== false ? 'Auto Print' : 'Manual Print'}`}
+                className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 border transition-colors min-w-0 ${
+                  hasItems && !isInstantBillProcessing ? 'bg-white hover:bg-amber-50 text-jaman-navy border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <Zap className={`w-4 h-4 shrink-0 ${hasItems && !isInstantBillProcessing ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
+                <span className="truncate">{isInstantBillProcessing ? 'Processing...' : 'Instant Bill'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Quiet secondary actions */}
         <div className="flex items-center justify-center gap-1">

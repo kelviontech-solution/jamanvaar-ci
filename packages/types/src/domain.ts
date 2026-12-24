@@ -41,6 +41,11 @@ export interface InstantBillConfig {
   defaultOrderType: OrderType;
   sendKotBeforeBill: boolean;
   allowedRoles?: string[];
+  /** Independent of `enabled` (which hides the Instant Bill button): hides SEND KOT instead, so a
+   *  counter that only ever instant-bills (or only ever sends to kitchen) shows one quick-action
+   *  button, not two, and that one button fills the row. Undefined/missing means shown (existing
+   *  installs with no saved value keep today's behaviour). */
+  showSendKotButton?: boolean;
 }
 
 export interface Restaurant {

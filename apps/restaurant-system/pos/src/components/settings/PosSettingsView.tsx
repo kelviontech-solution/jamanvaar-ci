@@ -546,31 +546,60 @@ ESC/POS Command Engine Verified OK
             </div>
 
             <div className="space-y-3.5 text-xs">
-              {/* Enable Instant Bill Toggle */}
-              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <div>
-                  <strong className="text-jaman-navy block">Enable Instant Bill Shortcut</strong>
-                  <span className="text-[11px] text-slate-500">
-                    Bypasses payment allocation overview and settles immediately
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Enable Instant Bill" aria-pressed={!!instantBillCfg.enabled} onClick={() => {
-                    updateInstantBillConfig({ enabled: !instantBillCfg.enabled });
-                    setInstantBillFeedback(`Instant Bill ${!instantBillCfg.enabled ? 'Enabled' : 'Disabled'}`);
-                    setTimeout(() => setInstantBillFeedback(''), 3000);
-                  }}
-                  className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                    instantBillCfg.enabled ? 'bg-emerald-500' : 'bg-slate-300'
-                  }`}
-                >
-                  <div
-                    className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                      instantBillCfg.enabled ? 'translate-x-5' : 'translate-x-0'
+              {/* Quick Action Buttons: SEND KOT and Instant Bill are independently hideable, so a
+                  counter that only uses one of them shows one full-width button, not a cramped
+                  half-empty row (see PosCart.tsx — whichever stay visible auto-resize to fill it). */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <strong className="text-jaman-navy block">Quick Action Buttons (below PAY)</strong>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-600">Show SEND KOT button</span>
+                  <button
+                    type="button"
+                    aria-label="Show Send KOT button" aria-pressed={instantBillCfg.showSendKotButton !== false} onClick={() => {
+                      const next = instantBillCfg.showSendKotButton === false;
+                      updateInstantBillConfig({ showSendKotButton: next });
+                      setInstantBillFeedback(`Send KOT button ${next ? 'shown' : 'hidden'}`);
+                      setTimeout(() => setInstantBillFeedback(''), 3000);
+                    }}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                      instantBillCfg.showSendKotButton !== false ? 'bg-emerald-500' : 'bg-slate-300'
                     }`}
-                  />
-                </button>
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        instantBillCfg.showSendKotButton !== false ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] text-slate-600 block">Show Instant Bill button</span>
+                    <span className="text-[10px] text-slate-400">Bypasses payment allocation overview and settles immediately</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Enable Instant Bill" aria-pressed={!!instantBillCfg.enabled} onClick={() => {
+                      updateInstantBillConfig({ enabled: !instantBillCfg.enabled });
+                      setInstantBillFeedback(`Instant Bill ${!instantBillCfg.enabled ? 'Enabled' : 'Disabled'}`);
+                      setTimeout(() => setInstantBillFeedback(''), 3000);
+                    }}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                      instantBillCfg.enabled ? 'bg-emerald-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        instantBillCfg.enabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                {instantBillCfg.enabled === false && instantBillCfg.showSendKotButton === false && (
+                  <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                    Both are off — only PAY will show below the order. Turn at least one back on to use SEND KOT or Instant Bill.
+                  </p>
+                )}
               </div>
 
               {/* Default Payment Channel */}
