@@ -1286,9 +1286,19 @@ export const PosPaymentModal: React.FC = () => {
 
               <span className="text-[10px] text-slate-500 text-center block">
                 {isFullyAllocated && !isReadyToSettle
-                  ? `Confirm ${upiPortion > 0 && !upiConfirmed ? 'UPI' : ''}${
-                      upiPortion > 0 && !upiConfirmed && cardPortion > 0 && !cardConfirmed ? ' & ' : ''
-                    }${cardPortion > 0 && !cardConfirmed ? 'Card' : ''} payment above before settling.`
+                  ? (() => {
+                      const needsConfirm = (upiPortion > 0 && !upiConfirmed) || (cardPortion > 0 && !cardConfirmed);
+                      const confirmLabel = `${upiPortion > 0 && !upiConfirmed ? 'UPI' : ''}${
+                        upiPortion > 0 && !upiConfirmed && cardPortion > 0 && !cardConfirmed ? ' & ' : ''
+                      }${cardPortion > 0 && !cardConfirmed ? 'Card' : ''}`;
+                      // POS audit Phase 2 #2: this used to only ever mention the Mark
+                      // Paid checkbox, so once that was ticked the button stayed
+                      // disabled with no visible reason -- the blank reference field
+                      // was a silent, separate requirement.
+                      if (needsConfirm && !hasManualReference) return `Confirm ${confirmLabel} payment and enter its reference above before settling.`;
+                      if (needsConfirm) return `Confirm ${confirmLabel} payment above before settling.`;
+                      return 'Enter the UPI/card reference above before settling.';
+                    })()
                   : 'Settles bill, queues 80mm thermal receipt, and updates active cashier shift ledger.'}
               </span>
             </div>
