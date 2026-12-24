@@ -6,7 +6,7 @@ import { PosPrinterService } from '../../services/printerService';
 import { EBillService } from '@jamanvaar/api';
 import { sendReceipt, whatsappReceipt } from '../../cloud/cloudClient';
 import { ThermalReceiptView } from '@jamanvaar/ui';
-import { X, Printer, Phone, Mail, CheckCircle2, AlertTriangle, Download, RotateCcw } from 'lucide-react';
+import { X, Printer, Phone, Mail, CheckCircle2, AlertTriangle, Download, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 
 export const PosThermalReceiptModal: React.FC = () => {
   const {
@@ -17,6 +17,10 @@ export const PosThermalReceiptModal: React.FC = () => {
   } = usePosStore();
 
   const [paperWidth, setPaperWidth] = useState<'80mm' | '58mm'>('80mm');
+  // This screen appears after every single sale, so it defaults to a calm, compact summary
+  // instead of the full itemized thermal mock — the full receipt is one tap away for anyone who
+  // wants to check it before printing, not forced on every cashier for every bill.
+  const [showFullReceipt, setShowFullReceipt] = useState(false);
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'SUCCESS' | 'FAILED'>('IDLE');
   const [errorMessage, setErrorMessage] = useState('');
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -35,6 +39,7 @@ export const PosThermalReceiptModal: React.FC = () => {
   useEffect(() => {
     if (!isReceiptOpen || !lastCompletedOrder) return;
     hasInteracted.current = false;
+    setShowFullReceipt(false);
     const timer = setTimeout(() => {
       if (!hasInteracted.current) setIsReceiptOpen(false);
     }, 6000);
@@ -165,29 +170,31 @@ export const PosThermalReceiptModal: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Paper Size Switcher */}
-            <div className="bg-jaman-ivory border border-jaman-border rounded-xl p-0.5 flex text-xs">
-              <button
-                onClick={() => setPaperWidth('80mm')}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                  paperWidth === '80mm'
-                    ? 'bg-jaman-saffron text-white shadow-xs'
-                    : 'text-slate-500 hover:text-jaman-navy'
-                }`}
-              >
-                80mm
-              </button>
-              <button
-                onClick={() => setPaperWidth('58mm')}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                  paperWidth === '58mm'
-                    ? 'bg-jaman-saffron text-white shadow-xs'
-                    : 'text-slate-500 hover:text-jaman-navy'
-                }`}
-              >
-                58mm
-              </button>
-            </div>
+            {/* Paper size only matters once the actual receipt layout is on screen. */}
+            {showFullReceipt && (
+              <div className="bg-jaman-ivory border border-jaman-border rounded-xl p-0.5 flex text-xs">
+                <button
+                  onClick={() => setPaperWidth('80mm')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
+                    paperWidth === '80mm'
+                      ? 'bg-jaman-saffron text-white shadow-xs'
+                      : 'text-slate-500 hover:text-jaman-navy'
+                  }`}
+                >
+                  80mm
+                </button>
+                <button
+                  onClick={() => setPaperWidth('58mm')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
+                    paperWidth === '58mm'
+                      ? 'bg-jaman-saffron text-white shadow-xs'
+                      : 'text-slate-500 hover:text-jaman-navy'
+                  }`}
+                >
+                  58mm
+                </button>
+              </div>
+            )}
 
             <button
               onClick={() => setIsReceiptOpen(false)}
@@ -198,13 +205,64 @@ export const PosThermalReceiptModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Scrollable Receipt Body (Simulating Real ESC/POS Thermal Output) */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-200/70 flex flex-col items-center justify-start">
-          <ThermalReceiptView
-            order={order}
-            config={config}
-            paperSize={paperWidth}
-          />
+        {/* Receipt Body: a calm, compact summary by default (this screen appears after every
+            sale) — the full itemized thermal mock is one tap away via "View full receipt", not
+            forced on screen for every bill. */}
+        <div className="flex-1 overflow-y-auto">
+          {!showFullReceipt ? (
+            <div className="p-4 sm:p-6 space-y-3">
+              <ul className="divide-y divide-slate-100 bg-white rounded-2xl border border-jaman-border overflow-hidden">
+                {order.items.map((item, idx) => (
+                  <li key={idx} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                    <span className="text-jaman-navy font-semibold truncate pr-2">
+                      {item.quantity} × {item.name}
+                    </span>
+                    <span className="text-slate-600 font-mono shrink-0">₹{item.totalPrice}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="bg-white rounded-2xl border border-jaman-border px-4 py-3 space-y-1 text-sm">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span className="font-mono">₹{order.subtotal}</span>
+                </div>
+                {order.taxAmount > 0 && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Tax</span>
+                    <span className="font-mono">₹{order.taxAmount}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-jaman-navy font-bold pt-1 border-t border-slate-100">
+                  <span>Total</span>
+                  <span className="font-mono">₹{order.totalAmount}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => { hasInteracted.current = true; setShowFullReceipt(true); }}
+                className="w-full h-10 rounded-xl border border-jaman-border text-jaman-navy text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-white transition-colors"
+              >
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>View full receipt</span>
+              </button>
+            </div>
+          ) : (
+            <div className="p-4 sm:p-6 bg-slate-200/70 flex flex-col items-center justify-start gap-3">
+              <ThermalReceiptView
+                order={order}
+                config={config}
+                paperSize={paperWidth}
+              />
+              <button
+                type="button"
+                onClick={() => { hasInteracted.current = true; setShowFullReceipt(false); }}
+                className="text-xs font-bold text-slate-600 hover:text-jaman-navy flex items-center gap-1"
+              >
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Hide full receipt</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Status Banners */}
