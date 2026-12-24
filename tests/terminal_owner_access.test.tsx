@@ -105,7 +105,7 @@ describe('terminal sign-in screens', () => {
     await act(async () => (host.querySelector('[data-testid="terminal-logout"]') as HTMLButtonElement).click());
     const fill = async () => { await act(async () => { setInput(host.querySelector('input[aria-label="Restaurant ID"]')!, 'JM1'); setInput(host.querySelector('input[type=password]')!, 'pw'); }); await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
     await fill(); // another restaurant's details: refused
-    expect(host.textContent).toContain('not the sign-in details of Spice Route');
+    expect(host.textContent).toContain('Wrong Restaurant ID or password for Spice Route');
     expect(onLoggedOut).not.toHaveBeenCalled();
     await fill(); // this restaurant's owner: released
     expect(fetchMock.mock.calls[2][0]).toBe('http://api/api/v1/tenant/me/devices/dev-1/release');

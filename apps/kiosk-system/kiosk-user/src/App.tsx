@@ -1,4 +1,4 @@
-import { BranchWaitEstimate, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import { BranchWaitEstimate, TerminalOwnerSignIn, TerminalConnectingTo, TerminalStepHeading } from '@jamanvaar/ui';
 import type { TerminalRestaurant } from '@jamanvaar/sync';
 const loadKitchenWait = async () => { const r = await deviceFetch('/api/v1/operations/device/wait-estimate'); if(!r.ok) throw new Error('Wait estimate unavailable'); return r.json(); };
 import { KioskSearchKeyboard } from './KioskSearchKeyboard';
@@ -43,7 +43,7 @@ import { SupportedLanguage, translate, TranslationKey, LANGUAGE_OPTIONS } from '
 import { EBillService, NetworkStatusService, PrinterService, VoiceService, Platform, isOrderStillSyncingMessage } from '@jamanvaar/api';
 import { SyncOutboxEngine, EntitySyncEngine, lanMeshSync, syncMenuCatalog, syncDiningTables, syncPromotions, syncFeedback, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, pushServiceMessages } from '@jamanvaar/sync';
 import { APP_CONSTANTS } from '@jamanvaar/config';
-import { AlertCircle, ArrowLeft, Award, Bell, CheckCircle2, Clock, Coins, Eye, Flame, Grid, ArrowRight, KeyRound, HelpCircle, Mail, MessageCircle, Minus, Plus, Printer, QrCode, Search, Settings, ShoppingBag, Smartphone, Sparkles, Star, Store, Trash2, UserCheck, UtensilsCrossed, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Award, Bell, CheckCircle2, Clock, Coins, Eye, Flame, Grid, ArrowRight, Mail, MessageCircle, Minus, Plus, Printer, QrCode, Search, Settings, ShoppingBag, Smartphone, Sparkles, Star, Store, Trash2, UserCheck, UtensilsCrossed, X } from 'lucide-react';
 // Namespace import used only to resolve a category's admin-set iconName to
 // an actual icon component for the left nav (see CategoryCard.tsx, which
 // does the same lookup) — everything else in this file uses the named
@@ -115,7 +115,6 @@ export default function KioskUserApp() {
   });
   const [activationCode, setActivationCode] = useState('');
   const [activationError, setActivationError] = useState('');
-  const [showKeyHint, setShowKeyHint] = useState(false);
   const kioskId = getKioskDeviceId() ?? 'KIOSK-01';
 
   type ActivationStep = 'form' | 'verifying' | 'registering' | 'syncing' | 'success';
@@ -2003,17 +2002,12 @@ export default function KioskUserApp() {
           ]}
         >
           <ActivationNoticeBanner />
-          <div className="space-y-1 mb-5">
-            <h2 className="text-2xl sm:text-3xl font-black text-jaman-navy tracking-tight">Activate Your Kiosk</h2>
-            <p className="text-sm sm:text-base text-[#52677A] font-medium">
-              Enter the activation key from your Super Admin Welcome Kit to connect this kiosk to your restaurant.
-            </p>
-          </div>
           {!kioskOwner ? (
             <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="KIOSK" onVerified={(session) => setKioskOwner(session)} />
           ) : (
           <form onSubmit={handleActivate} className="space-y-4">
             <TerminalConnectingTo restaurant={kioskOwner.restaurant} ownerName={kioskOwner.ownerName} onLogout={() => { setKioskOwner(null); setActivationCode(''); setActivationError(''); }} />
+            <TerminalStepHeading step={2} title="Enter activation key" />
             <div className="hidden">
               <label htmlFor="kiosk-restaurant-code" className="text-xs font-extrabold text-jaman-navy flex items-center gap-1.5 mb-1.5">
                 <Store className="w-3.5 h-3.5 text-jaman-saffronText" />
@@ -2032,26 +2026,7 @@ export default function KioskUserApp() {
               />
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="kiosk-activation-key" className="text-xs font-extrabold text-jaman-navy flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-jaman-saffronText" />
-                  Activation Key *
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowKeyHint((v) => !v)}
-                  className="text-xs font-bold text-jaman-navy/80 hover:text-jaman-saffronText flex items-center gap-1 cursor-pointer min-h-11 -my-3.5"
-                  aria-expanded={showKeyHint}
-                >
-                  <HelpCircle className="w-3.5 h-3.5" />
-                  Where can I find this?
-                </button>
-              </div>
-              {showKeyHint && (
-                <p className="text-[11px] text-[#52677A] font-medium bg-[#FFF8EE] border border-[#F0E2D0] rounded-xl px-3 py-2 mb-2">
-                  Your restaurant owner gets both of these from Restaurant Admin under Subscription Plans, Device &amp; Staff Logins, once JAMANVAAR has activated your plan.
-                </p>
-              )}
+              <label htmlFor="kiosk-activation-key" className="sr-only">Activation key</label>
               <input
                 id="kiosk-activation-key"
                 type="text"
@@ -2067,7 +2042,7 @@ export default function KioskUserApp() {
                 <p className="text-[11px] text-amber-700 font-semibold mt-1.5 text-center">
                   {activationCode.replace(/-/g, '').length < ACTIVATION_KEY_LENGTH
                     ? `Keep going — a key is ${ACTIVATION_KEY_LENGTH} characters (${activationCode.replace(/-/g, '').length} so far).`
-                    : "That's more than a real key — double-check against your Welcome Kit."}
+                    : "That's longer than a key. Please check it."}
                 </p>
               )}
             </div>
@@ -2086,15 +2061,13 @@ export default function KioskUserApp() {
                 {activationStep === 'verifying' && 'Verifying restaurant…'}
                 {activationStep === 'registering' && 'Connecting kiosk…'}
                 {activationStep === 'syncing' && 'Syncing restaurant details…'}
-                {activationStep === 'form' && 'Activate Kiosk'}
+                {activationStep === 'form' && 'Activate'}
               </span>
               {activationStep === 'form' && <ArrowRight className="w-5 h-5" />}
             </button>
+            <ActivationHelpNote deviceNoun="kiosk" />
           </form>
           )}
-          <div className="mt-4">
-            <ActivationHelpNote deviceNoun="kiosk" />
-          </div>
         </JamanvaarKioskAuthLayout>
     </JAMANVAARStartup>
     );

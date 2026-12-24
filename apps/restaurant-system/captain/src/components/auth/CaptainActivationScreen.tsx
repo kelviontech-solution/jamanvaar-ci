@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { captainDb } from '@jamanvaar/database';
-import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo, TerminalStepHeading } from '@jamanvaar/ui';
 import type { TerminalRestaurant } from '@jamanvaar/sync';
 import { TERMINAL_API_BASE, setActivationRestaurant } from '../../cloud/cloudClient';
 import { AlertCircle, ArrowRight } from 'lucide-react';
@@ -20,7 +20,7 @@ export const CaptainActivationScreen: React.FC<{
     <JamanvaarAuthLayout
       appIdentity="CAPTAIN"
       appTitle="Floor Captain & Service"
-      appSubtitle="High-Speed Table Orders & Service"
+      appSubtitle="Set up this tablet"
       isLocalCoreUnauthorized={captainDb.isLocalCoreUnauthorized()}
       isLocalCoreConnected={captainDb.isLocalCoreConnected()}
       localCoreUrl={captainDb.getSyncServerUrl()}
@@ -37,15 +37,10 @@ export const CaptainActivationScreen: React.FC<{
           <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="CAPTAIN" onVerified={(session) => { setActivationRestaurant(session.restaurant.id); setOwner(session); }} />
         ) : (<>
         <TerminalConnectingTo restaurant={owner.restaurant} ownerName={owner.ownerName} onLogout={() => { setActivationRestaurant(null); setOwner(null); setActivationKeyInput(''); }} />
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-jaman-navy tracking-tight">Activate this Tablet</h2>
-          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-            Enter the activation key from your Super Admin Welcome Kit to finish connecting this tablet.
-          </p>
-        </div>
+        <TerminalStepHeading step={2} title="Enter activation key" />
         <form onSubmit={onSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="captain-activation-key" className="text-xs font-bold text-slate-700 block mb-1.5">Activation Key *</label>
+            <label htmlFor="captain-activation-key" className="sr-only">Activation key</label>
             <input id="captain-activation-key"
               type="text"
               value={activationKeyInput}
@@ -67,12 +62,12 @@ export const CaptainActivationScreen: React.FC<{
             disabled={activationBusy || !activationKeyInput.trim()}
             className="w-full py-4 rounded-2xl bg-jaman-navy hover:bg-[#163E5E] disabled:opacity-100 disabled:bg-[#5F6F80] disabled:shadow-none disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
           >
-            <span>{activationBusy ? 'Activating…' : 'Activate Tablet'}</span>
+            <span>{activationBusy ? 'Activating…' : 'Activate'}</span>
             {!activationBusy && <ArrowRight className="w-4 h-4 text-jaman-saffronText" />}
           </button>
         </form>
-        </>)}
         <ActivationHelpNote deviceNoun="tablet" />
+        </>)}
       </div>
     </JamanvaarAuthLayout>
   </JAMANVAARStartup>

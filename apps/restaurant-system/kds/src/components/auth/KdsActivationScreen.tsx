@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { kdsDb } from '@jamanvaar/database';
-import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo, TerminalStepHeading } from '@jamanvaar/ui';
 import type { TerminalRestaurant } from '@jamanvaar/sync';
 import { TERMINAL_API_BASE, setActivationRestaurant } from '../../cloud/cloudClient';
 import { AlertCircle, ArrowRight } from 'lucide-react';
@@ -24,7 +24,7 @@ export const KdsActivationScreen: React.FC<{
     <JamanvaarAuthLayout
       appIdentity="KDS"
       appTitle="Kitchen Display System"
-      appSubtitle="One-time setup — activate this display to start receiving tickets."
+      appSubtitle="Set up this kitchen screen"
       isLocalCoreUnauthorized={kdsDb.isLocalCoreUnauthorized()}
       isLocalCoreConnected={kdsDb.isLocalCoreConnected()}
       healthCheckUrl={kdsDb.localCoreHealthUrl()}
@@ -38,15 +38,10 @@ export const KdsActivationScreen: React.FC<{
         <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="KDS" onVerified={(session) => { setActivationRestaurant(session.restaurant.id); setOwner(session); }} />
       ) : (<>
       <TerminalConnectingTo restaurant={owner.restaurant} ownerName={owner.ownerName} onLogout={() => { setActivationRestaurant(null); setOwner(null); setActivationCode(''); }} />
-      <div>
-        <h2 className="text-xl sm:text-2xl font-black text-jaman-navy tracking-tight">Activate This Terminal</h2>
-        <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-          Enter the activation key from your Super Admin Welcome Kit to connect this Kitchen Display to your restaurant.
-        </p>
-      </div>
+      <TerminalStepHeading step={2} title="Enter activation key" />
       <form onSubmit={onSubmit} className="space-y-3.5">
         <div>
-          <label htmlFor="kds-activation-key" className="text-xs font-bold text-slate-500 block mb-1.5">Activation Key *</label>
+          <label htmlFor="kds-activation-key" className="sr-only">Activation key</label>
           <input id="kds-activation-key"
             type="text"
             value={activationCode}
@@ -68,12 +63,12 @@ export const KdsActivationScreen: React.FC<{
           disabled={isActivating || !activationCode.trim()}
           className="w-full py-4 rounded-2xl bg-[#BF540F] hover:bg-[#A9480C] disabled:opacity-100 disabled:bg-[#5F6F80] disabled:shadow-none disabled:cursor-not-allowed text-white font-black text-sm shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
         >
-          <span>{isActivating ? 'Activating…' : 'Activate Terminal'}</span>
+          <span>{isActivating ? 'Activating…' : 'Activate'}</span>
           {!isActivating && <ArrowRight className="w-4 h-4 text-white" />}
         </button>
       </form>
-      </>)}
       <ActivationHelpNote deviceNoun="terminal" />
+      </>)}
     </JamanvaarAuthLayout>
   </JAMANVAARStartup>
   );

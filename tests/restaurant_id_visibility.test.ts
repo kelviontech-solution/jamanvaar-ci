@@ -45,9 +45,12 @@ describe('The Restaurant ID can be found and copied (BUG-127)', () => {
   // Captain no longer asks for a Restaurant ID at all: it activates with the Welcome Kit key alone
   // (like POS and KDS), the same way this file's own BUG-127 fix asks every OTHER screen to make an
   // awkward manual field easy to find — the better fix here was removing the field.
-  it('the Captain connect screen asks only for the activation key, not a Restaurant ID', () => {
+  // Changed 2026-12-24 at the owner's request: every terminal connects in two steps -- the owner/manager signs in once
+  // (shared TerminalOwnerSignIn, which asks for the Restaurant ID), then the activation key for that restaurant.
+  it('the Captain connect screen signs the owner in first, then asks for the activation key', () => {
     const source = read('apps/restaurant-system/captain/src/components/auth/CaptainActivationScreen.tsx');
-    expect(source).not.toMatch(/Restaurant ID/);
-    expect(source).toMatch(/Activation Key/);
+    expect(source).toMatch(/<TerminalOwnerSignIn[^>]*deviceType="CAPTAIN"/);
+    expect(source).toMatch(/Enter activation key/);
+    expect(source).toMatch(/JMV-XXXX-XXXX-XXXX/);
   });
 });

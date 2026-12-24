@@ -49,6 +49,7 @@ async function terminalFlow(browser, deviceType, token) {
 
   await step(`${deviceType}: a new terminal asks for the owner's Restaurant ID and password first`, async () => {
     await p.getByTestId('terminal-owner-signin').waitFor({ timeout: 20000 });
+    await q.snap(p, `${deviceType.toLowerCase()}-setup-step1`);
     q.expect(await p.getByPlaceholder('JMV-XXXX-XXXX-XXXX').count()).toBe(0);
   });
   await step(`${deviceType}: a wrong password is refused with a clear message`, async () => {
@@ -60,6 +61,7 @@ async function terminalFlow(browser, deviceType, token) {
     await signIn(p);
     await p.getByTestId('terminal-connecting-to').waitFor({ timeout: 10000 });
     q.expect(await p.getByTestId('terminal-restaurant-name').innerText()).toContain(A().name);
+  await q.snap(p, `${deviceType.toLowerCase()}-setup-step2`);
   });
   await step(`${deviceType}: Log out goes back to the sign-in step`, async () => {
     await p.getByRole('button', { name: 'Log out' }).click();
@@ -124,10 +126,12 @@ async function terminalFlow(browser, deviceType, token) {
   await k.waitForTimeout(4000);
   await step('KIOSK: setup asks for the owner sign-in first, then names the restaurant with a Log out', async () => {
     await k.getByTestId('terminal-owner-signin').waitFor({ timeout: 20000 });
+    await q.snap(k, 'kiosk-setup-step1');
     await signIn(k);
     await k.getByTestId('terminal-connecting-to').waitFor({ timeout: 10000 });
     q.expect(await k.getByTestId('terminal-restaurant-name').innerText()).toContain(A().name);
     q.expect(await k.getByPlaceholder('JMV-XXXX-XXXX-XXXX').isVisible()).toBe(true);
+    await q.snap(k, 'kiosk-setup-step2');
     await k.getByRole('button', { name: 'Log out' }).click();
     await k.getByTestId('terminal-owner-signin').waitFor({ timeout: 5000 });
   });
