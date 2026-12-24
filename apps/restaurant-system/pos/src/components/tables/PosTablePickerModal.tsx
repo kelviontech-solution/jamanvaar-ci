@@ -101,7 +101,15 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
                     selected ? 'ring-2 ring-jaman-saffron ring-offset-1' : ''
                   }`}
                 >
-                  <span className={`${large ? 'text-2xl' : 'text-xl'} font-black text-jaman-navy leading-none break-words`}>T-{t.tableNumber}</span>
+                  {/* POS audit Phase 3 #2: the same table number can exist in more than one zone
+                      (T-1 through T-10 each appearing twice, in the auditor's testing) -- the
+                      zone was already in the aria-label for screen readers, but nothing told a
+                      sighted user which physical table a tile actually was. Shown always, not
+                      only when a specific zone is filtered. */}
+                  <span className="flex items-baseline gap-1.5 flex-wrap">
+                    <span className={`${large ? 'text-2xl' : 'text-xl'} font-black text-jaman-navy leading-none break-words`}>T-{t.tableNumber}</span>
+                    {t.zone && <span className="text-[11px] font-bold text-slate-500 uppercase">{t.zone}</span>}
+                  </span>
                   <span className="flex items-center gap-1 text-xs text-slate-600 font-semibold">
                     <Users className="w-3.5 h-3.5" aria-hidden="true" />
                     {t.capacity} seats

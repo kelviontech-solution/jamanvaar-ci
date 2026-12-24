@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePosStore } from '../../store/posStore';
 import { db, KOTRepository } from '@jamanvaar/database';
 import { KOTRecord, KOTStatus } from '@jamanvaar/types';
@@ -11,6 +11,20 @@ export const PosKotView: React.FC = () => {
   const [selectedStation, setSelectedStation] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ACTIVE');
   const [reprintedKotId, setReprintedKotId] = useState<string | null>(null);
+
+  // POS audit Phase 3 #3: this badge was hardcoded "KDS Connected • Live Sync" with no
+  // condition at all, while PosHeader.tsx's own profile-menu badge already correctly checked
+  // real mesh connectivity -- the two disagreed in the auditor's testing because only one of
+  // them was ever telling the truth. Same real signal, same 3s poll, as PosHeader.tsx.
+  const [kdsConnected, setKdsConnected] = useState(
+    lanMeshSync.getConnectedPeers().some((p) => p.role === 'KDS')
+  );
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setKdsConnected(lanMeshSync.getConnectedPeers().some((p) => p.role === 'KDS'));
+    }, 3000);
+    return () => clearInterval(interval);
+  }, []);
 
   const kots = db.kots;
 
@@ -76,8 +90,8 @@ export const PosKotView: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <div className="bg-white border border-jaman-border px-3 py-1.5 rounded-xl shadow-2xs text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>KDS Connected • Live Sync</span>
+            <span className={`w-2 h-2 rounded-full ${kdsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+            <span className={kdsConnected ? '' : 'text-amber-700'}>{kdsConnected ? 'KDS Connected • Live Sync' : 'KDS Not Connected'}</span>
           </div>
         </div>
       </div>
