@@ -25,6 +25,26 @@ export function restaurantGstRate(groups: TaxGroup[]): GstRate | undefined {
   return { name: group.name, cgstPercent, sgstPercent, totalPercent: group.igstPercent || cgstPercent + sgstPercent };
 }
 
+/** Words a composition-scheme restaurant must print at the top of every bill (CGST Rules, rule 5(1)(f)). */
+export const COMPOSITION_DECLARATION = 'Composition taxable person, not eligible to collect tax on supplies';
+
+/** What a bill may call itself. A bill that did charge GST stays a tax invoice, even if the restaurant changed scheme later. */
+export function billKind(bill: { gstin?: string; taxAmount?: number; compositionScheme?: boolean }): { title: 'TAX INVOICE' | 'BILL OF SUPPLY' | 'BILL'; declaration?: string } {
+  if ((bill.taxAmount ?? 0) > 0) return { title: bill.gstin?.trim() ? 'TAX INVOICE' : 'BILL' };
+  if (bill.compositionScheme) return { title: 'BILL OF SUPPLY', declaration: COMPOSITION_DECLARATION };
+  return { title: bill.gstin?.trim() ? 'BILL OF SUPPLY' : 'BILL' };
+}
+
+/** Splits text over lines no wider than a receipt. */
+export function wrapReceiptText(text: string, width: number): string[] {
+  return text.split(' ').reduce<string[]>((lines, word) => {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.length + 1 + word.length <= width) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+    return lines;
+  }, []);
+}
+
 /** 5 → "5", 2.5 → "2.5": a percentage as a person would write it. */
 export function formatTaxPercent(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));

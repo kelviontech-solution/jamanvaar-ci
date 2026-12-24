@@ -49,9 +49,16 @@ export function OrderReceipt({ order }: { order: Placed }) {
             <h3>{order.restaurantName}</h3>
             <p>{order.branchName}</p>
             {design?.contact && <p>{design.contact}</p>}
+            {order.compositionScheme && <p><b>BILL OF SUPPLY</b><br />Composition taxable person, not eligible to collect tax on supplies</p>}
             <strong>{order.status === 'CANCELLED' ? 'Cancelled order' : design?.heading || 'Order bill'}</strong>
           </div>
           <dl className="guest-bill-meta">
+            {order.billNumber && (
+              <div>
+                <dt>Bill No</dt>
+                <dd>{order.billNumber}</dd>
+              </div>
+            )}
             <div>
               <dt>Order</dt>
               <dd>{order.orderNumber || order.publicOrderId}</dd>
@@ -96,7 +103,7 @@ export function OrderReceipt({ order }: { order: Placed }) {
                 <dd>−{money(order.discount)}</dd>
               </div>
             )}
-            {design?.showTaxBreakup !== false && order.cgst !== undefined && order.sgst !== undefined ? (
+            {order.compositionScheme ? null : design?.showTaxBreakup !== false && order.cgst !== undefined && order.sgst !== undefined ? (
               <>
                 <div>
                   <dt>CGST</dt>

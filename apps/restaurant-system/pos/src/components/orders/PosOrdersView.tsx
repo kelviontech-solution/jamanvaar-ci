@@ -67,7 +67,7 @@ export const PosOrdersView: React.FC = () => {
       if (search.trim()) {
         const q = search.toLowerCase();
         const matchNum = o.orderNumber.toLowerCase().includes(q);
-        const matchToken = o.tokenNumber.includes(q);
+        const matchToken = o.tokenNumber.toLowerCase().includes(q);
         const matchCust = o.customerName?.toLowerCase().includes(q) || o.customerPhone?.includes(q) || o.customerNotes?.toLowerCase().includes(q);
         return matchNum || matchToken || matchCust;
       }

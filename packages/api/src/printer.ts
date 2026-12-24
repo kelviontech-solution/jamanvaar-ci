@@ -1,6 +1,6 @@
 import { KOTRecord, Order, PrinterDevice, PrinterHardwareStatus, PrinterRole, PrintJob, ReceiptConfig, ReceiptPaperSize } from '@jamanvaar/types';
 import { Platform, ESC_POS_DRAWER_KICK } from './platform';
-import { formatDate, formatINR, formatSplitTax, formatTime, generateUUID, stripControlCharsForPrint, restaurantGstRate, taxLabels, buildUpiPaymentUri, escPosQrBitmapBytes } from '@jamanvaar/utils';
+import { billKind, wrapReceiptText, formatDate, formatINR, formatSplitTax, formatTime, generateUUID, stripControlCharsForPrint, restaurantGstRate, taxLabels, buildUpiPaymentUri, escPosQrBitmapBytes } from '@jamanvaar/utils';
 import { AuditRepository, db, PrintQueueRepository, ReceiptRepository } from '@jamanvaar/database';
 
 // B2-023: a kiosk order's `kioskId` is the real activation UUID (needed internally for device
@@ -280,6 +280,12 @@ export class PrinterService {
 
     let out = '';
     out += `${divider}\n`;
+    const bill = billKind({ gstin: config.gstin, taxAmount: order.taxAmount, compositionScheme: config.compositionScheme });
+    if (bill.declaration) {
+      out += `${center(bill.title)}\n`;
+      for (const line of wrapReceiptText(bill.declaration, width)) out += `${center(line)}\n`;
+      out += `${divider}\n`;
+    }
     if (config.restaurantName) out += `${center(config.restaurantName)}\n`;
     if (config.address) out += `${center(config.address)}\n`;
     if (config.phone) out += `${center(`Phone: ${config.phone}`)}\n`;
@@ -345,7 +351,7 @@ export class PrinterService {
     if (order.discountAmount > 0) {
       out += `${row(`Discount (${order.couponCode || 'Promo'}):`, `-${formatINR(order.discountAmount)}`)}\n`;
     }
-    if (config.showTaxBreakup) {
+    if (config.showTaxBreakup && !bill.declaration) {
       // B2-036/B2-019: formatINR rounds each stored half independently (e.g. 5.5 -> "6" for
       // both), which can print CGST+SGST that no longer sum to TOTAL AMOUNT below. formatSplitTax
       // derives both from the already-rounded whole-rupee tax total instead.

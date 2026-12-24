@@ -4,10 +4,15 @@
  * While online a device leases a block of numbers from the server (POST /sync/number-leases); blocks
  * are disjoint per branch and business day, so numbering from a block cannot collide with any other
  * device. If a block runs out (or none was ever leased) before the device can reach the server, it
- * falls back to `<branch>-<date>-<device>-<n>`, which no other device can produce. Every number is
+ * falls back to `<device>-<date>-<n>`, which no other device can produce. Every number is
  * persisted before it is handed out, so a restart never reissues one.
  *
- * Returns null when the device isn't configured (not activated), so callers keep their legacy numbering.
+ * Order numbers are also the bill numbers, so they follow GST rule 46(b): consecutive, at most 16
+ * characters, only letters, digits, "-" and "/". Where the full date would not fit, it is shortened
+ * to three characters (20261225 -> "6CP": year digit, then month and day in base 36).
+ *
+ * `next` returns null when the device isn't configured (not activated). Orders then use `nextLocal`;
+ * kitchen tickets keep their legacy numbering.
  */
 
 export type NumberKind = 'ORDER' | 'KOT';
@@ -31,6 +36,8 @@ interface State {
   leases: Array<NumberLease & { used: number }>;
   /** Fallback counters keyed `kind:date`. */
   fallback: Record<string, number>;
+  /** This install's own series, used for orders until the device is activated. */
+  localCode?: string;
 }
 
 const KEY = 'jamanvaar_number_alloc_v1';
@@ -47,6 +54,27 @@ function businessDateOf(now: Date, timezone: string): string {
 }
 
 const pad = (n: number) => String(n).padStart(3, '0');
+
+/** Longest bill number GST allows. */
+export const MAX_BILL_NUMBER = 16;
+
+const base36 = (n: string) => Number(n).toString(36).toUpperCase();
+/** YYYYMMDD in three characters. The server's copy is cloud/api/src/common/bill-details.ts. */
+const compactDate = (date: string) => date[3] + base36(date.slice(4, 6)) + base36(date.slice(6, 8));
+
+/** Branch code in at most 6 letters/digits. A shortened code carries a hash, so two similar branch codes stay different. */
+function shortBranchCode(code: string): string {
+  const upper = code.toUpperCase();
+  if (/^[A-Z0-9]{1,6}$/.test(upper)) return upper;
+  let hash = 7;
+  for (const ch of upper) hash = (hash * 31 + ch.charCodeAt(0)) % 46656;
+  return upper.replace(/[^A-Z0-9]/g, '').slice(0, 3) + hash.toString(36).toUpperCase().padStart(3, '0');
+}
+
+function leasedNumber(prefix: string, date: string, n: number): string {
+  const full = `${prefix}-${date}-${pad(n)}`;
+  return full.length <= MAX_BILL_NUMBER && /^[A-Z0-9-]+$/.test(full) ? full : `${shortBranchCode(prefix)}-${compactDate(date)}-${pad(n)}`;
+}
 
 export class NumberAllocator {
   private static storage: StorageLike | null = null;
@@ -123,15 +151,25 @@ export class NumberAllocator {
     const lease = this.state.leases.find((l) => l.kind === kind && l.businessDate === date && l.used < l.count);
     let result: string;
     if (lease) {
-      result = `${lease.prefix}-${date}-${pad(lease.start + lease.used)}`;
+      result = leasedNumber(lease.prefix, date, lease.start + lease.used);
       lease.used++;
     } else {
-      const key = `${kind}:${date}`;
-      const n = (this.state.fallback[key] ?? 0) + 1;
-      this.state.fallback[key] = n;
-      result = `${cfg.branchCode}-${date}-${cfg.deviceCode}-${pad(n)}`;
+      result = `${cfg.deviceCode}-${compactDate(date)}-${pad(this.count(`${kind}:${date}`))}`;
     }
     this.persist();
     return result;
+  }
+
+  /** The next number in this install's own series, for a device that has never been activated. */
+  static nextLocal(kind: NumberKind, now: Date = new Date()): string {
+    const date = businessDateOf(now, this.state.config?.timezone ?? 'Asia/Kolkata');
+    this.state.localCode ??= 'L' + Array.from({ length: 6 }, () => Math.floor(Math.random() * 16).toString(16)).join('').toUpperCase();
+    const result = `${this.state.localCode}-${compactDate(date)}-${pad(this.count(`local:${kind}:${date}`))}`;
+    this.persist();
+    return result;
+  }
+
+  private static count(key: string): number {
+    return (this.state.fallback[key] = (this.state.fallback[key] ?? 0) + 1);
   }
 }

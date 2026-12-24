@@ -12,7 +12,7 @@ import { getTerminalId } from './terminal_identity';
 import { NumberAllocator } from './number_allocator';
 import { CustomerCreditPayment, Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, SavedCustomerSegment, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem, Warehouse, InventorySettings, InventoryUnitDefinition } from '@jamanvaar/types';
 import { getOrderTenders, splitsMatchTotal } from './tender';
-import { generateOrderNumber, generateUUID, normalizeIndianPhone, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage } from '@jamanvaar/utils';
+import { generateUUID, normalizeIndianPhone, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage, resolveDefaultTaxGroup } from '@jamanvaar/utils';
 import { db } from './db';
 import { crossedOrderHistoryThreshold } from './order_history_size';
 import { resetEntitySyncCursors } from './sync_cursors';
@@ -640,7 +640,7 @@ export class OrderRepository {
     }
     if (!orderNumber) {
       do {
-        orderNumber = generateOrderNumber();
+        orderNumber = NumberAllocator.nextLocal('ORDER');
       } while (db.orders.some((o) => o.orderNumber === orderNumber));
     }
 
@@ -2997,12 +2997,15 @@ export class ReceiptRepository {
       phone: db.restaurant.phone || db.receiptConfig.phone,
       gstin: db.restaurant.gstin || db.receiptConfig.gstin,
       fssaiNumber: db.restaurant.fssaiNumber || db.receiptConfig.fssaiNumber,
+      ...(resolveDefaultTaxGroup(db.taxGroups)?.isComposition ? { compositionScheme: true } : {}),
       thankYouMessage: staleThankYou ? `Thank you for dining at ${restaurantName}! Please visit again.` : db.receiptConfig.thankYouMessage
     };
   }
 
   public static updateConfig(updates: Partial<ReceiptConfig>): ReceiptConfig {
-    db.receiptConfig = { ...db.receiptConfig, ...updates };
+    // Derived from the GST setting on every read; storing it would make the synced settings invalid.
+    const { compositionScheme: _derived, ...stored } = updates;
+    db.receiptConfig = { ...db.receiptConfig, ...stored };
     KioskConfigurationRepository.markChanged();
     db.notify();
     return db.receiptConfig;

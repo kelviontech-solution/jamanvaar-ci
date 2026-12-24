@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from './email.service';
 import { paymentBalance, COLLECTED_ORDER_STATUSES } from '../payments/order-payment-ledger';
 import { buildReceiptPdfBuffer, ReceiptPdfOrderLine } from './receipt-pdf.util';
+import { isCompositionRestaurant, printedBillNumber } from '../../common/bill-details';
 import { kioskConfigurationSchema } from '../entity-sync/kiosk-configuration-schema';
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -77,6 +78,7 @@ export class ReceiptEmailService {
         if (!parsed.data.receipt.enableEmail) throw new BadRequestException('Email receipts are disabled by this restaurant');
         return parsed.data.receipt;
       };
+      const compositionScheme = await isCompositionRestaurant(tx, restaurantId);
       const order = await tx.order.findUnique({
         where: { restaurantId_externalOrderId: { restaurantId, externalOrderId: orderId } },
         include: {
@@ -93,8 +95,10 @@ export class ReceiptEmailService {
         assertOwnKioskOrder(order.kioskId);
         const payment = order.paymentTransactions[0];
         if (payment && PAID_STATUSES.includes(payment.status)) {
+        // The paper bill's number lives on the synced copy of the order.
+        const printed = await tx.syncedOrder.findUnique({ where: { restaurantId_externalOrderId: { restaurantId, externalOrderId: orderId } }, select: { meta: true } });
         return this.buildPdf(order.restaurant, {
-          externalOrderId: order.externalOrderId,
+          billNumber: printedBillNumber(printed?.meta, order.externalOrderId), compositionScheme,
           paidAt: payment.paidAt,
           collectedAmount: order.totalAmount, outstandingAmount: 0,
           method: payment.method,
@@ -122,7 +126,7 @@ export class ReceiptEmailService {
       const entries = await tx.orderPaymentEntry.findMany({where: {restaurantId, orderId: synced.id}, select: {kind: true, amount: true}});
       const balance = paymentBalance(synced.totalAmount, entries.length ? entries : COLLECTED_ORDER_STATUSES.has(synced.paymentStatus || '') ? [{kind: 'COLLECTION', amount: synced.totalAmount}] : []);
       return this.buildPdf(synced.restaurant, {
-        externalOrderId: synced.externalOrderId,
+        billNumber: printedBillNumber(synced.meta, synced.externalOrderId), compositionScheme,
         paidAt: balance.outstandingPaise ? null : synced.createdAt,
         collectedAmount: balance.collectedPaise, outstandingAmount: balance.outstandingPaise,
         method: synced.paymentMethod,
@@ -148,7 +152,7 @@ export class ReceiptEmailService {
 
   private async buildPdf(
     restaurant: RestaurantBranding,
-    order: { externalOrderId: string; paidAt: Date | null; method: string | null; items: RawLine[]; subtotal: number; taxAmount: number; totalAmount: number; collectedAmount: number; outstandingAmount: number },
+    order: { billNumber: string; compositionScheme: boolean; paidAt: Date | null; method: string | null; items: RawLine[]; subtotal: number; taxAmount: number; totalAmount: number; collectedAmount: number; outstandingAmount: number },
     presentation?: { thankYouMessage: string; footerMessage: string; logoUrl?: string; showTaxBreakup: boolean }
   ) {
     const items = order.items ?? [];
@@ -160,7 +164,7 @@ export class ReceiptEmailService {
       gstin: restaurant.gstin,
       fssaiNumber: restaurant.fssaiNumber,
       address: restaurant.address,
-      externalOrderId: order.externalOrderId,
+      billNumber: order.billNumber, compositionScheme: order.compositionScheme,
       paidAt: order.paidAt,
       method: order.method,
       lines,
@@ -173,7 +177,7 @@ export class ReceiptEmailService {
 
     return {
       pdf,
-      orderNo: order.externalOrderId.slice(-10).toUpperCase(),
+      orderNo: order.billNumber,
       restaurantName: restaurant.name,
       lines,
       totalAmount: order.totalAmount,

@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { COMPOSITION_DECLARATION, isCompositionRestaurant, printedBillNumber } from '../../common/bill-details';
 import { kioskConfigurationSchema } from '../entity-sync/kiosk-configuration-schema';
 import { readSavedBillNumber } from './whatsapp-bill-settings.service';
 import { paymentBalance, COLLECTED_ORDER_STATUSES } from '../payments/order-payment-ledger';
@@ -16,7 +17,8 @@ interface BillSource {
   restaurantName: string;
   gstin: string | null;
   address: string | null;
-  externalOrderId: string;
+  billNumber: string;
+  compositionScheme: boolean;
   method: string | null;
   items: RawLine[];
   subtotal: number;
@@ -68,7 +70,7 @@ export class ReceiptWhatsAppService {
     const bill = await this.loadBill(restaurantId, orderId, branchId, requestingDevice);
     // The number the admin chose in Receipt settings; empty = the restaurant's default connected number.
     const fromNumber = await readSavedBillNumber(this.prisma, restaurantId);
-    const orderNo = bill.externalOrderId.slice(-10).toUpperCase();
+    const orderNo = bill.billNumber;
 
     const rawBody = JSON.stringify({
       restaurantId,
@@ -103,7 +105,10 @@ export class ReceiptWhatsAppService {
   private formatBill(b: BillSource, orderNo: string, when: Date = new Date()): string {
     const rule = Array(12).fill('-').join(' ');
     const date = when.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+    const billOfSupply = b.compositionScheme && b.taxAmount <= 0;
     const lines = [
+      billOfSupply ? 'BILL OF SUPPLY' : null,
+      billOfSupply ? COMPOSITION_DECLARATION : null,
       `_${b.restaurantName}_`,
       b.address,
       b.gstin ? `GSTIN ${b.gstin}` : null,
@@ -114,7 +119,7 @@ export class ReceiptWhatsAppService {
       ...b.items.map((it) => `${it.name} x${it.quantity}  -  ${inr(it.lineTotal)}`),
       rule,
       `Subtotal  -  ${inr(b.subtotal)}`,
-      `Tax  -  ${inr(b.taxAmount)}`,
+      billOfSupply ? null : `Tax  -  ${inr(b.taxAmount)}`,
       `_Total  -  ${inr(b.totalAmount)}_`,
       rule,
       `Collected  -  ${inr(b.collectedAmount)}`,
@@ -146,6 +151,7 @@ export class ReceiptWhatsAppService {
           throw new BadRequestException('WhatsApp bills are turned off by this restaurant');
         }
       };
+      const compositionScheme = await isCompositionRestaurant(tx, restaurantId);
       const order = await tx.order.findUnique({
         where: { restaurantId_externalOrderId: { restaurantId, externalOrderId: orderId } },
         include: { paymentTransactions: { orderBy: { createdAt: 'desc' }, take: 1 }, restaurant: { select: restaurantSelect } }
@@ -160,7 +166,9 @@ export class ReceiptWhatsAppService {
         const payment = order.paymentTransactions[0];
         if (payment && PAID_STATUSES.includes(payment.status)) {
           await assertEnabled(order.branchId);
-          return this.toSource(order.restaurant, order.externalOrderId, payment.method, order, order.totalAmount, 0);
+          // The paper bill's number lives on the synced copy of the order.
+          const printed = await tx.syncedOrder.findUnique({ where: { restaurantId_externalOrderId: { restaurantId, externalOrderId: orderId } }, select: { meta: true } });
+          return this.toSource(order.restaurant, printedBillNumber(printed?.meta, order.externalOrderId), compositionScheme, payment.method, order, order.totalAmount, 0);
         }
         unpaid = `Cannot send a bill for an order with no successful payment (status: ${payment?.status ?? 'none'})`;
       }
@@ -180,7 +188,7 @@ export class ReceiptWhatsAppService {
       await assertEnabled(synced.branchId);
       const entries = await tx.orderPaymentEntry.findMany({where:{restaurantId,orderId:synced.id},select:{kind:true,amount:true}});
       const balance = paymentBalance(synced.totalAmount, entries.length ? entries : COLLECTED_ORDER_STATUSES.has(synced.paymentStatus || '') ? [{kind:'COLLECTION',amount:synced.totalAmount}] : []);
-      return this.toSource(synced.restaurant, synced.externalOrderId, synced.paymentMethod, synced, balance.collectedPaise, balance.outstandingPaise);
+      return this.toSource(synced.restaurant, printedBillNumber(synced.meta, synced.externalOrderId), compositionScheme, synced.paymentMethod, synced, balance.collectedPaise, balance.outstandingPaise);
     });
     if (!built) {
       throw new NotFoundException('Order not found — if you just placed this order, wait a few seconds for it to sync and try again');
@@ -190,7 +198,8 @@ export class ReceiptWhatsAppService {
 
   private toSource(
     restaurant: { name: string; legalName: string | null; gstin: string | null; address: string | null },
-    externalOrderId: string,
+    billNumber: string,
+    compositionScheme: boolean,
     method: string | null,
     o: { items: unknown; subtotal: number; taxAmount: number; totalAmount: number },
     collectedAmount: number,
@@ -200,7 +209,8 @@ export class ReceiptWhatsAppService {
       restaurantName: restaurant.legalName || restaurant.name,
       gstin: restaurant.gstin,
       address: restaurant.address,
-      externalOrderId,
+      billNumber,
+      compositionScheme,
       method,
       items: (o.items as RawLine[]) ?? [],
       subtotal: o.subtotal,

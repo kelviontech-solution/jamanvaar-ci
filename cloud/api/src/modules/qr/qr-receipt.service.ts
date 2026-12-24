@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { QrAdminService } from './qr-admin.service';
+import { COMPOSITION_DECLARATION, isCompositionRestaurant } from '../../common/bill-details';
 import { paymentBalance } from '../payments/order-payment-ledger';
 
 export const receiptDesignSchema = z
@@ -106,6 +107,7 @@ export class QrReceiptService {
       this.prisma.runAsTenant(order.restaurantId, async (tx) => ({
         restaurant: await tx.restaurant.findUniqueOrThrow({ where: { id: order.restaurantId } }),
         branch: order.branchId ? await tx.branch.findFirst({ where: { id: order.branchId, restaurantId: order.restaurantId } }) : null,
+        composition: order.taxAmount <= 0 && (await isCompositionRestaurant(tx, order.restaurantId)),
         entries: await tx.orderPaymentEntry.findMany({ where: { restaurantId: order.restaurantId, orderId: order.id }, select: { kind: true, amount: true } })
       }))
     ]);
@@ -150,6 +152,11 @@ export class QrReceiptService {
     if (design.contact) text(design.contact, 9, { align: 'center' });
     line();
     text(order.status === 'CANCELLED' ? 'Cancelled order' : design.heading, 15, { align: 'center' });
+    if (data.composition) {
+      text('BILL OF SUPPLY', 11, { align: 'center' });
+      text(COMPOSITION_DECLARATION, 9, { align: 'center' });
+    }
+    if (typeof meta.orderNumber === 'string') text(`Bill No: ${meta.orderNumber}`);
     text(`Order: ${number} | Table: ${order.tableLabel || 'Takeaway'}`);
     text(`Date: ${order.createdAt.toLocaleString('en-IN', { timeZone: data.branch?.timezone || data.restaurant.timezone })}`);
     text(`Reference: ${order.publicOrderId || order.externalOrderId}`, 8);
@@ -175,7 +182,9 @@ export class QrReceiptService {
     text(`Subtotal: ${money(order.subtotal)}`);
     if (order.discountAmount) text(`Discount: -${money(order.discountAmount)}`);
     const cgst = Number.isInteger(meta.cgstPaise) ? meta.cgstPaise : Math.floor(order.taxAmount / 2);
-    if (design.showTaxBreakup) {
+    if (data.composition) {
+      // A composition restaurant charges no GST, so its bill has no tax rows.
+    } else if (design.showTaxBreakup) {
       text(`CGST: ${money(cgst)}`);
       text(`SGST: ${money(order.taxAmount - cgst)}`);
     } else text(`Tax: ${money(order.taxAmount)}`);

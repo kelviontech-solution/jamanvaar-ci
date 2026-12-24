@@ -17,6 +17,8 @@ export interface GstSettings {
   /** False when the restaurant has never chosen: dishes without a rate of their own carry no tax. */
   configured: boolean;
   chargesGst: boolean;
+  /** On the GST composition scheme: no tax on bills, and each one is printed as a bill of supply. */
+  composition: boolean;
   rate: number;
   inclusive: boolean;
   exceptions: GstException[];
@@ -32,7 +34,7 @@ export function readGstSettings(): GstSettings {
     if (standard && groupRate(own) === rate && own.isInclusive === standard.isInclusive) return [];
     return [{ itemId: item.id, name: item.name, rate: groupRate(own) }];
   });
-  return { configured: !!standard, chargesGst: rate > 0, rate, inclusive: standard?.isInclusive ?? false, exceptions: exceptions.sort((a, b) => a.name.localeCompare(b.name)) };
+  return { configured: !!standard, chargesGst: rate > 0, composition: rate === 0 && standard?.isComposition === true, rate, inclusive: standard?.isInclusive ?? false, exceptions: exceptions.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 function removeGroup(id: string): void {
@@ -55,12 +57,12 @@ function tidy(standard: TaxGroup): void {
     if (target || !db.menuItems.some((i) => i.taxGroupId === group.id)) { removeGroup(group.id); continue; }
     const rate = groupRate(group);
     // One rule for the whole menu: every rate is either in the price or added on top.
-    Object.assign(group, { name: gstName(rate), isInclusive: standard.isInclusive, isDefault: false });
+    Object.assign(group, { name: gstName(rate), isInclusive: standard.isInclusive, isDefault: false, isComposition: false });
     keptByRate.set(rate, group);
   }
 }
 
-export function saveGstSettings(input: { chargesGst: boolean; rate: number; inclusive: boolean }): GstSettings {
+export function saveGstSettings(input: { chargesGst: boolean; rate: number; inclusive: boolean; composition?: boolean }): GstSettings {
   const rate = input.chargesGst ? input.rate : 0;
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('Enter a GST rate between 0 and 100.');
   if (input.chargesGst && rate === 0) throw new Error('Enter a GST rate above 0, or choose "No GST".');
@@ -68,7 +70,7 @@ export function saveGstSettings(input: { chargesGst: boolean; rate: number; incl
     ?? db.taxGroups.filter((g) => g.isActive && groupRate(g) === rate).sort((a, b) => TaxAuthoring.usedBy(b.id).length - TaxAuthoring.usedBy(a.id).length)[0];
   const saved = TaxAuthoring.save({
     id: current?.id, name: gstName(rate), cgstPercent: rate / 2, sgstPercent: rate / 2, igstPercent: rate,
-    isInclusive: input.inclusive, isActive: true, isDefault: true
+    isInclusive: input.inclusive, isActive: true, isDefault: true, isComposition: !input.chargesGst && input.composition === true
   });
   const standard = db.taxGroups.find((g) => g.id === saved.id)!;
   // A restaurant that does not charge GST charges it on no dish at all.

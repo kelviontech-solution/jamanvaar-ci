@@ -38,11 +38,14 @@ describe('numbering is wired into order and KOT creation', () => {
     expect(kot.kotNumber).toBe(`AHD-${todayIst()}-003`);
   });
 
-  it('an unconfigured device keeps the legacy formats', () => {
+  it('an unconfigured device keeps legacy KOT numbers and counts its orders up in its own series', () => {
     const [kot] = KOTRepository.generateKOT({
       orderId: 'legacy-1', orderNumber: 'X', tokenNumber: '1', orderType: 'TAKEAWAY', items: [item()] as never, cashierName: 'c'
     } as never);
     expect(kot.kotNumber).toMatch(/^KOT-\d+$/);
+    const orders = [1, 2].map(() => OrderRepository.createOrder({ items: [item()] as never, subtotal: 100, orderType: 'TAKEAWAY', totalAmount: 105 } as never).orderNumber);
+    expect(orders[0]).toMatch(/^L[0-9A-F]{6}-\w{3}-001$/);
+    expect(orders[1]).toBe(orders[0].replace(/001$/, '002'));
   });
 });
 
@@ -75,6 +78,6 @@ describe('the outbox leases number blocks while online', () => {
     fail = true;
     for (let i = 0; i < 99; i++) NumberAllocator.next("ORDER");
     await expect(SyncOutboxEngine.processOutbox()).resolves.toBeTruthy();
-    expect(NumberAllocator.next('ORDER')).toMatch(/^SUR-\d{8}-DABCDEF-001$/);
+    expect(NumberAllocator.next('ORDER')).toMatch(/^DABCDEF-\w{3}-001$/);
   });
 });

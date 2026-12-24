@@ -1,6 +1,6 @@
 import React from 'react';
 import { Order, ReceiptConfig, KOTRecord, recordedOrderBalance } from '@jamanvaar/types';
-import { formatDate, formatTime, splitTax, buildUpiPaymentUri, generateQrDataUrl } from '@jamanvaar/utils';
+import { billKind, formatDate, formatTime, splitTax, buildUpiPaymentUri, generateQrDataUrl } from '@jamanvaar/utils';
 import { JAMANVAAR_LOGOS } from './assets';
 import 'lucide-react';
 
@@ -117,6 +117,7 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
   const is80mm = paperSize !== '58mm'; // 75mm reuses 80mm's visual sizing (no hard column math here, unlike the raw ESC/POS path)
   // Receipts are standard black and white on screen and on paper; the restaurant cannot change their colours.
   const watermark = cashWatermarkFor(order, config);
+  const bill = billKind({ gstin: config?.gstin, taxAmount: order.taxAmount, compositionScheme: config?.compositionScheme });
   const upiQrDataUrl =
     config.showUpiQrOnReceipt && config.upiId
       ? generateQrDataUrl(
@@ -170,9 +171,10 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
 
         {/* Tax Invoice & Token Info */}
         <div className="py-2.5 border-b border-dashed border-[#A0AEC0] space-y-1 text-[11px]">
+          {bill.declaration && <p className="text-center text-[10px] font-semibold text-black">{bill.declaration}</p>}
           <div className="flex justify-between items-center pb-1 border-b border-slate-100">
             <span className="font-black text-xs text-black uppercase tracking-wide">
-              {gstin ? 'TAX INVOICE / RECEIPT' : 'BILL / RECEIPT'}
+              {bill.declaration ? bill.title : gstin ? 'TAX INVOICE / RECEIPT' : 'BILL / RECEIPT'}
             </span>
             <span className="px-2 py-0.5 rounded font-black text-xs" style={{ backgroundColor: '#fff', color: '#000', border: '1.5px solid #000' }}>
               TOKEN #{order.tokenNumber}
@@ -265,15 +267,19 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
             </div>
           )}
 
-          <div className="flex justify-between text-[#718096] text-[10px]">
-            <span>CGST</span>
-            <span>₹{(order.cgstAmount ?? splitTax(order.taxAmount || 0).cgst).toFixed(2)}</span>
-          </div>
+          {!bill.declaration && (
+            <>
+              <div className="flex justify-between text-[#718096] text-[10px]">
+                <span>CGST</span>
+                <span>₹{(order.cgstAmount ?? splitTax(order.taxAmount || 0).cgst).toFixed(2)}</span>
+              </div>
 
-          <div className="flex justify-between text-[#718096] text-[10px]">
-            <span>SGST</span>
-            <span>₹{(order.sgstAmount ?? splitTax(order.taxAmount || 0).sgst).toFixed(2)}</span>
-          </div>
+              <div className="flex justify-between text-[#718096] text-[10px]">
+                <span>SGST</span>
+                <span>₹{(order.sgstAmount ?? splitTax(order.taxAmount || 0).sgst).toFixed(2)}</span>
+              </div>
+            </>
+          )}
 
           {order.roundOffAmount !== undefined && order.roundOffAmount !== 0 && (
             <div className="flex justify-between text-[#718096] text-[10px]">
@@ -352,6 +358,7 @@ export function printThermalReceipt(
   const footerMessage = config?.footerMessage || '';
 
   const watermark = cashWatermarkFor(order, config);
+  const bill = billKind({ gstin: config?.gstin, taxAmount: order.taxAmount, compositionScheme: config?.compositionScheme });
   const upiQrHtml =
     config?.showUpiQrOnReceipt && config.upiId
       ? `<div class="divider"></div><div class="text-center" style="padding: 6px 0;">
@@ -470,7 +477,8 @@ export function printThermalReceipt(
         <div class="divider"></div>
 
         <div class="text-center">
-          <div class="bold" style="font-size: 11px;">${gstin ? 'TAX INVOICE / RECEIPT' : 'BILL / RECEIPT'}</div>
+          ${bill.declaration ? `<div style="font-size: 10px;">${bill.declaration}</div>` : ''}
+          <div class="bold" style="font-size: 11px;">${bill.declaration ? bill.title : gstin ? 'TAX INVOICE / RECEIPT' : 'BILL / RECEIPT'}</div>
           <div class="token-badge">TOKEN #${order.tokenNumber}</div>
         </div>
 
@@ -500,8 +508,8 @@ export function printThermalReceipt(
 
         <div class="row"><span>Subtotal:</span><span>₹${(order.subtotal || 0).toFixed(2)}</span></div>
         ${(order.discountAmount || 0) > 0 ? `<div class="row"><span>Discount:</span><span>-₹${order.discountAmount.toFixed(2)}</span></div>` : ''}
-        <div class="row"><span>CGST:</span><span>₹${(order.cgstAmount ?? splitTax(order.taxAmount || 0).cgst).toFixed(2)}</span></div>
-        <div class="row"><span>SGST:</span><span>₹${(order.sgstAmount ?? splitTax(order.taxAmount || 0).sgst).toFixed(2)}</span></div>
+        ${bill.declaration ? '' : `<div class="row"><span>CGST:</span><span>₹${(order.cgstAmount ?? splitTax(order.taxAmount || 0).cgst).toFixed(2)}</span></div>
+        <div class="row"><span>SGST:</span><span>₹${(order.sgstAmount ?? splitTax(order.taxAmount || 0).sgst).toFixed(2)}</span></div>`}
         ${(order.roundOffAmount || 0) !== 0 ? `<div class="row"><span>Round Off:</span><span>₹${order.roundOffAmount.toFixed(2)}</span></div>` : ''}
 
         <div class="double-divider"></div>

@@ -469,7 +469,7 @@ export class QrAdminService {
     );
     return rows.map((o) => {
       const meta = (o.meta ?? {}) as Record<string, unknown>;
-      return { orderNumber: typeof meta.orderNumber === 'string' ? meta.orderNumber : typeof meta.tokenNumber === 'string' ? meta.tokenNumber : null, source: o.source, status: o.status, paymentStatus: o.paymentStatus, total: o.totalAmount / 100, placedAt: o.createdAt.toISOString(), items: Array.isArray(o.items) ? (o.items as Array<Record<string, unknown>>).map((i) => ({ name: i.name, quantity: i.quantity, modifiers: i.modifiers })) : [] };
+      return { orderNumber: o.source !== 'QR' && typeof meta.orderNumber === 'string' ? meta.orderNumber : typeof meta.tokenNumber === 'string' ? meta.tokenNumber : null, source: o.source, status: o.status, paymentStatus: o.paymentStatus, total: o.totalAmount / 100, placedAt: o.createdAt.toISOString(), items: Array.isArray(o.items) ? (o.items as Array<Record<string, unknown>>).map((i) => ({ name: i.name, quantity: i.quantity, modifiers: i.modifiers })) : [] };
     });
   }
 

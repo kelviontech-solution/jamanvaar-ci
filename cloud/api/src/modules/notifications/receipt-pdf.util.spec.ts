@@ -7,5 +7,7 @@ describe('billTitle', () => {
     expect(billTitle('24ABCDE1234F1Z5', 0)).toBe('BILL OF SUPPLY');
     expect(billTitle(null, 500)).toBe('BILL');
     expect(billTitle(' ', 0)).toBe('BILL');
+    expect(billTitle('24ABCDE1234F1Z5', 0, true)).toBe('BILL OF SUPPLY');
+    expect(billTitle('24ABCDE1234F1Z5', 500, true)).toBe('TAX INVOICE');
   });
 });

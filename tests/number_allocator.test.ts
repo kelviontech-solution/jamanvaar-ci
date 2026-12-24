@@ -34,8 +34,8 @@ describe('NumberAllocator', () => {
     NumberAllocator.configure({ deviceCode: 'P02', branchCode: 'AHD' });
     NumberAllocator.addLease({ kind: 'KOT', prefix: 'AHD', businessDate: '20260925', start: 1, count: 1 });
     expect(NumberAllocator.next('KOT', NOON)).toBe('AHD-20260925-001');
-    expect(NumberAllocator.next('KOT', NOON)).toBe('AHD-20260925-P02-001');
-    expect(NumberAllocator.next('KOT', NOON)).toBe('AHD-20260925-P02-002');
+    expect(NumberAllocator.next('KOT', NOON)).toBe('P02-69P-001');
+    expect(NumberAllocator.next('KOT', NOON)).toBe('P02-69P-002');
   });
 
   it('two devices with disjoint leases plus their own fallbacks never produce the same number', () => {
@@ -55,6 +55,29 @@ describe('NumberAllocator', () => {
     expect(seen.size).toBe(24);
   });
 
+  it('GST rule 46(b): every bill number is at most 16 plain characters, however long the branch code or busy the day', () => {
+    const issue = (prefix: string, start: number) => {
+      NumberAllocator.reset(memoryStorage());
+      NumberAllocator.configure({ deviceCode: 'DAB12CD', branchCode: prefix });
+      NumberAllocator.addLease({ kind: 'ORDER', prefix, businessDate: '20260925', start, count: 1 });
+      return [NumberAllocator.next('ORDER', NOON)!, NumberAllocator.next('ORDER', NOON)!, NumberAllocator.nextLocal('ORDER', NOON)];
+    };
+    for (const prefix of ['AHD', 'MAIN', 'KORAMANGALA', 'SG ROAD', 'શાખા']) for (const start of [1, 999, 1000, 99999]) {
+      for (const n of issue(prefix, start)) expect(n).toMatch(/^[A-Z0-9-]{1,16}$/);
+    }
+    expect(issue('MAIN', 7)[0]).toBe('MAIN-69P-007');
+    expect(issue('AHD', 1000)[0]).toBe('AHD-69P-1000');
+    expect(issue('KORAMANGALA', 1)[0]).not.toBe(issue('KORAMANGALB', 1)[0]);
+  });
+
+  it('a device that was never activated counts up in its own series, across restarts', () => {
+    const first = NumberAllocator.nextLocal('ORDER', NOON);
+    NumberAllocator.reload(storage);
+    const second = NumberAllocator.nextLocal('ORDER', NOON);
+    expect(first).toMatch(/^L[0-9A-F]{6}-69P-001$/);
+    expect(second).toBe(first.replace(/001$/, '002'));
+  });
+
   it('state survives an app restart: no number is ever issued twice', () => {
     NumberAllocator.configure({ deviceCode: 'P01', branchCode: 'AHD' });
     NumberAllocator.addLease({ kind: 'ORDER', prefix: 'AHD', businessDate: '20260925', start: 1, count: 10 });
@@ -69,7 +92,7 @@ describe('NumberAllocator', () => {
     NumberAllocator.configure({ deviceCode: 'P01', branchCode: 'AHD' });
     NumberAllocator.addLease({ kind: 'ORDER', prefix: 'AHD', businessDate: '20260925', start: 1, count: 100 });
     const nextDay = at('2026-09-26T06:30:00Z');
-    expect(NumberAllocator.next('ORDER', nextDay)).toBe('AHD-20260926-P01-001');
+    expect(NumberAllocator.next('ORDER', nextDay)).toBe('P01-69Q-001');
     NumberAllocator.addLease({ kind: 'ORDER', prefix: 'AHD', businessDate: '20260926', start: 1, count: 100 });
     expect(NumberAllocator.next('ORDER', nextDay)).toBe('AHD-20260926-001');
   });

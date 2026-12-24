@@ -381,6 +381,8 @@ export interface TaxGroup {
   isActive: boolean;
   /** Charged on dishes with no tax group of their own. Only one active group should carry it. */
   isDefault?: boolean;
+  /** Set on the 0% default when the restaurant is on the GST composition scheme: its bills are bills of supply. */
+  isComposition?: boolean;
 }
 
 export interface Offer {
@@ -1261,6 +1263,8 @@ export type ReceiptDeliveryStatus = 'NOT_REQUESTED' | 'REQUESTED' | 'QUEUED' | '
 export type ReceiptPaperSize = '58mm' | '75mm' | '80mm';
 
 export interface ReceiptConfig {
+  /** Derived from the GST setting when the config is read; never stored. */
+  compositionScheme?: boolean;
   /** The restaurant's own logo, printed at the top of its receipts (optional). */
   logoUrl?: string;
   restaurantName: string;

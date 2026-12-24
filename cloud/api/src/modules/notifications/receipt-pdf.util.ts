@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { COMPOSITION_DECLARATION } from '../../common/bill-details';
 
 export interface ReceiptPdfOrderLine {
   name: string;
@@ -13,7 +14,7 @@ export interface ReceiptPdfInput {
   gstin: string | null;
   fssaiNumber: string | null;
   address: string | null;
-  externalOrderId: string;
+  billNumber: string;
   paidAt: Date | null;
   method: string | null;
   lines: ReceiptPdfOrderLine[];
@@ -26,10 +27,11 @@ export interface ReceiptPdfInput {
   footerMessage?: string;
   logoDataUrl?: string;
   showTaxBreakup?: boolean;
+  compositionScheme?: boolean;
 }
 
 /** Only a GST-registered restaurant that charged GST may call its bill a tax invoice (CGST Act s.31). */
-export const billTitle = (gstin: string | null | undefined, taxAmount: number): string => (!gstin?.trim() ? 'BILL' : taxAmount > 0 ? 'TAX INVOICE' : 'BILL OF SUPPLY');
+export const billTitle = (gstin: string | null | undefined, taxAmount: number, compositionScheme = false): string => (compositionScheme && taxAmount <= 0 ? 'BILL OF SUPPLY' : !gstin?.trim() ? 'BILL' : taxAmount > 0 ? 'TAX INVOICE' : 'BILL OF SUPPLY');
 
 const rupees = (paise: number): string => `Rs. ${(paise / 100).toFixed(2)}`;
 
@@ -82,12 +84,12 @@ export function buildReceiptPdfBuffer(input: ReceiptPdfInput): Promise<Buffer> {
     doc.strokeColor(saffron).lineWidth(1.5).moveTo(50, doc.y).lineTo(545, doc.y).stroke();
     doc.moveDown(0.6);
 
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(navy).text(billTitle(input.gstin, input.taxAmount), { align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(navy).text(billTitle(input.gstin, input.taxAmount, input.compositionScheme), { align: 'center' });
+    if (input.compositionScheme && input.taxAmount <= 0) doc.font('Helvetica').fontSize(9).text(COMPOSITION_DECLARATION, { align: 'center' });
     doc.moveDown(0.6);
 
     doc.font('Helvetica').fontSize(10).fillColor(navy);
-    const orderNo = input.externalOrderId.slice(-10).toUpperCase();
-    doc.text(`Order: ${orderNo}`, 50, doc.y, { continued: true });
+    doc.text(`Bill No: ${input.billNumber}`, 50, doc.y, { continued: true });
     doc.text(`Date: ${(input.paidAt ?? new Date()).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, { align: 'right' });
     if (input.method) doc.text(`Payment method: ${input.method.replace(/_/g, ' ')}`);
 

@@ -627,7 +627,9 @@ describe('QR ordering (SaaS)', () => {
         const pull = await as('get', '/api/v1/orders/sync?afterSeq=0', F.A.pos1);
         const order = pull.body.orders.find((o: any) => o.publicOrderId === placed.body.publicOrderId);
         expect(order.items[0].kitchenStation).toBe('Bar');
-        expect(order.meta).toMatchObject({ sourceType: 'QR_TABLE', orderNumber: placed.body.orderNumber, tokenNumber: placed.body.orderNumber });
+        expect(order.meta).toMatchObject({ sourceType: 'QR_TABLE', orderNumber: placed.body.billNumber, tokenNumber: placed.body.orderNumber });
+        expect(placed.body.billNumber).toMatch(/^[A-Z0-9]{1,6}-\w{3}-Q\d+$/);
+        expect(placed.body.billNumber.length).toBeLessThanOrEqual(16);
         const claim = (token: string, by: string) =>
           as('post', '/api/v1/orders/sync', token).send({ events: [{ externalOrderId: order.externalOrderId, orderType: 'DINE_IN', status: 'PREPARING', items: order.items, subtotal: order.subtotal, taxAmount: order.taxAmount, totalAmount: order.totalAmount, meta: { acceptedBy: by }, updatedAt: now() }] });
         expect((await claim(F.A.pos1, 'pos-first')).status).toBe(201);

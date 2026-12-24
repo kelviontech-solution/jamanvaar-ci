@@ -55,6 +55,18 @@ async function cloudGroups() {
       await q.expect.poll(async () => (await cloudGroups()).map((g) => [g.cgstPercent, g.sgstPercent, g.isInclusive, !!g.isDefault]), { timeout: 20000 }).toEqual([[2.5, 2.5, false, true]]);
     });
     await step('The choice survives a reload', async () => { await go('gst'); await a.getByText(/Now: 5% GST, added on top/).waitFor(); });
+    await step('Composition scheme: no tax, the legal wording is shown, it reaches the cloud, and 5% switches it off', async () => {
+      await save('^Composition scheme');
+      const example = await a.getByTestId('gst-example').innerText();
+      q.expect(example).toMatch(/BILL OF SUPPLY[\s\S]*not eligible to collect tax on supplies/);
+      q.expect(example).not.toMatch(/CGST/);
+      await q.snap(a, 'gst-page-composition');
+      await q.expect.poll(async () => (await cloudGroups()).map((g) => [g.igstPercent, !!g.isComposition]), { timeout: 20000 }).toEqual([[0, true]]);
+      await go('gst'); await a.getByText(/Now: composition scheme/).waitFor();
+      await save('^5% GST');
+      await q.expect.poll(async () => (await cloudGroups()).map((g) => [g.igstPercent, !!g.isComposition]), { timeout: 20000 }).toEqual([[5, false]]);
+      await go('gst');
+    });
     await step('The dish form offers GST in plain words', async () => {
       await go('menu');
       await a.getByRole('button', { name: /Add (New )?(Item|Dish|Menu Item)/i }).first().click();

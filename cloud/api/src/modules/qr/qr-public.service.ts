@@ -7,6 +7,7 @@ import { BadRequestException, ConflictException, ForbiddenException, GoneExcepti
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { QrCode } from '@prisma/client';
+import { isCompositionRestaurant, serverBillNumber } from '../../common/bill-details';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApplicationEntitlementsService, ResolvedEntitlement } from '../application-entitlements/application-entitlements.service';
 import { OrderSyncService } from '../order-sync/order-sync.service';
@@ -67,7 +68,7 @@ export type QuoteQrOrder = z.infer<typeof quoteQrOrderSchema>;
 export interface QrContext {
   code: QrCode;
   restaurant: { id: string; name: string; address: string | null; city: string | null; timezone: string; currency: string };
-  branch: { id: string; name: string; timezone: string };
+  branch: { id: string; name: string; code: string; timezone: string };
   settings: QrSettingsView;
   entitlement: ResolvedEntitlement;
   /** For TABLE_ORDER: the table as the restaurant's own synced record describes it. */
@@ -133,7 +134,7 @@ export class QrPublicService {
     const [restaurant, branch] = await this.prisma.runAsPlatform(async (tx) =>
       Promise.all([
         tx.restaurant.findFirst({ where: { id: code.restaurantId, deletedAt: null }, select: { id: true, name: true, address: true, city: true, timezone: true, currency: true, status: true } }),
-        tx.branch.findFirst({ where: { id: code.branchId!, restaurantId: code.restaurantId }, select: { id: true, name: true, timezone: true, status: true } })
+        tx.branch.findFirst({ where: { id: code.branchId!, restaurantId: code.restaurantId }, select: { id: true, name: true, code: true, timezone: true, status: true } })
       ])
     );
     if (!restaurant || restaurant.status !== 'ACTIVE') throw new QrUnavailableException('RESTAURANT_INACTIVE');
@@ -160,7 +161,7 @@ export class QrPublicService {
       table = { id: code.tableId, number: String(payload.tableNumber ?? code.tableNumber ?? ''), capacity: typeof payload.capacity === 'number' ? payload.capacity : undefined };
     }
 
-    return { code, restaurant, branch: { id: branch.id, name: branch.name, timezone: branch.timezone }, settings, entitlement, table };
+    return { code, restaurant, branch: { id: branch.id, name: branch.name, code: branch.code, timezone: branch.timezone }, settings, entitlement, table };
   }
 
   /**
@@ -446,7 +447,9 @@ export class QrPublicService {
           ON CONFLICT ("restaurantId", "scope", "kind", "businessDate") DO UPDATE SET "next" = "NumberSequence"."next" + 1
           RETURNING "next"`;
         const number = `QR-${Number(rows[0].next) - 1}`;
-        return { ...pickupMeta, tokenNumber: number, orderNumber: number, ...(Object.keys(serverDishStockConsumed).length?{serverDishStockConsumed}:{}), ...(reward?.customerId ? {qrLoyaltyRate:await this.loyalty.earnRateIn(tx,ctx.restaurant.id,ctx.branch.id,reward.customerId,priced.totalAmount)} : {}) };
+        // Guests and the kitchen use the short QR-12; the bill number must not repeat on another day or in another branch.
+        const billNumber = serverBillNumber(ctx.branch.code, businessDate, 'Q', Number(rows[0].next) - 1);
+        return { ...pickupMeta, tokenNumber: number, orderNumber: billNumber, ...(Object.keys(serverDishStockConsumed).length?{serverDishStockConsumed}:{}), ...(reward?.customerId ? {qrLoyaltyRate:await this.loyalty.earnRateIn(tx,ctx.restaurant.id,ctx.branch.id,reward.customerId,priced.totalAmount)} : {}) };
       },
       meta: {
         sourceType: 'QR_TABLE',
@@ -499,6 +502,7 @@ export class QrPublicService {
       ...((order.meta as any)?.pickupAt ? {pickupAt:(order.meta as any).pickupAt,pickupTimezone:(order.meta as any).pickupTimezone} : {}),
       publicOrderId: order.publicOrderId,
       orderNumber: typeof meta.tokenNumber === 'string' ? meta.tokenNumber : null,
+      billNumber: typeof meta.orderNumber === 'string' ? meta.orderNumber : null,
       restaurantName: typeof meta.restaurantName === 'string' ? meta.restaurantName : undefined,
       branchName: typeof meta.branchName === 'string' ? meta.branchName : undefined,
       currency: typeof meta.currency === 'string' ? meta.currency : undefined,
@@ -545,7 +549,8 @@ export class QrPublicService {
     if (payment?.status === 'SUCCESS') order = await this.prisma.runAsPlatform(tx => tx.syncedOrder.findUniqueOrThrow({ where: { publicOrderId } }));
     const settings = await this.settingsService.effective(order.restaurantId, order.branchId);
     const receipt = await this.receipts.settings(order.restaurantId, order.branchId);
-    const view = this.confirmation(order);
+    const compositionScheme = (order.taxAmount ?? 0) <= 0 && await this.prisma.runAsTenant(order.restaurantId, tx => isCompositionRestaurant(tx, order!.restaurantId));
+    const view = { ...this.confirmation(order), compositionScheme };
     const entries = await this.prisma.runAsTenant(order.restaurantId, tx => tx.orderPaymentEntry.findMany({ where: { restaurantId: order!.restaurantId, orderId: order!.id }, select: { kind: true, amount: true } }));
     const balance = paymentBalance(order.totalAmount, entries);
     // Legacy orders remain readable before their first staff reconciliation; no new collection is invented here.

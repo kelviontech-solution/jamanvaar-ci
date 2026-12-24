@@ -35,7 +35,7 @@ export interface MenuGroup { id: string; name: string; description?: string; isR
 export interface Menu { languages?:string[]; defaultLanguage?:string; menuVersion: number; etag: string; categories: Array<{ translations?: Record<string, {name: string; description?: string}>; id: string; name: string; description?: string; imageUrl?: string; sortOrder: number }>; items: MenuItem[]; modifierGroups: MenuGroup[] }
 
 export interface Quote { discount?:number; menuVersion?: number; lines: Array<{ itemId: string; name: string; quantity: number; unitPrice: number; lineTotal: number; options: string[] }>; subtotal: number; tax: number; total: number }
-export interface Placed {pickupAt?:string;pickupTimezone?:string; publicOrderId: string; restaurantName?: string; branchName?: string; currency?: string; orderNumber: string | null; status: 'PENDING_PAYMENT' | 'RECEIVED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED'; total: number; table: string | null; placedAt: string;
+export interface Placed {pickupAt?:string;pickupTimezone?:string; publicOrderId: string; restaurantName?: string; branchName?: string; currency?: string; orderNumber: string | null; billNumber?: string | null; compositionScheme?: boolean; status: 'PENDING_PAYMENT' | 'RECEIVED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED'; total: number; table: string | null; placedAt: string;
   receiptDesign?:{heading:string;thankYou:string;footer:string;contact:string;accent:string;showTaxBreakup:boolean;showCustomer:boolean;showNotes:boolean};
   customer?:{name?:string|null;phone?:string|null;email?:string|null};notes?:string|null;
   balance?:{totalPaise:number;collectedPaise:number;refundedPaise:number;outstandingPaise:number;settlement:string};

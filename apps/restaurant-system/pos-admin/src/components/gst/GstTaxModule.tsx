@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { db, AuditRepository } from '@jamanvaar/database';
-import { formatTaxPercent } from '@jamanvaar/utils';
+import { COMPOSITION_DECLARATION, formatTaxPercent } from '@jamanvaar/utils';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
 import { MenuPublishPanel } from '../menu/MenuOptionsModule';
@@ -10,14 +10,15 @@ const card = 'bg-white border border-jaman-border rounded-2xl p-5 space-y-4';
 const field = 'bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-brand';
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
-type Choice = '5' | '18' | 'OTHER' | 'NONE';
+type Choice = '5' | '18' | 'OTHER' | 'NONE' | 'COMPOSITION';
 const CHOICES: Array<{ id: Choice; title: string; note: string }> = [
   { id: '5', title: '5% GST', note: 'Normal for restaurants, cafés, cloud kitchens and takeaway. CGST 2.5% + SGST 2.5%.' },
   { id: '18', title: '18% GST', note: 'Restaurants inside a hotel whose rooms cost more than ₹7,500 a night. CGST 9% + SGST 9%.' },
-  { id: 'NONE', title: 'No GST', note: 'You have no GST number, or you are on the composition scheme. No tax is added to bills.' },
+  { id: 'NONE', title: 'No GST', note: 'You are not registered for GST. No tax is added to bills.' },
+  { id: 'COMPOSITION', title: 'Composition scheme', note: 'You have a GST number but pay a small fixed tax yourself. No tax is added, and each bill says "Bill of Supply" with the wording the law requires.' },
   { id: 'OTHER', title: 'Another rate', note: 'Only if your accountant has told you a different rate.' }
 ];
-const choiceFor = (chargesGst: boolean, rate: number): Choice => (!chargesGst ? 'NONE' : rate === 5 ? '5' : rate === 18 ? '18' : 'OTHER');
+const choiceFor = (chargesGst: boolean, rate: number, composition: boolean): Choice => (composition ? 'COMPOSITION' : !chargesGst ? 'NONE' : rate === 5 ? '5' : rate === 18 ? '18' : 'OTHER');
 
 const Option: React.FC<{ name: string; checked: boolean; onChange: () => void; title: string; note: string }> = ({ name, checked, onChange, title, note }) => (
   <label className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer ${checked ? 'border-brand bg-orange-50' : 'border-jaman-border bg-white'}`}>
@@ -32,26 +33,27 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
   useEffect(() => db.subscribe(() => refresh((n) => n + 1)), []);
   const settings = readGstSettings();
   const [touched, setTouched] = useState(false);
-  const [choice, setChoice] = useState<Choice>(() => (settings.configured ? choiceFor(settings.chargesGst, settings.rate) : '5'));
+  const [choice, setChoice] = useState<Choice>(() => (settings.configured ? choiceFor(settings.chargesGst, settings.rate, settings.composition) : '5'));
   const [otherRate, setOtherRate] = useState(String(settings.rate || 5));
   const [inclusive, setInclusive] = useState(settings.inclusive);
   const [error, setError] = useState('');
   const [changes, setChanges] = useState(0);
   useEffect(() => {
     if (touched || !settings.configured) return;
-    setChoice(choiceFor(settings.chargesGst, settings.rate));
+    setChoice(choiceFor(settings.chargesGst, settings.rate, settings.composition));
     setOtherRate(String(settings.rate || 5));
     setInclusive(settings.inclusive);
-  }, [touched, settings.configured, settings.chargesGst, settings.rate, settings.inclusive]);
+  }, [touched, settings.configured, settings.chargesGst, settings.rate, settings.composition, settings.inclusive]);
   const [pick, setPick] = useState('');
   const [pickRate, setPickRate] = useState('0');
 
   const exceptionRates = GST_RATES.filter((r) => r !== settings.rate);
   const exceptionRate = exceptionRates.find((r) => String(r) === pickRate) ?? exceptionRates[0];
 
-  const chargesGst = choice !== 'NONE';
-  const rate = choice === 'NONE' ? 0 : choice === 'OTHER' ? Number(otherRate) : Number(choice);
-  const dirty = !settings.configured || chargesGst !== settings.chargesGst || (chargesGst && rate !== settings.rate) || (chargesGst && inclusive !== settings.inclusive);
+  const composition = choice === 'COMPOSITION';
+  const chargesGst = choice !== 'NONE' && !composition;
+  const rate = !chargesGst ? 0 : choice === 'OTHER' ? Number(otherRate) : Number(choice);
+  const dirty = !settings.configured || chargesGst !== settings.chargesGst || composition !== settings.composition || (chargesGst && rate !== settings.rate) || (chargesGst && inclusive !== settings.inclusive);
   const example = gstExample(Number.isFinite(rate) ? rate : 0, inclusive);
   const half = formatTaxPercent((Number.isFinite(rate) ? rate : 0) / 2);
   const gstin = db.restaurant.gstin?.trim();
@@ -69,9 +71,9 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
     }
   };
   const save = () => run(
-    () => saveGstSettings({ chargesGst, rate, inclusive }),
-    chargesGst ? `Saved. New bills charge ${formatTaxPercent(rate)}% GST.` : 'Saved. New bills carry no GST.',
-    chargesGst ? `GST set to ${rate}%, ${inclusive ? 'included in' : 'added to'} menu prices` : 'GST switched off'
+    () => saveGstSettings({ chargesGst, rate, inclusive, composition }),
+    chargesGst ? `Saved. New bills charge ${formatTaxPercent(rate)}% GST.` : composition ? 'Saved. New bills are printed as a Bill of Supply.' : 'Saved. New bills carry no GST.',
+    chargesGst ? `GST set to ${rate}%, ${inclusive ? 'included in' : 'added to'} menu prices` : composition ? 'GST set to composition scheme' : 'GST switched off'
   );
 
   const categories = [...db.categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -91,7 +93,7 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
       </div>
 
       {settings.configured
-        ? <p className="flex items-center gap-2 text-sm font-bold text-emerald-700"><CheckCircle2 className="w-4 h-4" /> Now: {settings.chargesGst ? `${formatTaxPercent(settings.rate)}% GST, ${settings.inclusive ? 'included in menu prices' : 'added on top of menu prices'}` : 'no GST on bills'}</p>
+        ? <p className="flex items-center gap-2 text-sm font-bold text-emerald-700"><CheckCircle2 className="w-4 h-4" /> Now: {settings.chargesGst ? `${formatTaxPercent(settings.rate)}% GST, ${settings.inclusive ? 'included in menu prices' : 'added on top of menu prices'}` : settings.composition ? 'composition scheme, no GST on bills' : 'no GST on bills'}</p>
         : <p role="alert" className="flex items-center gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3"><AlertTriangle className="w-4 h-4 shrink-0" /> GST is not set up, so most bills carry no tax. 5% is selected below: press Save to use it.</p>}
 
       <section className={card}>
@@ -104,9 +106,9 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
             <input type="number" min={0} max={100} step="0.5" className={`${field} w-24`} value={otherRate} onChange={(e) => { setTouched(true); setOtherRate(e.target.value); }} /> %
           </label>
         )}
-        {chargesGst && !gstin && (
+        {(chargesGst || composition) && !gstin && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3">
-            <span className="flex-1 min-w-[14rem]">Your GST number (GSTIN) is missing. Only a GST-registered restaurant may charge GST. If you are not registered, choose "No GST".</span>
+            <span className="flex-1 min-w-[14rem]">Your GST number (GSTIN) is missing. {composition ? 'A composition restaurant must print it on every bill.' : 'Only a GST-registered restaurant may charge GST.'} If you are not registered, choose "No GST".</span>
             <button type="button" onClick={onOpenSettings} className="font-bold text-brand">Add GSTIN</button>
           </div>
         )}
@@ -123,6 +125,7 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
 
         <div className="bg-jaman-ivory border border-jaman-border rounded-xl p-4 text-sm" data-testid="gst-example">
           <p className="font-bold text-jaman-navy mb-2">What a ₹100 dish looks like on the bill</p>
+          {composition && <p className="text-xs text-slate-700 mb-2"><b>BILL OF SUPPLY</b><br />{COMPOSITION_DECLARATION}</p>}
           <dl className="space-y-1 max-w-xs">
             <div className="flex justify-between"><dt>Dish</dt><dd>{money(example.base)}</dd></div>
             {chargesGst && <div className="flex justify-between"><dt>CGST {half}%</dt><dd>{money(example.cgst)}</dd></div>}

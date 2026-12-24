@@ -2,7 +2,7 @@ import { db, PrintQueueRepository, ReceiptRepository, AuditRepository, PrinterRe
 import { detectPrinters, describeDiscovered, isAlreadyConfigured, sendRawToPrinter, type DetectionResult, type DiscoveredPrinter } from '@jamanvaar/api';
 import { Order, KOTRecord, PrintJob, ReceiptPaperSize, PrinterDevice, PrinterRole } from '@jamanvaar/types';
 import { receiptPaymentSummary, paymentLabelFor } from '@jamanvaar/ui';
-import { stripControlCharsForPrint, buildUpiPaymentUri, escPosQrBitmapBytes } from '@jamanvaar/utils';
+import { billKind, wrapReceiptText, stripControlCharsForPrint, buildUpiPaymentUri, escPosQrBitmapBytes } from '@jamanvaar/utils';
 
 export class PosPrinterService {
   /**
@@ -112,7 +112,9 @@ export class PosPrinterService {
       const pct = Math.round(((amount / taxable) * 100) * 100) / 100;
       return String(pct);
     };
+    const bill = billKind({ gstin: config.gstin, taxAmount: order.taxAmount, compositionScheme: config.compositionScheme });
     const lines: string[] = [
+      ...(bill.declaration ? [center(bill.title), ...wrapReceiptText(bill.declaration, width).map((l) => center(l)), divider] : []),
       center(config.restaurantName.toUpperCase()),
       config.address ? center(config.address) : '',
       config.phone ? center(`Phone: ${config.phone}`) : '',
@@ -166,7 +168,7 @@ export class PosPrinterService {
     lines.push(center(config.thankYouMessage));
     lines.push(center(config.footerMessage));
     // Only a registered restaurant that charged GST issues a tax invoice.
-    lines.push(center(!config.gstin ? '*** End of Bill ***' : order.taxAmount > 0 ? '*** End of Tax Invoice ***' : '*** End of Bill of Supply ***'));
+    lines.push(center({ BILL: '*** End of Bill ***', 'TAX INVOICE': '*** End of Tax Invoice ***', 'BILL OF SUPPLY': '*** End of Bill of Supply ***' }[bill.title]));
 
     return lines.join('\n');
   }

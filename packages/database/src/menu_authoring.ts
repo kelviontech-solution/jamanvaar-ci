@@ -123,7 +123,7 @@ export class TaxAuthoring {
     const id = input.id || newAuthoringId('tax');
     const existing = db.taxGroups.find((t) => t.id === id);
     const isDefault = input.isDefault === true && input.isActive;
-    const group: TaxGroup = { id, name: input.name.trim(), cgstPercent: input.cgstPercent, sgstPercent: input.sgstPercent, igstPercent: input.igstPercent, isInclusive: input.isInclusive, isActive: input.isActive, isDefault };
+    const group: TaxGroup = { id, name: input.name.trim(), cgstPercent: input.cgstPercent, sgstPercent: input.sgstPercent, igstPercent: input.igstPercent, isInclusive: input.isInclusive, isActive: input.isActive, isDefault, isComposition: input.isComposition === true };
     // One default only: marking this group clears the flag on the rest, so untaxed dishes always have one clear rate.
     if (isDefault) for (const other of db.taxGroups) if (other.id !== id) other.isDefault = false;
     if (existing) Object.assign(existing, group);
