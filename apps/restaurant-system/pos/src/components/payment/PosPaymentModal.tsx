@@ -1256,7 +1256,13 @@ export const PosPaymentModal: React.FC = () => {
 
             {/* PRIMARY SETTLEMENT BUTTON */}
             {(upiPortion > 0 || cardPortion > 0) && <label className="block text-sm font-semibold text-jaman-navy mb-3">Bank / terminal reference *<input aria-label="Bank or terminal payment reference" required value={manualReference} maxLength={128} onChange={e => setManualReference(e.target.value)} className="block w-full min-h-11 border border-jaman-border rounded-xl px-3 mt-1" placeholder="UPI transaction ID or card approval reference (required)"/><span className="block text-xs text-slate-600 mt-1">Confirm receipt on the merchant bank or card terminal. This records your acknowledgement; it is not gateway verification.</span></label>}
-            <div className="space-y-2">
+            {/* POS audit Phase 4 #1: this whole form lives inside one scrollable region (the
+                fieldset below has the only overflow-y-auto), with no fixed footer -- on a
+                shorter viewport ("a standard laptop height") the primary action could scroll
+                below the fold entirely. Sticking just this block to the bottom of that
+                scrollable area keeps Confirm & Settle reachable without scrolling, without
+                restructuring the surrounding grid layout. */}
+            <div className="space-y-2 sticky bottom-0 bg-white pt-2 -mx-1 px-1 border-t border-jaman-border/60">
               <button
                 type="button"
                 onClick={handleSettle}
