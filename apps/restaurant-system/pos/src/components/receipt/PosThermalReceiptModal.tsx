@@ -13,6 +13,7 @@ export const PosThermalReceiptModal: React.FC = () => {
     isReceiptOpen,
     setIsReceiptOpen,
     lastCompletedOrder,
+    lastPrintError,
     setIsPrintQueueOpen
   } = usePosStore();
 
@@ -40,11 +41,27 @@ export const PosThermalReceiptModal: React.FC = () => {
     if (!isReceiptOpen || !lastCompletedOrder) return;
     hasInteracted.current = false;
     setShowFullReceipt(false);
+    setPrintStatus('IDLE');
+    setErrorMessage('');
+  }, [isReceiptOpen, lastCompletedOrder?.id]);
+
+  // The automatic print dispatch above is async, so its real result (often the printer being off,
+  // out of paper, or disconnected) can arrive after this modal is already on screen. Without this,
+  // the modal auto-closed a few seconds later with no sign the paper never came out — the cashier
+  // just saw "Payment Successful" and assumed billing worked, not that the printer had silently failed.
+  useEffect(() => {
+    if (!isReceiptOpen || !lastCompletedOrder) return;
+    if (lastPrintError) {
+      hasInteracted.current = true;
+      setPrintStatus('FAILED');
+      setErrorMessage(lastPrintError);
+      return;
+    }
     const timer = setTimeout(() => {
       if (!hasInteracted.current) setIsReceiptOpen(false);
     }, 6000);
     return () => clearTimeout(timer);
-  }, [isReceiptOpen, lastCompletedOrder?.id]);
+  }, [isReceiptOpen, lastCompletedOrder?.id, lastPrintError]);
 
   if (!isReceiptOpen || !lastCompletedOrder) return null;
 

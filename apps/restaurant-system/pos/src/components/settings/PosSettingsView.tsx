@@ -24,7 +24,8 @@ export const PosSettingsView: React.FC = () => {
     posTerminalId,
     setIsPrintQueueOpen,
     currentUser,
-    updateInstantBillConfig
+    updateInstantBillConfig,
+    setPosMenuCardImages
   } = usePosStore();
 
   const [activeSettingsTab, setActiveSettingsTab] = useState<'HARDWARE' | 'REPORTS' | 'INSTANT_BILL' | 'DATABASE' | 'LICENSE'>('HARDWARE');
@@ -286,6 +287,35 @@ ESC/POS Command Engine Verified OK
 
       {activeSettingsTab === 'HARDWARE' && <DisplaySizeCard />}
       {activeSettingsTab === 'HARDWARE' && <DisplayPreferences />}
+
+      {activeSettingsTab === 'HARDWARE' && (
+        <div className="bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs space-y-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+            <LayoutGrid className="w-5 h-5 text-jaman-saffronText" />
+            <h3 className="font-bold text-sm text-jaman-navy">Menu Card Photos</h3>
+          </div>
+          <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <div>
+              <strong className="text-jaman-navy block text-xs">Show dish photos on the counter grid</strong>
+              <span className="text-[11px] text-slate-500">
+                On: each dish tile shows its photo and grows taller. Off (default): today's compact, text-only tile.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!db.restaurant?.posMenuCardImages}
+              aria-label="Show dish photos on the counter grid"
+              onClick={() => setPosMenuCardImages(!db.restaurant?.posMenuCardImages)}
+              className={`relative w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
+                db.restaurant?.posMenuCardImages ? 'bg-emerald-500' : 'bg-slate-300'
+              }`}
+            >
+              <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${db.restaurant?.posMenuCardImages ? 'translate-x-5' : 'translate-x-0'}`} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ─────────── SOUND SETTINGS CARD (always visible on HARDWARE tab) ─────────── */}
       {activeSettingsTab === 'HARDWARE' && (
@@ -930,20 +960,54 @@ ESC/POS Command Engine Verified OK
               const solo = db.configuredPrinters[0];
               const both = solo.role === 'GENERAL' || !solo.role;
               return (
+                <div className="p-3 bg-jaman-cream rounded-xl border border-jaman-border space-y-2">
+                  <div className="font-bold text-xs text-jaman-navy">Printer mode for "{solo.name}" (your only printer)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSetBothRoles(solo.id, true)}
+                      className={`text-left p-2.5 rounded-xl border text-xs transition-colors ${both ? 'bg-jaman-saffron/10 border-jaman-saffron text-jaman-navy' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">{both && <Check className="w-3.5 h-3.5" />}Bill + Kitchen (KOT) together</div>
+                      <div className="text-[10px] mt-0.5 opacity-80">One ticket does both jobs — recommended with only one printer.</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetBothRoles(solo.id, false)}
+                      className={`text-left p-2.5 rounded-xl border text-xs transition-colors ${!both ? 'bg-jaman-saffron/10 border-jaman-saffron text-jaman-navy' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">{!both && <Check className="w-3.5 h-3.5" />}Bill only</div>
+                      <div className="text-[10px] mt-0.5 opacity-80">Only the customer bill prints here; no kitchen ticket.</div>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Two printers: the common "one for Bill, one for Kitchen" setup, as one tap instead of
+                two separate role dropdowns -- the same RECEIPT/KITCHEN roles the dropdowns below set. */}
+            {db.configuredPrinters.length === 2 && (() => {
+              const [first, second] = db.configuredPrinters;
+              const alreadySplit = (first.role === 'RECEIPT' && second.role === 'KITCHEN') || (first.role === 'KITCHEN' && second.role === 'RECEIPT');
+              return (
                 <div className="flex items-center justify-between gap-3 p-3 bg-jaman-cream rounded-xl border border-jaman-border">
                   <div>
-                    <div className="font-bold text-xs text-jaman-navy">Use "{solo.name}" for both Bill and Kitchen (KOT)</div>
-                    <div className="text-[10px] text-slate-500">Recommended when there's only one printer on this terminal. Turn off to dedicate it to just one job instead.</div>
+                    <div className="font-bold text-xs text-jaman-navy flex items-center gap-1.5">{alreadySplit && <Check className="w-3.5 h-3.5 text-emerald-600" />}Two-printer mode: one for Bill, one for Kitchen (KOT)</div>
+                    <div className="text-[10px] text-slate-500">
+                      {alreadySplit
+                        ? `Set up: "${first.role === 'RECEIPT' ? first.name : second.name}" prints bills, "${first.role === 'KITCHEN' ? first.name : second.name}" prints kitchen tickets.`
+                        : `Sends "${first.name}" bills only and "${second.name}" kitchen tickets only. Pick roles yourself below instead if you want it the other way round.`}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={both}
-                    onClick={() => handleSetBothRoles(solo.id, !both)}
-                    className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${both ? 'bg-jaman-saffron' : 'bg-slate-300'}`}
-                  >
-                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${both ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
+                  {!alreadySplit && (
+                    <button
+                      type="button"
+                      onClick={() => { handleAssignRole(first.id, 'RECEIPT'); handleAssignRole(second.id, 'KITCHEN'); }}
+                      className="px-3 py-1.5 bg-jaman-navy text-white rounded-xl font-bold text-[11px] shrink-0 cursor-pointer"
+                    >
+                      Split Bill / KOT
+                    </button>
+                  )}
                 </div>
               );
             })()}

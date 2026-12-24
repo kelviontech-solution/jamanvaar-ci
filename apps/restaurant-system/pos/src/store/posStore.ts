@@ -124,6 +124,10 @@ interface PosState {
   isChatbotOpen: boolean;
   isHoldOrdersOpen: boolean;
   lastCompletedOrder: Order | null;
+  // Set to null right before every automatic post-settlement print dispatch (Instant Bill or the
+  // full Pay screen), and to a reason only if that real dispatch fails — the receipt modal was
+  // otherwise auto-dismissing itself a few seconds later with zero sign the paper never printed.
+  lastPrintError: string | null;
 
   // Manager Override
   pendingOverride: {
@@ -252,6 +256,7 @@ interface PosState {
   instantBillError: string | null;
   executeInstantBill: (overridePaymentMethod?: PaymentMethod) => Promise<Order | null>;
   updateInstantBillConfig: (config: Partial<InstantBillConfig>) => void;
+  setPosMenuCardImages: (enabled: boolean) => void;
 
   requestManagerOverride: (
     action: ManagerOverrideAction,
@@ -690,6 +695,7 @@ export const usePosStore = create<PosState>((set, get) => {
     isChatbotOpen: false,
     isHoldOrdersOpen: false,
     lastCompletedOrder: null,
+    lastPrintError: null,
 
     pendingOverride: null,
 
@@ -1672,9 +1678,16 @@ export const usePosStore = create<PosState>((set, get) => {
           const kot = db.kots.find(ticket => ticket.id === id);
           if (kot) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Kitchen ticket saved; print dispatch needs a retry.'));
         }
-        if (options?.autoPrint !== false) void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
-          ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-        }).catch(() => ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, 'FAILED', 'Print dispatch failed; reprint from the saved receipt.'));
+        if (options?.autoPrint !== false) {
+          set({ lastPrintError: null });
+          void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
+            ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
+            if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+          }).catch(() => {
+            ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, 'FAILED', 'Print dispatch failed; reprint from the saved receipt.');
+            set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' });
+          });
+        }
         try {
           if (method === 'CASH' || method === 'CASH_AT_COUNTER' || splits?.some(split => split.method === 'CASH' && split.amount > 0)) get().openCashDrawer();
           lanMeshSync.broadcast('ORDER_CREATED', saved);
@@ -1793,9 +1806,11 @@ export const usePosStore = create<PosState>((set, get) => {
         });
 
         // Add real print job to Hardware Print Queue; reconcile the receipt record with its real outcome.
+        set({ lastPrintError: null });
         void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
           ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-        });
+          if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+        }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
 
         // If Cash payment, trigger cash drawer kick pulse
         if (method === 'CASH' || method === 'SPLIT') {
@@ -2175,6 +2190,13 @@ export const usePosStore = create<PosState>((set, get) => {
     instantBillError: null,
     setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open, ...(open ? {} : { instantBillError: null }) }),
 
+    setPosMenuCardImages: (enabled: boolean) => {
+      if (!db.restaurant) return;
+      db.restaurant.posMenuCardImages = enabled;
+      db.notify();
+      lanMeshSync.broadcast('RESTAURANT_CONFIG_UPDATED', db.restaurant);
+    },
+
     updateInstantBillConfig: (config: Partial<InstantBillConfig>) => {
       if (!db.restaurant) return;
       db.restaurant.instantBillConfig = {
@@ -2349,9 +2371,11 @@ export const usePosStore = create<PosState>((set, get) => {
           });
 
           if (cfg.autoPrint) {
+            set({ lastPrintError: null });
             void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
               ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-            });
+              if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+            }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
           }
 
           // If Cash, open cash drawer
