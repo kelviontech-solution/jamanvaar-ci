@@ -186,7 +186,7 @@ export class BackupsService {
           storageKey: uploaded.storageKey,
           checksumSha256: uploaded.checksumSha256,
           encrypted: uploaded.encrypted,
-          ...(opts.retentionDays ? { retentionDays: opts.retentionDays } : {})
+          retentionDays: opts.retentionDays
         }
       })
     );
@@ -396,28 +396,19 @@ export class BackupsService {
     return { deleted: deletedIds.length };
   }
 
-  /**
-   * Automatic snapshots (BUG-072/074): every active restaurant without a completed backup in the last
-   * 24 hours gets one. At most 50 per run, so one slow pass cannot pile up. Off under test unless
-   * BACKUP_SCHEDULE is set to something other than "off".
-   */
-  async snapshotStaleRestaurants() {
+  /** Shared on/off switch for both automatic sweeps below. Off under test unless BACKUP_SCHEDULE is set to something other than "off". */
+  private backupScheduleEnabled(): boolean {
     const mode = this.config.get<string>('BACKUP_SCHEDULE');
-    const enabled = mode ? mode !== 'off' : this.config.get<string>('NODE_ENV') !== 'test';
-    if (!enabled) return { created: 0, failed: 0, skipped: 'scheduled backups are off' };
-    const cutoff = new Date(Date.now() - 24 * 3600_000);
-    const stale = await this.prisma.runAsPlatform((tx) =>
-      tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT r.id FROM "Restaurant" r
-        WHERE r.status = 'ACTIVE' AND r."deletedAt" IS NULL
-          AND NOT EXISTS (SELECT 1 FROM "Backup" b WHERE b."restaurantId" = r.id AND b.status = 'COMPLETED' AND b."createdAt" > ${ts(cutoff)})
-        ORDER BY r."createdAt" ASC LIMIT 50`)
-    );
+    return mode ? mode !== 'off' : this.config.get<string>('NODE_ENV') !== 'test';
+  }
+
+  /** The part both sweeps below share once they already have their own list of due restaurants: take the snapshot, tally the outcome. At most 50 restaurants per run (the caller's query), so one slow pass cannot pile up. */
+  private async snapshotRestaurants(restaurantIds: Array<{ id: string }>, opts: { cadence: 'DAILY' | 'WEEKLY'; retentionDays?: number }) {
     let created = 0;
     let failed = 0;
-    for (const r of stale) {
+    for (const r of restaurantIds) {
       try {
-        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC', cadence: 'DAILY' });
+        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC', cadence: opts.cadence, retentionDays: opts.retentionDays });
         created++;
       } catch {
         failed++; // createBackup has already recorded the failure
@@ -427,16 +418,34 @@ export class BackupsService {
   }
 
   /**
+   * Automatic snapshots (BUG-072/074): every active restaurant without a completed backup of ANY
+   * kind in the last 24 hours gets one -- a recent WEEKLY or MANUAL backup counts too, so this
+   * never takes a redundant daily snapshot minutes after either of those just ran.
+   */
+  async snapshotStaleRestaurants() {
+    if (!this.backupScheduleEnabled()) return { created: 0, failed: 0, skipped: 'scheduled backups are off' };
+    const cutoff = new Date(Date.now() - 24 * 3600_000);
+    const stale = await this.prisma.runAsPlatform((tx) =>
+      tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT r.id FROM "Restaurant" r
+        WHERE r.status = 'ACTIVE' AND r."deletedAt" IS NULL
+          AND NOT EXISTS (SELECT 1 FROM "Backup" b WHERE b."restaurantId" = r.id AND b.status = 'COMPLETED' AND b."createdAt" > ${ts(cutoff)})
+        ORDER BY r."createdAt" ASC LIMIT 50`)
+    );
+    return this.snapshotRestaurants(stale, { cadence: 'DAILY' });
+  }
+
+  /**
    * A second, independent automatic sweep (same BACKUP_SCHEDULE on/off switch as the daily one):
    * every active restaurant without a completed WEEKLY-cadence backup in the last 7 days gets one,
    * kept for 90 days instead of the daily default of 30 -- a restaurant always has at least one
    * full archive reaching back further than the rolling daily window, even if every daily snapshot
-   * in between has already expired.
+   * in between has already expired. Deliberately not satisfied by a recent daily or manual backup
+   * (unlike the daily sweep above): this is meant to be an independent, longer-horizon archive, not
+   * just "skip if anything recent exists".
    */
   async snapshotWeeklyRestaurants() {
-    const mode = this.config.get<string>('BACKUP_SCHEDULE');
-    const enabled = mode ? mode !== 'off' : this.config.get<string>('NODE_ENV') !== 'test';
-    if (!enabled) return { created: 0, failed: 0, skipped: 'scheduled backups are off' };
+    if (!this.backupScheduleEnabled()) return { created: 0, failed: 0, skipped: 'scheduled backups are off' };
     const cutoff = new Date(Date.now() - 7 * 24 * 3600_000);
     const stale = await this.prisma.runAsPlatform((tx) =>
       tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -445,17 +454,7 @@ export class BackupsService {
           AND NOT EXISTS (SELECT 1 FROM "Backup" b WHERE b."restaurantId" = r.id AND b.status = 'COMPLETED' AND b.cadence = 'WEEKLY' AND b."createdAt" > ${ts(cutoff)})
         ORDER BY r."createdAt" ASC LIMIT 50`)
     );
-    let created = 0;
-    let failed = 0;
-    for (const r of stale) {
-      try {
-        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC', cadence: 'WEEKLY', retentionDays: 90 });
-        created++;
-      } catch {
-        failed++; // createBackup has already recorded the failure
-      }
-    }
-    return { created, failed };
+    return this.snapshotRestaurants(stale, { cadence: 'WEEKLY', retentionDays: 90 });
   }
 
   async verifyBackup(backupId: string, actor: PlatformUser) {
