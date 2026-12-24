@@ -1,8 +1,11 @@
 import { PublicAuthThrottle } from '../../common/throttle';
-import { Body, Controller, Post, UsePipes } from '@nestjs/common';
+import { Body, Controller, Post, Res, UsePipes } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Response } from 'express';
 import { ActivationKeysService } from './activation-keys.service';
 import { redeemActivationKeySchema } from './dto/activation-key.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { setDeviceTokenCookie } from '../../common/security/device-cookie';
 
 /**
  * Deliberately a separate, unguarded controller from ActivationKeysController
@@ -11,12 +14,22 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
  */
 @Controller('api/v1/activation')
 export class ActivationRedeemController {
-  constructor(private readonly activationKeys: ActivationKeysService) {}
+  constructor(
+    private readonly activationKeys: ActivationKeysService,
+    private readonly config: ConfigService
+  ) {}
 
   @Post('redeem')
   @PublicAuthThrottle()
   @UsePipes(new ZodValidationPipe(redeemActivationKeySchema))
-  redeem(@Body() body: ReturnType<typeof redeemActivationKeySchema.parse>) {
-    return this.activationKeys.redeem(body);
+  async redeem(
+    @Body() body: ReturnType<typeof redeemActivationKeySchema.parse>,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const result = await this.activationKeys.redeem(body);
+    // POS audit Phase 1 #3: see device-cookie.ts. The JSON body below still
+    // carries deviceToken too, unchanged, for any client build predating this.
+    setDeviceTokenCookie(res, this.config, result.deviceToken, result.device.type);
+    return result;
   }
 }

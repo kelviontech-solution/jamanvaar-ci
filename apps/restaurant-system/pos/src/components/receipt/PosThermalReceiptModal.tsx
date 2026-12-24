@@ -144,20 +144,23 @@ export const PosThermalReceiptModal: React.FC = () => {
   return (
     <ModalBackdrop className="flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in duration-150">
       <div className="bg-jaman-cream border border-jaman-border rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        {/* POS audit "what can be better" #1: a clear, unmistakable payment-success headline,
+            separate from the print/share chrome below it, so staff see "paid" before "receipt". */}
+        <div className="bg-emerald-600 text-white px-4 sm:px-5 py-3 flex items-center gap-2.5 shrink-0">
+          <CheckCircle2 className="w-6 h-6 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-extrabold leading-tight">Payment Successful — ₹{order.totalAmount} collected via {order.paymentMethod}</p>
+            <p className="text-xs text-emerald-100">Order #{order.orderNumber} • Token #{order.tokenNumber}</p>
+          </div>
+        </div>
+
         {/* Top Header */}
         <div className="bg-white border-b border-jaman-border text-jaman-navy p-4 sm:p-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <Printer className="w-5 h-5 text-jaman-saffronText" />
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-jaman-navy leading-tight">PRINT RECEIPT</h2>
-                <span className="bg-[#FFF4ED] text-jaman-saffronText text-[10px] font-black px-2 py-0.5 rounded border border-[#FDBA74]">
-                  {order.paymentMethod}
-                </span>
-              </div>
-              <span className="text-xs text-slate-500">
-                Order #{order.orderNumber} • Token #{order.tokenNumber}
-              </span>
+              <h2 className="text-base font-bold text-jaman-navy leading-tight">Print or send the receipt</h2>
+              <span className="text-xs text-slate-500">Choose an option below, or tap Done to start the next order.</span>
             </div>
           </div>
 

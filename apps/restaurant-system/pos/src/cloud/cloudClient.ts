@@ -45,6 +45,14 @@ export const {
 } = client;
 
 /**
+ * POS audit Phase 1 #3: run once at app boot (see usePosDeviceSync.ts). Migrates an
+ * already-activated device's legacy localStorage token to the httpOnly cookie, or recovers
+ * a new-style activation's token into memory after a reload — see
+ * createDeviceCloudClient's own primeDeviceToken doc comment for the full reasoning.
+ */
+export const primeDeviceToken = client.primeDeviceToken;
+
+/**
  * Unbinds this terminal (BUG-145 follow-up): a device the cloud no longer recognises, or has revoked, was
  * stuck forever behind the lock screen with no way back to activation. Clears the saved restaurant id and
  * device credential and forgets the lock state, so the app falls back to asking for a fresh activation key.
@@ -52,6 +60,7 @@ export const {
 export function resetTerminal(): void {
   AiConfig.reset();
   stopRealtime();
+  client.setDeviceTokenInMemory(null);
   try {
     localStorage.removeItem(RESTAURANT_ID_KEY);
     localStorage.removeItem(DEVICE_ID_KEY);
@@ -84,7 +93,7 @@ export async function posOwnerLogin(
       restaurantCode,
       password,
       deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
-      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceToken: getPosDeviceToken() || undefined,
       deviceType: 'POS',
       adminOnly: true
     })
@@ -119,6 +128,10 @@ export async function activatePosDevice(code: string): Promise<void> {
   const publicKeyJwk = await getDevicePublicKeyJwk('POS').catch(() => null);
   const res = await fetchWithDeadline(`${API_BASE}/api/v1/activation/redeem`, {
     method: 'POST',
+    // POS audit Phase 1 #3: same-origin in production already stores the response's Set-Cookie
+    // regardless, but local dev (POS and the API on different ports) needs this explicit for
+    // the browser to accept and store the httpOnly device-token cookie cross-origin.
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       code: code.trim(),
@@ -143,7 +156,11 @@ export async function activatePosDevice(code: string): Promise<void> {
       RestaurantIdentityRepository.adopt(data.restaurantId, data.restaurant);
     }
     localStorage.setItem(DEVICE_ID_KEY, data.device.id);
-    localStorage.setItem(DEVICE_TOKEN_KEY, data.deviceToken);
+    // POS audit Phase 1 #3: never written to localStorage -- cloud/api already set the
+    // equivalent httpOnly cookie on this same response (credentials: 'include' above), kept
+    // in memory here only for this tab's own lifetime (LAN command signatures, realtime
+    // identity); see primeDeviceToken for how a later reload recovers it.
+    client.setDeviceTokenInMemory(data.deviceToken);
     DeviceGate.reportSuccess(); // a fresh activation starts unlocked
     MenuRepository.startFreshMenu(); // BUG-013: a real restaurant starts with no menu until one is uploaded
     RestaurantIdentityRepository.startFreshOperations(); // BUG-115: ...and no demo combos, coupons, offers or tables

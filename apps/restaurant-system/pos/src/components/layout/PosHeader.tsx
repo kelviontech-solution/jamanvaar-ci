@@ -188,7 +188,14 @@ export const PosHeader: React.FC = () => {
     <>
     <header className="pos-header w-full min-h-14 bg-white border border-jaman-border rounded-2xl px-3 sm:px-4 py-2 flex flex-wrap gap-2 items-center justify-between text-jaman-navy select-none shrink-0 z-30 shadow-2xs max-w-full overflow-visible">
       {/* Left: Brand Header & New Order */}
-      <div className="pos-header-brand flex items-center gap-2 sm:gap-3 min-w-0 max-w-full">
+      {/* POS audit Phase 4 #4: min-w-0 (needed so BrandHeader's own truncate can work at all)
+          combined with no shrink protection here meant this whole block, restaurant name
+          included, got squeezed well below even BrandHeader's own max-width cap whenever a
+          shrink-0 sibling (the printer-offline pill, notification bell, etc.) competed for
+          space -- down to a sliver ("o...") rather than wrapping to its own line the way
+          flex-wrap on the header is supposed to allow. shrink-0 here makes this block (and so
+          the restaurant name) hold its size and forces everything else to wrap instead. */}
+      <div className="pos-header-brand flex items-center gap-2 sm:gap-3 min-w-0 max-w-full shrink-0">
         <BrandHeader
           app="POS"
           restaurantName={db.restaurant.name}
@@ -628,15 +635,37 @@ export const PosHeader: React.FC = () => {
                     {isPrinterOffline ? 'OFFLINE' : 'READY'}
                   </span>
                 </button>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-slate-600">
-                    <ChefHat className={`w-3 h-3 ${kdsConnected ? 'text-emerald-700' : 'text-amber-600'}`} />
-                    KDS Kitchen Sync
-                  </span>
-                  <span className={`font-bold ${kdsConnected ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {kdsConnected ? 'SYNCED' : 'NOT CONNECTED'}
-                  </span>
-                </div>
+                {/* POS audit "what can be better" #4: a bare "NOT CONNECTED" chip told staff
+                    something was wrong but never what to do about it. Clickable only when it
+                    actually needs attention, like Thermal Printer and LAN/Cloud Sync beside it. */}
+                {kdsConnected ? (
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-slate-600">
+                      <ChefHat className="w-3 h-3 text-emerald-700" />
+                      KDS Kitchen Sync
+                    </span>
+                    <span className="font-bold text-emerald-700">SYNCED</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileDropdownOpen(false);
+                      void notify({
+                        title: 'No Kitchen Display connected',
+                        message: 'No KDS terminal is reporting in for this restaurant right now. Make sure a Kitchen Display device is activated and powered on, then check Settings → Local DB & Sync for connection diagnostics.',
+                        confirmLabel: 'Open Settings'
+                      }).then(() => setActiveTab('SETTINGS'));
+                    }}
+                    className="w-full flex items-center justify-between cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jaman-saffron/60"
+                  >
+                    <span className="flex items-center gap-1.5 text-slate-600">
+                      <ChefHat className="w-3 h-3 text-amber-600" />
+                      KDS Kitchen Sync
+                    </span>
+                    <span className="font-bold text-amber-700">NOT CONNECTED</span>
+                  </button>
+                )}
                 <button type="button" onClick={toggleNetworkStatus} className="w-full flex items-center justify-between cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jaman-saffron/60">
                   <span className="flex items-center gap-1.5 text-slate-600">
                     {isOnline ? <Wifi className="w-3 h-3 text-emerald-700" /> : <WifiOff className="w-3 h-3 text-amber-600" />}

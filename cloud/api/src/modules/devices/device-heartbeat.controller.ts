@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Req, UseGuards, UsePipes } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Req, Res, UnauthorizedException, UseGuards, UsePipes } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Request, Response } from 'express';
 import { DeviceSyncThrottle } from '../../common/throttle';
 import { Device } from '@prisma/client';
 import { DevicesService } from './devices.service';
@@ -6,6 +8,7 @@ import { heartbeatSchema, restaurantIdentitySchema, operatingProfileSchema } fro
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { DeviceAuthGuard } from '../../common/guards/device-auth.guard';
 import { CurrentDevice } from '../../common/decorators/current-device.decorator';
+import { setDeviceTokenCookie } from '../../common/security/device-cookie';
 
 /**
  * Deliberately a separate controller from DevicesController (PlatformAuthGuard
@@ -17,7 +20,48 @@ import { CurrentDevice } from '../../common/decorators/current-device.decorator'
 @Controller('api/v1/devices/me')
 @UseGuards(DeviceAuthGuard)
 export class DeviceHeartbeatController {
-  constructor(private readonly devices: DevicesService) {}
+  constructor(
+    private readonly devices: DevicesService,
+    private readonly config: ConfigService
+  ) {}
+
+  /**
+   * POS audit Phase 1 #3: a device activated before this fix shipped has its
+   * real credential only in the Authorization header the client already
+   * sends on every request (DeviceAuthGuard already verified it to reach
+   * this handler at all) -- this sets the same value as the new httpOnly
+   * cookie, one time, so the updated client can stop persisting it to
+   * localStorage without losing authentication on its next reload. Idempotent
+   * and safe to call repeatedly; a device with no legacy token to migrate
+   * simply never calls it.
+   */
+  @Post('migrate-token-cookie')
+  migrateTokenCookie(@Req() req: Request, @Res({ passthrough: true }) res: Response, @CurrentDevice() device: Device) {
+    // Deliberately header-only (not a cookie candidate): the whole point of this call is "I have
+    // a legacy bearer value, turn it into a cookie" -- a caller that already only has the cookie
+    // has nothing to migrate.
+    const header = req.headers.authorization;
+    const token = header && header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+    if (!token) throw new UnauthorizedException('Missing bearer token');
+    setDeviceTokenCookie(res, this.config, token, device.type);
+    return { ok: true };
+  }
+
+  /**
+   * POS audit Phase 1 #3: a handful of client-side uses of the device token need the actual
+   * string (deriving a LAN command-signature key, and the realtime channel's identity) --
+   * not just "is this request authenticated." A reload that cleared the in-memory copy but
+   * still carries the httpOnly cookie recovers it here, authenticated by that same cookie
+   * DeviceAuthGuard already verified to reach this handler -- specifically the one candidate
+   * (of possibly several device-type cookies in this browser's jar) that DeviceAuthGuard found
+   * actually resolved to this device, which it attaches to the request for exactly this use.
+   */
+  @Get('token')
+  getToken(@Req() req: Request & { deviceToken?: string }): { deviceToken: string } {
+    const token = req.deviceToken;
+    if (!token) throw new UnauthorizedException('Missing device credential');
+    return { deviceToken: token };
+  }
 
   @Patch('heartbeat')
   @UsePipes(new ZodValidationPipe(heartbeatSchema))

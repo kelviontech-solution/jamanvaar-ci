@@ -117,6 +117,14 @@ export class RealtimeClient {
         const streamPath = '/api/v1/realtime/stream';
         EndpointResolver.ensureConfigured(this.opts.apiBase);
         const res = await doFetch(`${this.opts.fetchImpl ? this.opts.apiBase : EndpointResolver.baseFor(streamPath)}${streamPath}`, {
+          // POS audit Phase 1 #3: this bypasses DeviceGate.gatedFetch (a long-lived stream, not
+          // an ordinary request DeviceGate should observe per-call), so it needs its own
+          // credentials: 'include' -- without it, a deviceToken that's momentarily empty (not
+          // yet recovered into memory after a reload; see device_cloud_client.ts's
+          // primeDeviceToken) sends no usable credential at all: no Bearer value AND no cookie,
+          // a genuine 401 that DeviceGate correctly treats as a revoked device and resets the
+          // whole terminal over. The cookie closes that gap the same way it does everywhere else.
+          credentials: 'include',
           headers: { Authorization: `Bearer ${this.opts.deviceToken}`, Accept: 'text/event-stream' },
           signal: this.controller.signal
         });

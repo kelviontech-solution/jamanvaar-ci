@@ -9,6 +9,7 @@ import { requiredConsoleApps, enabledConsoleApps } from '../security/admin-produ
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { TENANT_JWT_AUDIENCE, TENANT_JWT_ISSUER, TenantAccessTokenPayload } from '../../modules/tenant-auth/tenant-auth.service';
+import { extractDeviceTokenCandidates } from '../security/device-cookie';
 
 /**
  * Every device request used to run four queries (device + restaurant + branch, subscriptions, application entitlement) before
@@ -66,6 +67,79 @@ export class DeviceAuthGuard implements CanActivate {
     throw kind === 'unauthorized' ? new UnauthorizedException(body) : new ForbiddenException(body);
   }
 
+  /**
+   * Resolves one candidate token's hash to a verdict. Returns 'NOT_FOUND' -- never throws --
+   * only when the hash matches no device at all, so canActivate's loop can move on to the next
+   * candidate (several device types can each hold their own cookie in the same browser jar).
+   * Every other failure (revoked, inactive, no subscription, app disabled) is this candidate's
+   * real, specific credential, so it denies immediately rather than masking it by trying another.
+   */
+  private async resolveVerdict(tokenHash: string, versionAtStart: number, ttl: number): Promise<{ device: any; branch: any; enabledApps: string[] } | 'NOT_FOUND'> {
+    const deviceWithRestaurant = await this.prisma.runAsPlatform((tx) =>
+      tx.device.findUnique({
+        where: { deviceTokenHash: tokenHash },
+        include: { restaurant: { select: { status: true, deletedAt: true } }, branch: { select: { name: true, status: true } } }
+      })
+    );
+
+    if (!deviceWithRestaurant) return 'NOT_FOUND';
+    const { restaurant, branch: foundBranch, ...foundDevice } = deviceWithRestaurant;
+    const device = foundDevice;
+    const branchOfDevice = foundBranch;
+
+    if (device.status === 'REVOKED') {
+      this.deny('unauthorized', 'DEVICE_REVOKED', 'This device has been revoked. Contact your platform administrator.');
+    }
+    if (device.status !== 'ACTIVE') {
+      this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Invalid or inactive device credential');
+    }
+
+    // Suspending a restaurant used to flip a database flag nothing downstream checked.
+    if (restaurant.deletedAt !== null || restaurant.status !== 'ACTIVE') {
+      if (restaurant.status === 'SUSPENDED') {
+        this.deny('forbidden', 'RESTAURANT_SUSPENDED', 'This restaurant account is suspended. Please contact your platform administrator.');
+      }
+      this.deny('forbidden', 'RESTAURANT_INACTIVE', 'This restaurant account is no longer active.');
+    }
+
+    // Restaurant.status and Subscription.status are independent - a restaurant can
+    // stay ACTIVE while its subscription lapses, and that must block terminals too.
+    // A restaurant may hold one active subscription per product family (a Restaurant plan plus a
+    // separate Kiosk plan), so every active subscription is considered, not just the newest one.
+    const subscriptions = await this.prisma.runAsPlatform((tx) =>
+      tx.subscription.findMany({
+        where: {
+          restaurantId: device.restaurantId,
+          status: { in: ['ACTIVE', 'TRIAL'] },
+          expiresAt: { gt: new Date() }
+        },
+        select: { id: true }
+      })
+    );
+    if (subscriptions.length === 0) {
+      this.deny('forbidden', 'SUBSCRIPTION_INACTIVE', 'This restaurant has no active subscription. Please contact your platform administrator.');
+    }
+
+    // Restaurant Admin is one POS_ADMIN device for both product families. Activation
+    // accepts either admin entitlement; subsequent calls must use the same contract.
+    // Keep the actual app rows distinct so kiosk access never enables POS-only modules.
+    const entitledApps = device.type === 'POS_ADMIN' ? ['POS_ADMIN', 'KIOSK_ADMIN', 'QR_ORDERING'] as const : [device.type];
+    const entitlements = await this.prisma.runAsPlatform((tx) =>
+      tx.applicationEntitlement.findMany({
+        where: { subscriptionId: { in: subscriptions.map((sub) => sub.id) }, appCode: { in: [...entitledApps] }, enabled: true },
+        select: { appCode: true }
+      })
+    );
+    if (!entitlements.length) {
+      const appName = device.type === 'POS_ADMIN' ? 'Management console (POS_ADMIN, KIOSK_ADMIN or QR_ORDERING)' : device.type;
+      this.deny('forbidden', 'APP_DISABLED', `${appName} is not enabled for this restaurant. Please contact your platform administrator.`);
+    }
+
+    const enabledApps = entitlements.map(row => row.appCode);
+    if (ttl > 0 && versionAtStart === invalidationVersion) DEVICE_AUTH_CACHE.set(tokenHash, { at: Date.now(), device, branch: branchOfDevice, enabledApps });
+    return { device, branch: branchOfDevice, enabledApps };
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     // Express decodes route parameters and accepts trailing slashes. Match that interpretation
@@ -73,85 +147,38 @@ export class DeviceAuthGuard implements CanActivate {
     let authorizationPath: string;
     try { authorizationPath = decodeURIComponent((request.originalUrl ?? request.url ?? '').split('?')[0]).replace(/\/+$/, ''); }
     catch { throw new ForbiddenException('Invalid request path'); }
-    const token = this.extractBearerToken(request);
-    if (!token) {
+    const candidates = extractDeviceTokenCandidates(request);
+    if (candidates.length === 0) {
       this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Missing device credential');
     }
 
-    const tokenHash = hashOpaqueToken(token as string);
     subscribeToInvalidations(this.bus);
     const versionAtStart = invalidationVersion;
     const ttl = authCacheMs();
-    const hit = ttl > 0 ? DEVICE_AUTH_CACHE.get(tokenHash) : undefined;
-    let verdict: { device: any; branch: any; enabledApps: string[] } | null = hit && Date.now() - hit.at < ttl ? hit : null;
-    if (!verdict) {
-      const deviceWithRestaurant = await this.prisma.runAsPlatform((tx) =>
-        tx.device.findUnique({
-          where: { deviceTokenHash: tokenHash },
-          include: { restaurant: { select: { status: true, deletedAt: true } }, branch: { select: { name: true, status: true } } }
-        })
-      );
 
-      if (!deviceWithRestaurant) {
-        this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Invalid device credential');
+    // Which device type is making this request is exactly what we're trying to find out, so every
+    // candidate credential (the header, the legacy cookie, each per-device-type cookie) is tried by
+    // hash in turn; the first that resolves to a real, usable device wins.
+    let verdict: { device: any; branch: any; enabledApps: string[] } | null = null;
+    let winningToken: string | null = null;
+    for (const candidate of candidates) {
+      const tokenHash = hashOpaqueToken(candidate);
+      const hit = ttl > 0 ? DEVICE_AUTH_CACHE.get(tokenHash) : undefined;
+      if (hit && Date.now() - hit.at < ttl) {
+        verdict = hit;
+        winningToken = candidate;
+        break;
       }
-      const { restaurant, branch: foundBranch, ...foundDevice } = deviceWithRestaurant!;
-      const device = foundDevice;
-      const branchOfDevice = foundBranch;
-
-      if (device.status === 'REVOKED') {
-        this.deny('unauthorized', 'DEVICE_REVOKED', 'This device has been revoked. Contact your platform administrator.');
-      }
-      if (device.status !== 'ACTIVE') {
-        this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Invalid or inactive device credential');
-      }
-
-      // Suspending a restaurant used to flip a database flag nothing downstream checked.
-      if (restaurant.deletedAt !== null || restaurant.status !== 'ACTIVE') {
-        if (restaurant.status === 'SUSPENDED') {
-          this.deny('forbidden', 'RESTAURANT_SUSPENDED', 'This restaurant account is suspended. Please contact your platform administrator.');
-        }
-        this.deny('forbidden', 'RESTAURANT_INACTIVE', 'This restaurant account is no longer active.');
-      }
-
-      // Restaurant.status and Subscription.status are independent - a restaurant can
-      // stay ACTIVE while its subscription lapses, and that must block terminals too.
-      // A restaurant may hold one active subscription per product family (a Restaurant plan plus a
-      // separate Kiosk plan), so every active subscription is considered, not just the newest one.
-      const subscriptions = await this.prisma.runAsPlatform((tx) =>
-        tx.subscription.findMany({
-          where: {
-            restaurantId: device.restaurantId,
-            status: { in: ['ACTIVE', 'TRIAL'] },
-            expiresAt: { gt: new Date() }
-          },
-          select: { id: true }
-        })
-      );
-      if (subscriptions.length === 0) {
-        this.deny('forbidden', 'SUBSCRIPTION_INACTIVE', 'This restaurant has no active subscription. Please contact your platform administrator.');
-      }
-
-      // Restaurant Admin is one POS_ADMIN device for both product families. Activation
-      // accepts either admin entitlement; subsequent calls must use the same contract.
-      // Keep the actual app rows distinct so kiosk access never enables POS-only modules.
-      const entitledApps = device.type === 'POS_ADMIN' ? ['POS_ADMIN', 'KIOSK_ADMIN', 'QR_ORDERING'] as const : [device.type];
-      const entitlements = await this.prisma.runAsPlatform((tx) =>
-        tx.applicationEntitlement.findMany({
-          where: { subscriptionId: { in: subscriptions.map((sub) => sub.id) }, appCode: { in: [...entitledApps] }, enabled: true },
-          select: { appCode: true }
-        })
-      );
-      if (!entitlements.length) {
-        const appName = device.type === 'POS_ADMIN' ? 'Management console (POS_ADMIN, KIOSK_ADMIN or QR_ORDERING)' : device.type;
-        this.deny('forbidden', 'APP_DISABLED', `${appName} is not enabled for this restaurant. Please contact your platform administrator.`);
-      }
-
-      const enabledApps = entitlements.map(row => row.appCode);
-      if (ttl > 0 && versionAtStart === invalidationVersion) DEVICE_AUTH_CACHE.set(tokenHash, { at: Date.now(), device, branch: branchOfDevice, enabledApps });
-      verdict = { device, branch: branchOfDevice, enabledApps };
-
+      const resolved = await this.resolveVerdict(tokenHash, versionAtStart, ttl);
+      if (resolved === 'NOT_FOUND') continue;
+      verdict = resolved;
+      winningToken = candidate;
+      break;
     }
+    if (!verdict) {
+      this.deny('unauthorized', 'INVALID_DEVICE_CREDENTIAL', 'Invalid device credential');
+    }
+    (request as Request & { deviceToken?: string }).deviceToken = winningToken ?? undefined;
     const device = verdict!.device;
     const branch = verdict!.branch;
 
@@ -258,11 +285,5 @@ export class DeviceAuthGuard implements CanActivate {
     }
     (request as Request & { device: Device }).device = scopedDevice as Device;
     return true;
-  }
-
-  private extractBearerToken(request: Request): string | null {
-    const header = request.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) return null;
-    return header.slice('Bearer '.length).trim() || null;
   }
 }

@@ -383,8 +383,20 @@ export const PosCart: React.FC = () => {
         )}
       </div>
 
-      {/* Footer: one total, one dominant action. */}
+      {/* Footer: one total, one dominant action — with the breakdown behind it visible, not
+          hidden until the final payment dialog (POS audit "what can be better" #2). */}
       <div className="px-4 pt-2.5 pb-2 border-t border-jaman-border shrink-0 space-y-2 bg-white rounded-b-2xl">
+        {hasItems && (
+          <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 leading-tight">
+            <span>
+              Subtotal ₹{cart.subtotal}
+              {cart.discountAmount > 0 && <span> · Discount −₹{cart.discountAmount}</span>}
+              {cart.taxAmount > 0 && <span> · Tax ₹{cart.taxAmount}</span>}
+            </span>
+            <span className="font-bold text-jaman-navy">Total ₹{cart.totalPayable}</span>
+          </div>
+        )}
+
         {cart.discountAmount > 0 && (
           <div className="flex items-center justify-end gap-2 text-xs text-slate-500">
             {(

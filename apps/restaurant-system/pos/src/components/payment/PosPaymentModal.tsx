@@ -190,8 +190,16 @@ export const PosPaymentModal: React.FC = () => {
   // channel actually allocated money must be confirmed before settlement.
   const upiPortion = Number(allocations.UPI) || 0;
   const cardPortion = Number(allocations.CARD) || 0;
+  // POS audit Phase 2 #2: the reference field was labelled "(optional)" and, left blank,
+  // silently recorded a system-generated txnRef as if it were the bank/terminal's own
+  // reference -- proving nothing actually happened at the terminal. Required now, same as the
+  // Mark Paid checkbox above it, whenever UPI or card actually has money allocated.
+  const hasManualReference = manualReference.trim().length > 0;
   const isReadyToSettle =
-    isFullyAllocated && (upiPortion === 0 || upiConfirmed) && (cardPortion === 0 || cardConfirmed);
+    isFullyAllocated &&
+    (upiPortion === 0 || upiConfirmed) &&
+    (cardPortion === 0 || cardConfirmed) &&
+    ((upiPortion === 0 && cardPortion === 0) || hasManualReference);
 
   // Cash change calculation
   const cashPortion = Number(allocations.CASH) || 0;
@@ -424,6 +432,22 @@ export const PosPaymentModal: React.FC = () => {
       return;
     }
 
+    // POS audit Phase 2 #1: this used to be a dismissible banner only -- nothing actually
+    // stopped the settlement, so cash was recorded with no shift open (₹6,074 in testing).
+    // Enforced here, at the real submission path, not only in the UI hint above.
+    if (cashPortion > 0 && !ShiftRepository.getActiveShift()) {
+      setErrorMessage('Open a cash shift before collecting cash — go to Shift & Cash.');
+      return;
+    }
+
+    // POS audit Phase 2 #2: enforced here too, not only via the settle button's disabled
+    // state -- a blank reference used to silently settle with a fabricated txnRef standing
+    // in for it, proving nothing actually happened at the bank or card terminal.
+    if ((upiPortion > 0 || cardPortion > 0) && !hasManualReference) {
+      setErrorMessage('Enter the UPI transaction ID or card approval reference before settling.');
+      return;
+    }
+
     // Determine final payment method type
     const activeEntries = (Object.entries(allocations) as [PaymentChannel, number][]).filter(
       ([, amt]) => amt > 0
@@ -500,7 +524,10 @@ export const PosPaymentModal: React.FC = () => {
         cashPortion > 0 ? cashReceived : undefined,
         txnRef,
         splits,
-        upiPortion > 0 || cardPortion > 0 ? { kind: 'CASHIER_CONFIRMED', actor, at: new Date().toISOString(), reference: manualReference.trim() || txnRef } : undefined
+        // POS audit Phase 2 #2: reference is required (hasManualReference is checked above,
+        // both for the settle button's disabled state and in handleSettle itself) -- never
+        // falls back to the system-generated txnRef standing in for a real bank/terminal one.
+        upiPortion > 0 || cardPortion > 0 ? { kind: 'CASHIER_CONFIRMED', actor, at: new Date().toISOString(), reference: manualReference.trim() } : undefined
       );
 
       if (!res) {
@@ -583,7 +610,9 @@ export const PosPaymentModal: React.FC = () => {
             </div>
           </div>
 
-          {totalPayable > 0 && !ShiftRepository.getActiveShift() && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm"><p>Open a shift before collecting cash. Your current order will stay saved in the cart.</p><button type="button" className="min-h-11 font-bold underline" onClick={() => {setIsPaymentOpen(false); setActiveTab('SHIFTS');}}>Open Shift & Cash</button></div>}
+          {/* POS audit Phase 4 #2: scoped to cash specifically -- a pure UPI/card bill has no reason
+              to tell a cashier to go open a cash drawer shift. */}
+          {cashPortion > 0 && !ShiftRepository.getActiveShift() && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm"><p>Open a shift before collecting cash. Your current order will stay saved in the cart.</p><button type="button" className="min-h-11 font-bold underline" onClick={() => {setIsPaymentOpen(false); setActiveTab('SHIFTS');}}>Open Shift & Cash</button></div>}
           {/* Allocation Status Pill */}
           <div className="flex items-center gap-3">
             <div
@@ -1226,8 +1255,14 @@ export const PosPaymentModal: React.FC = () => {
             </div>
 
             {/* PRIMARY SETTLEMENT BUTTON */}
-            {(upiPortion > 0 || cardPortion > 0) && <label className="block text-sm font-semibold text-jaman-navy mb-3">Bank / terminal reference (optional)<input aria-label="Bank or terminal payment reference" value={manualReference} maxLength={128} onChange={e => setManualReference(e.target.value)} className="block w-full min-h-11 border border-jaman-border rounded-xl px-3 mt-1" placeholder="UPI transaction ID or card approval reference"/><span className="block text-xs text-slate-600 mt-1">Confirm receipt on the merchant bank or card terminal. This records your acknowledgement; it is not gateway verification.</span></label>}
-            <div className="space-y-2">
+            {(upiPortion > 0 || cardPortion > 0) && <label className="block text-sm font-semibold text-jaman-navy mb-3">Bank / terminal reference *<input aria-label="Bank or terminal payment reference" required value={manualReference} maxLength={128} onChange={e => setManualReference(e.target.value)} className="block w-full min-h-11 border border-jaman-border rounded-xl px-3 mt-1" placeholder="UPI transaction ID or card approval reference (required)"/><span className="block text-xs text-slate-600 mt-1">Confirm receipt on the merchant bank or card terminal. This records your acknowledgement; it is not gateway verification.</span></label>}
+            {/* POS audit Phase 4 #1: this whole form lives inside one scrollable region (the
+                fieldset below has the only overflow-y-auto), with no fixed footer -- on a
+                shorter viewport ("a standard laptop height") the primary action could scroll
+                below the fold entirely. Sticking just this block to the bottom of that
+                scrollable area keeps Confirm & Settle reachable without scrolling, without
+                restructuring the surrounding grid layout. */}
+            <div className="space-y-2 sticky bottom-0 bg-white pt-2 -mx-1 px-1 border-t border-jaman-border/60">
               <button
                 type="button"
                 onClick={handleSettle}
@@ -1251,9 +1286,19 @@ export const PosPaymentModal: React.FC = () => {
 
               <span className="text-[10px] text-slate-500 text-center block">
                 {isFullyAllocated && !isReadyToSettle
-                  ? `Confirm ${upiPortion > 0 && !upiConfirmed ? 'UPI' : ''}${
-                      upiPortion > 0 && !upiConfirmed && cardPortion > 0 && !cardConfirmed ? ' & ' : ''
-                    }${cardPortion > 0 && !cardConfirmed ? 'Card' : ''} payment above before settling.`
+                  ? (() => {
+                      const needsConfirm = (upiPortion > 0 && !upiConfirmed) || (cardPortion > 0 && !cardConfirmed);
+                      const confirmLabel = `${upiPortion > 0 && !upiConfirmed ? 'UPI' : ''}${
+                        upiPortion > 0 && !upiConfirmed && cardPortion > 0 && !cardConfirmed ? ' & ' : ''
+                      }${cardPortion > 0 && !cardConfirmed ? 'Card' : ''}`;
+                      // POS audit Phase 2 #2: this used to only ever mention the Mark
+                      // Paid checkbox, so once that was ticked the button stayed
+                      // disabled with no visible reason -- the blank reference field
+                      // was a silent, separate requirement.
+                      if (needsConfirm && !hasManualReference) return `Confirm ${confirmLabel} payment and enter its reference above before settling.`;
+                      if (needsConfirm) return `Confirm ${confirmLabel} payment above before settling.`;
+                      return 'Enter the UPI/card reference above before settling.';
+                    })()
                   : 'Settles bill, queues 80mm thermal receipt, and updates active cashier shift ledger.'}
               </span>
             </div>

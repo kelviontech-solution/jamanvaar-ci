@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, onAppResume } from '@jamanvaar/sync';
-import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements, pushDeviceBackup } from '../cloud/cloudClient';
+import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements, pushDeviceBackup, primeDeviceToken } from '../cloud/cloudClient';
 import { db } from '@jamanvaar/database';
 
 /**
@@ -27,6 +27,11 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
       InventoryLedgerSync.configureTransport(null);
       return;
     }
+    // POS audit Phase 1 #3: migrates an already-activated device's legacy localStorage token to
+    // the httpOnly cookie, or recovers a new-style activation's token into memory after a
+    // reload (see cloudClient.ts/device_cloud_client.ts). Fire-and-forget: every sync path
+    // below already tolerates the token being briefly unavailable in memory.
+    void primeDeviceToken();
     SyncOutboxEngine.configureTransport({ push: pushOrderSync, pull: pullOrderSync, leaseNumbers: leaseNumberBlock, deviceId: () => localStorage.getItem('jamanvaar_pos_device_id') });
     EntitySyncEngine.configureTransport({ push: pushEntitySync, pull: pullEntitySync });
     InventoryLedgerSync.configureTransport({ push: pushInventoryMovements, pull: pullInventoryMovements });

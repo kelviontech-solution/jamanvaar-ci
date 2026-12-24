@@ -135,6 +135,29 @@ describe('License certificate verification (ENT-001 / SEC-002)', () => {
     expect(updated.validUntil).toBe(expiresAt);
     expect(LicenseRepository.getLicense().validUntil).toBe(expiresAt);
   });
+
+  // POS audit Phase 1 #5: a real terminal's Settings > Subscription & License screen was
+  // found showing another restaurant's name, a sample licence key and a ₹7,000 PRO tier --
+  // the shipped seed default in db.ts, never overwritten because nothing in the ordinary
+  // online activation/sync path calls setVerifiedLicense. The UI fix (PosSettingsView.tsx)
+  // treats a missing verifiedAt as "never confirmed real" and shows an unverified banner
+  // instead of presenting the placeholder as fact. This pins the invariant that fix relies
+  // on: verifiedAt must stay the one reliable "this was actually checked" signal, so it is
+  // never set by anything except a verified write.
+  it('activatePlan (the unverified test/dealer setter) does not set verifiedAt', () => {
+    const updated = LicenseRepository.activatePlan('PRO');
+    expect(updated.verifiedAt).toBeUndefined();
+  });
+
+  it('setVerifiedLicense always sets verifiedAt, so UI can trust its presence', () => {
+    LicenseRepository.activatePlan('CORE');
+    const updated = LicenseRepository.setVerifiedLicense(
+      { tier: 'PRO', entitlements: { captainApp: true, qrTableOrdering: true, posTerminal: true } as any, expiresAt: new Date(Date.now() + 1000).toISOString() },
+      { source: 'cloud-sync' }
+    );
+    expect(updated.verifiedAt).toBeTruthy();
+    expect(updated.verificationSource).toBe('cloud-sync');
+  });
 });
 
 describe('clock rollback guard (F-06)', () => {

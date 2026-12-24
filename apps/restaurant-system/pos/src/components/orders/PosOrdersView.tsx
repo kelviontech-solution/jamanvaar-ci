@@ -436,6 +436,17 @@ export const PosOrdersView: React.FC = () => {
                       >
                         {order.orderStatus}
                       </span>
+                      {/* POS audit Phase 2 #3: orderStatus flips to COMPLETED the moment payment
+                          settles, regardless of whether the kitchen has actually finished the
+                          dishes -- paymentStatus and kitchen progress are genuinely separate
+                          facts the single badge above was hiding. Shown only when they disagree,
+                          so the common case (both actually done) stays uncluttered. */}
+                      {order.orderStatus === 'COMPLETED' &&
+                        order.items.some((it) => it.kitchenStatus === 'PENDING' || it.kitchenStatus === 'PREPARING') && (
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full inline-block bg-amber-100 text-amber-800 mt-1">
+                            Kitchen: preparing
+                          </span>
+                        )}
                     </div>
 
                     {isPendingOnlineQr && <p className="text-xs font-bold text-amber-700">Online payment pending — awaiting verification</p>}

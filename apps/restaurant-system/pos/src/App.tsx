@@ -34,6 +34,7 @@ import { PosInstantBillConfirmationModal } from './components/payment/PosInstant
 import { PosThermalReceiptModal } from './components/receipt/PosThermalReceiptModal';
 import { PosPrintQueueModal } from './components/receipt/PosPrintQueueModal';
 import { PosShiftModal } from './components/shift/PosShiftModal';
+import { PosStartOfDayModal } from './components/shift/PosStartOfDayModal';
 import { PosCashDrawerModal } from './components/shift/PosCashDrawerModal';
 import { PosChatbot } from './components/assistant/PosChatbot';
 import { ManagerOverrideModal } from './components/common/ManagerOverrideModal';
@@ -330,6 +331,7 @@ export const App: React.FC = () => {
       <PosThermalReceiptModal />
       <PosPrintQueueModal />
       <PosShiftModal />
+      <PosStartOfDayModal />
       <PosCashDrawerModal />
       <PosChatbot />
       <ManagerOverrideModal />

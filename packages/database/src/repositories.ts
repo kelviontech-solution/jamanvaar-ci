@@ -2451,6 +2451,12 @@ export class LicenseRepository {
 
     db.license = {
       ...db.license,
+      // POS audit Phase 1 #5: this is the UNVERIFIED setter -- verifiedAt/verificationSource
+      // must be cleared, not carried over from a previous real setVerifiedLicense() write,
+      // or a UI that trusts "verifiedAt present" as its only "this was actually checked"
+      // signal could keep showing a stale real-looking verification after this ran.
+      verifiedAt: undefined,
+      verificationSource: undefined,
       tier,
       planName: isPro ? 'JAMANVAAR PRO' : 'JAMANVAAR CORE',
       price: isPro ? 7000 : 5000,
