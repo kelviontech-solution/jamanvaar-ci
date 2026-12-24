@@ -26,7 +26,7 @@ export const PosCustomersView: React.FC = () => {
   const [editNotes, setEditNotes] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editPoints, setEditPoints] = useState('0');
-  const [editWhatsappConsent, setEditWhatsappConsent] = useState(true);
+  const [editWhatsappConsent, setEditWhatsappConsent] = useState(false);
   const [editEmailConsent, setEditEmailConsent] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -41,7 +41,7 @@ export const PosCustomersView: React.FC = () => {
     setEditNotes(detailCustomer?.notes || '');
     setEditTags(detailCustomer?.tags && detailCustomer.tags.length > 0 ? detailCustomer.tags : ['REGULAR']);
     setEditPoints(String(detailCustomer?.loyaltyPoints ?? 0));
-    setEditWhatsappConsent(detailCustomer?.marketingConsent?.whatsapp ?? true);
+    setEditWhatsappConsent(detailCustomer?.marketingConsent?.whatsapp ?? false);
     setEditEmailConsent(detailCustomer?.marketingConsent?.email ?? false);
     setDetailError('');
   }, [detailCustomer]);
@@ -70,7 +70,7 @@ export const PosCustomersView: React.FC = () => {
       if (!Number.isFinite(points) || points < 0) { setDetailError('Enter a valid loyalty points balance.'); return; }
     }
     const consentChanged =
-      editWhatsappConsent !== (detailCustomer.marketingConsent?.whatsapp ?? true) ||
+      editWhatsappConsent !== (detailCustomer.marketingConsent?.whatsapp ?? false) ||
       editEmailConsent !== (detailCustomer.marketingConsent?.email ?? false);
     CustomerRepository.updateCustomer(detailCustomer.phone, {
       name: editName.trim(),
@@ -411,11 +411,11 @@ export const PosCustomersView: React.FC = () => {
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 cursor-pointer">
                   <input type="checkbox" checked={editWhatsappConsent} onChange={(e) => setEditWhatsappConsent(e.target.checked)} />
-                  <span>OK to send WhatsApp marketing campaigns to this guest</span>
+                  <span>The guest agreed to WhatsApp offers</span>
                 </label>
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 cursor-pointer">
                   <input type="checkbox" checked={editEmailConsent} onChange={(e) => setEditEmailConsent(e.target.checked)} />
-                  <span>OK to send email marketing campaigns to this guest</span>
+                  <span>The guest agreed to email offers</span>
                 </label>
               </div>
 

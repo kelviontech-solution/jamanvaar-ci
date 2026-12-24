@@ -1267,7 +1267,9 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                       const msg = `Dear ${detailCustomer.name || 'Guest'}, happy birthday from team ${db.restaurant?.name || 'JAMANVAAR'}! 🎂 Enjoy a complimentary chef special dessert or 15% discount on your dine-in bill today!`;
                       handleSendWhatsApp(detailCustomer.phone, detailCustomer.name || 'Guest', msg);
                     }}
-                    className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-400 text-jaman-navy font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                    disabled={detailCustomer.marketingConsent?.whatsapp !== true}
+                    title={detailCustomer.marketingConsent?.whatsapp === true ? undefined : 'This guest has not agreed to WhatsApp offers'}
+                    className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-400 text-jaman-navy font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span>Birthday 15% Offer</span>
                   </button>
@@ -1287,7 +1289,9 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                       const msg = `Dear ${detailCustomer.name || 'Guest'}, we missed you at ${db.restaurant?.name || 'JAMANVAAR'}! Reserve your favorite table this weekend and savor our signature dishes.`;
                       handleSendWhatsApp(detailCustomer.phone, detailCustomer.name || 'Guest', msg);
                     }}
-                    className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-400 text-jaman-navy font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                    disabled={detailCustomer.marketingConsent?.whatsapp !== true}
+                    title={detailCustomer.marketingConsent?.whatsapp === true ? undefined : 'This guest has not agreed to WhatsApp offers'}
+                    className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-400 text-jaman-navy font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span>We Miss You Re-engagement</span>
                   </button>

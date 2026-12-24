@@ -29,7 +29,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const [notes, setNotes] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>(['REGULAR']);
   const [loyaltyPoints, setLoyaltyPoints] = useState('50');
-  const [whatsappConsent, setWhatsappConsent] = useState(true);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [emailConsent, setEmailConsent] = useState(false);
   const [referredByCode, setReferredByCode] = useState('');
   const [formError, setFormError] = useState('');
@@ -47,7 +47,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setNotes(customerToEdit.notes || '');
       setSelectedTags(customerToEdit.tags && customerToEdit.tags.length > 0 ? customerToEdit.tags : ['REGULAR']);
       setLoyaltyPoints((customerToEdit.loyaltyPoints ?? 50).toString());
-      setWhatsappConsent(customerToEdit.marketingConsent?.whatsapp ?? true);
+      setWhatsappConsent(customerToEdit.marketingConsent?.whatsapp ?? false);
       setEmailConsent(customerToEdit.marketingConsent?.email ?? false);
     } else {
       setName('');
@@ -59,7 +59,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setNotes('');
       setSelectedTags(['REGULAR']);
       setLoyaltyPoints('50');
-      setWhatsappConsent(true);
+      setWhatsappConsent(false);
       setEmailConsent(false);
       setReferredByCode('');
     }
@@ -125,7 +125,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     // in the first place. Only recorded as changed when the checkbox is actually touched here, so
     // editing unrelated fields doesn't fabricate a new consent timestamp for a value nobody set.
     const consentChanged =
-      whatsappConsent !== (customerToEdit?.marketingConsent?.whatsapp ?? true) ||
+      whatsappConsent !== (customerToEdit?.marketingConsent?.whatsapp ?? false) ||
       emailConsent !== (customerToEdit?.marketingConsent?.email ?? false);
     const payload: Partial<CustomerAccount> = {
       name,
@@ -346,11 +346,11 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         <div className="space-y-1.5">
           <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 cursor-pointer">
             <input type="checkbox" checked={whatsappConsent} onChange={(e) => setWhatsappConsent(e.target.checked)} />
-            <span>OK to send WhatsApp marketing campaigns (offers, announcements) to this guest</span>
+            <span>The guest agreed to WhatsApp offers and announcements</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2.5 cursor-pointer">
             <input type="checkbox" checked={emailConsent} onChange={(e) => setEmailConsent(e.target.checked)} />
-            <span>OK to send email marketing campaigns to this guest</span>
+            <span>The guest agreed to email offers</span>
           </label>
         </div>
 

@@ -109,6 +109,9 @@ export class EodReportService {
       token: 0
     };
 
+    // Summed from what each bill really charged; restaurants use different rates, or none.
+    const gst = { taxable: 0, cgst: 0, sgst: 0, tax: 0, roundOff: 0, collected: 0 };
+
     const itemRankMap = new Map<string, { name: string; quantity: number; revenue: number }>();
     const categoryMap = new Map<string, number>();
     const captainMap = new Map<string, { orders: number; sales: number }>();
@@ -130,6 +133,14 @@ export class EodReportService {
 
       ordersSettled++;
       grossRevenue += o.subtotal || o.totalAmount;
+      const orderTax = o.taxAmount || 0;
+      gst.tax += orderTax;
+      gst.cgst += o.cgstAmount || 0;
+      gst.sgst += o.sgstAmount || 0;
+      gst.roundOff += o.roundOffAmount || 0;
+      gst.collected += o.totalAmount;
+      // Worked back from the total, so it is right whether GST was added on top or already in the price.
+      gst.taxable += o.totalAmount - orderTax - (o.roundOffAmount || 0) - (o.serviceChargeAmount || 0) - (o.tipAmount || 0);
       customersServed += o.guestCount || (o.items ? Math.max(1, Math.ceil(o.items.length / 2)) : 2);
 
       if (o.tableNumber) {
@@ -256,11 +267,12 @@ export class EodReportService {
     const avgBillValue = ordersSettled > 0 ? Math.round(netRevenue / ordersSettled) : 0;
 
     // GST Calculation
-    const taxableValue = Math.max(0, grossRevenue - (manualDiscount + loyaltyDiscount + couponDiscount));
-    const cgstAmount = Math.round(taxableValue * 0.025 * 100) / 100;
-    const sgstAmount = Math.round(taxableValue * 0.025 * 100) / 100;
-    const totalTax = cgstAmount + sgstAmount;
-    const roundOff = Math.round((taxableValue + totalTax - netRevenue) * 100) / 100;
+    const paise = (n: number) => Math.round(n * 100) / 100;
+    const taxableValue = paise(Math.max(0, gst.taxable));
+    const cgstAmount = paise(gst.cgst);
+    const sgstAmount = paise(gst.sgst);
+    const totalTax = paise(gst.tax);
+    const roundOff = paise(gst.roundOff);
 
     // Cash Drawer Reconciliation
     const cashSales = paymentCounts.cash.amount;
@@ -377,7 +389,7 @@ export class EodReportService {
         sgstAmount,
         totalTax,
         roundOff,
-        finalCollection: netRevenue
+        finalCollection: paise(gst.collected)
       },
 
       paymentSettlement: {

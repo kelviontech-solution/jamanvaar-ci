@@ -77,7 +77,7 @@ describe('New SaaS Modules: Invoices, Applications, Support, and Platform Settin
 
       expect(res.status).toBe(201);
       expect(res.body.invoiceNumber).toMatch(/^INV-\d{4}-\d{2}-\d{4,}$/);
-      expect(res.body.totalAmount).toBe(590000);
+      expect(res.body.totalAmount).toBe(500000); // no GSTIN is saved here, so no GST is charged
       expect(res.body.status).toBe('ISSUED');
       createdInvoiceId = res.body.id;
     });
@@ -93,7 +93,7 @@ describe('New SaaS Modules: Invoices, Applications, Support, and Platform Settin
 
     it('records a payment and transitions status to PAID when fully settled', async () => {
       const res = await authed('post', `/api/v1/invoices/${createdInvoiceId}/payments`).send({
-        amount: 590000,
+        amount: 500000,
         method: 'UPI',
         referenceNumber: 'TEST-UPI-REF-001',
         notes: 'Full payment via UPI BharatQR'
@@ -110,7 +110,7 @@ describe('New SaaS Modules: Invoices, Applications, Support, and Platform Settin
       expect(res.status).toBe(200);
       expect(res.body.totalInvoices).toBeGreaterThanOrEqual(1);
       expect(res.body.paidInvoices).toBeGreaterThanOrEqual(1);
-      expect(res.body.totalCollected).toBeGreaterThanOrEqual(5900);
+      expect(res.body.totalCollected).toBeGreaterThanOrEqual(5000);
     });
   });
 

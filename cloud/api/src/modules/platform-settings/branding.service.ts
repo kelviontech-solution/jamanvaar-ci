@@ -2,12 +2,24 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SETTING_DEFAULTS } from './setting-schemas';
 
-// security-audit critical #3: these ship as SETTING_DEFAULTS['platform.billing'] below and are
-// what seller() silently returns for any field an operator hasn't actually saved a value for --
-// format-valid (so nothing rejects them) but not a real bank account, IFSC or GSTIN. Printed on
-// every statutory invoice as if confirmed. sellerConfirmationStatus() compares against these so
-// the Billing page can warn loudly instead of an operator only noticing by accident.
-const PLACEHOLDER_BILLING_DEFAULTS = SETTING_DEFAULTS['platform.billing'] as Record<string, string>;
+// Made-up company, GSTIN and bank details that older versions shipped and seeded into the settings row.
+// They are treated as blank wherever they are still stored, so they can never be printed on an invoice.
+const OLD_PLACEHOLDERS: Record<string, string> = {
+  legalName: 'KELVIONTECH PRIVATE LIMITED',
+  address: 'Plot 42, Science City Road, Sola',
+  pincode: '380060',
+  gstin: '24AAACK7890F1ZT',
+  bankName: 'HDFC Bank Ltd',
+  bankAccountName: 'KELVIONTECH PRIVATE LIMITED',
+  bankAccountNumber: '50200088991122',
+  bankIfsc: 'HDFC0001234',
+  upiId: 'jamanvaar@hdfcbank'
+};
+/** The invented values belong together: a real HDFC customer's bank name alone is not a placeholder. */
+const withoutPlaceholders = (stored: Record<string, string>): Record<string, string> => {
+  const invented = stored.gstin === OLD_PLACEHOLDERS.gstin || stored.bankAccountNumber === OLD_PLACEHOLDERS.bankAccountNumber;
+  return invented ? Object.fromEntries(Object.entries(stored).filter(([k, v]) => OLD_PLACEHOLDERS[k] !== v)) : stored;
+};
 
 export interface SellerEntity {
   name: string;
@@ -64,7 +76,7 @@ export class BrandingService {
     // Repair the old shipped placeholder while preserving custom support contacts.
     if (['support@jamanvaar.app', 'support@kelviontech.in'].includes(branding.supportEmail?.trim().toLowerCase())) branding.supportEmail = 'kelviontech@gmail.com';
     if (branding.supportPhone?.replace(/\D/g, '') === '919876543210') branding.supportPhone = '';
-    const billing = { ...SETTING_DEFAULTS['platform.billing'], ...stored('platform.billing') } as Record<string, string>;
+    const billing = { ...SETTING_DEFAULTS['platform.billing'], ...withoutPlaceholders(stored('platform.billing')) } as Record<string, string>;
     const seller: SellerEntity = {
       name: billing.tradeName,
       legalName: billing.legalName,
@@ -98,20 +110,15 @@ export class BrandingService {
   }
 
   /**
-   * security-audit critical #3: whether the statutory fields on a real invoice (GSTIN, bank
-   * account, IFSC) are still the shipped placeholder values rather than ones an operator
-   * actually confirmed. Checked against the raw stored row, not the merged seller() result, so a
-   * field that was never saved at all (still exactly the placeholder) is distinguished from one
-   * that happens to be blank by choice.
+   * security-audit critical #3: which seller details are still missing, so the Billing page can say so.
+   * A blank GSTIN is listed because the owner has to decide it: unregistered sellers leave it blank, and
+   * their invoices then carry no GST.
    */
   async sellerConfirmationStatus(): Promise<{ confirmed: boolean; unconfirmedFields: string[] }> {
     const row = await this.prisma.platformDb.platformSetting.findUnique({ where: { key: 'platform.billing' } });
-    const stored = (row?.value as Record<string, string> | undefined) ?? {};
-    const CRITICAL_FIELDS = ['gstin', 'bankName', 'bankAccountNumber', 'bankIfsc'] as const;
-    const unconfirmedFields = CRITICAL_FIELDS.filter(
-      (field) => (stored[field] ?? PLACEHOLDER_BILLING_DEFAULTS[field]) === PLACEHOLDER_BILLING_DEFAULTS[field]
-    );
-    return { confirmed: unconfirmedFields.length === 0, unconfirmedFields };
+    const saved = withoutPlaceholders((row?.value as Record<string, string> | undefined) ?? {});
+    const unconfirmedFields = ['gstin', 'bankName', 'bankAccountNumber', 'bankIfsc'].filter((field) => !saved[field]);
+    return { confirmed: unconfirmedFields.every((f) => f === 'gstin'), unconfirmedFields };
   }
 
   /** Appended to every transactional email so a recipient always knows who to contact. */

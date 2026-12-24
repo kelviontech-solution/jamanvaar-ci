@@ -28,6 +28,9 @@ export interface ReceiptPdfInput {
   showTaxBreakup?: boolean;
 }
 
+/** Only a GST-registered restaurant that charged GST may call its bill a tax invoice (CGST Act s.31). */
+export const billTitle = (gstin: string | null | undefined, taxAmount: number): string => (!gstin?.trim() ? 'BILL' : taxAmount > 0 ? 'TAX INVOICE' : 'BILL OF SUPPLY');
+
 const rupees = (paise: number): string => `Rs. ${(paise / 100).toFixed(2)}`;
 
 /**
@@ -79,7 +82,7 @@ export function buildReceiptPdfBuffer(input: ReceiptPdfInput): Promise<Buffer> {
     doc.strokeColor(saffron).lineWidth(1.5).moveTo(50, doc.y).lineTo(545, doc.y).stroke();
     doc.moveDown(0.6);
 
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(navy).text('TAX INVOICE', { align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(navy).text(billTitle(input.gstin, input.taxAmount), { align: 'center' });
     doc.moveDown(0.6);
 
     doc.font('Helvetica').fontSize(10).fillColor(navy);
@@ -127,8 +130,9 @@ export function buildReceiptPdfBuffer(input: ReceiptPdfInput): Promise<Buffer> {
       doc.moveDown(bold ? 0.3 : 0.5);
     };
     totalsRow('Subtotal', rupees(input.subtotal));
-    if (input.showTaxBreakup !== false) { totalsRow('CGST', rupees(cgst)); totalsRow('SGST', rupees(sgst)); }
-    else totalsRow('Tax', rupees(input.taxAmount));
+    // A bill with no GST shows no tax rows at all.
+    if (input.taxAmount > 0 && input.showTaxBreakup !== false) { totalsRow('CGST', rupees(cgst)); totalsRow('SGST', rupees(sgst)); }
+    else if (input.taxAmount > 0) totalsRow('Tax', rupees(input.taxAmount));
     doc.moveDown(0.2);
     doc.strokeColor(saffron).lineWidth(1).moveTo(330, doc.y).lineTo(545, doc.y).stroke();
     doc.moveDown(0.3);

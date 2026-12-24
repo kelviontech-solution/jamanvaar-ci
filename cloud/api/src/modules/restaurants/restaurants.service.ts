@@ -151,6 +151,21 @@ export class RestaurantsService {
         }
       });
 
+      // Restaurant service is 5% GST (2.5% CGST + 2.5% SGST), added on top of menu prices. Seeded so a new
+      // restaurant's dishes are never sold untaxed by accident; the owner can change it under GST & Tax.
+      await tx.syncedEntity.create({
+        data: {
+          restaurantId: restaurant.id,
+          entityType: 'TAX_GROUP',
+          externalId: 'tax-gst-5',
+          payload: {
+            id: 'tax-gst-5', name: 'GST 5%', cgstPercent: 2.5, sgstPercent: 2.5, igstPercent: 5,
+            isInclusive: false, isActive: true, isDefault: true, updatedAt: new Date().toISOString()
+          },
+          syncVersion: 1
+        }
+      });
+
       // SEC-001 fix: a PENDING_ACTIVATION owner can no longer set their password with
       // just restaurantId + email. A one-time invitation token is minted here, its hash
       // stored on the User row, and the plaintext returned exactly once (never persisted,

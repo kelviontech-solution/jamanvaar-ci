@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { BrandingService } from '../src/modules/platform-settings/branding.service';
 import { EmailService } from '../src/modules/notifications/email.service';
 
 /**
@@ -38,6 +39,8 @@ describe('Platform branding and billing details are used (BUG-092)', () => {
 
     const rest = await api('post', '/api/v1/restaurants').send({ name: `TEST Brand ${stamp}`, ownerName: 'Owner', ownerEmail: `brand-${stamp}@test.example.com`, state: 'Gujarat' });
     restaurantId = rest.body.restaurant.id;
+    // GST is charged only by a registered seller, so the invoice under test needs a GSTIN in place first.
+    await setting('platform.billing', { state: 'Gujarat', gstin: '24AABCA1234F1Z5' });
     const inv = await api('post', '/api/v1/invoices').send({
       restaurantId, amount: 1000000, dueDate: new Date(Date.now() + 7 * 86400000).toISOString(),
       billingPeriodStart: new Date().toISOString(), billingPeriodEnd: new Date(Date.now() + 30 * 86400000).toISOString()
@@ -56,6 +59,26 @@ describe('Platform branding and billing details are used (BUG-092)', () => {
     await prisma.runAsPlatform((tx) => tx.restaurant.deleteMany({ where: { id: restaurantId } }));
     await prisma.platformUser.deleteMany({ where: { email: adminEmail } });
     await app.close();
+  });
+
+  it('an unregistered seller charges no GST, and the old made-up company details never print', async () => {
+    // What production still has stored: the invented identity older versions seeded.
+    const invented = {
+      tradeName: 'JAMANVAAR SaaS Platform', legalName: 'KELVIONTECH PRIVATE LIMITED', address: 'Plot 42, Science City Road, Sola', city: 'Ahmedabad',
+      state: 'Gujarat', country: 'India', pincode: '380060', gstin: '24AAACK7890F1ZT', sacCode: '997331', sacDescription: 'SaaS', bankName: 'HDFC Bank Ltd',
+      bankAccountName: 'KELVIONTECH PRIVATE LIMITED', bankAccountNumber: '50200088991122', bankIfsc: 'HDFC0001234', upiId: 'jamanvaar@hdfcbank', billingEmail: ''
+    };
+    await prisma.runAsPlatform((tx) => tx.platformSetting.update({ where: { key: 'platform.billing' }, data: { value: invented } }));
+    app.get(BrandingService).invalidate();
+    const res = await api('post', '/api/v1/invoices').send({
+      restaurantId, amount: 1000000, dueDate: new Date(Date.now() + 7 * 86400000).toISOString(),
+      billingPeriodStart: new Date().toISOString(), billingPeriodEnd: new Date(Date.now() + 30 * 86400000).toISOString()
+    });
+    expect(res.body).toMatchObject({ taxAmount: 0, totalAmount: 1000000 });
+    expect(res.body.taxBreakup).toMatchObject({ cgst: 0, sgst: 0, igst: 0 });
+    expect(res.body.seller).toMatchObject({ legalName: 'Kelviontech', address: '', gstin: '', bankAccountNumber: '', bankIfsc: '', upiId: '' });
+    // The invoice issued earlier with 18% keeps the tax it was issued with.
+    expect((await invoice()).taxBreakup).toMatchObject({ taxAmount: 180000, cgst: 90000, sgst: 90000 });
   });
 
   it('the seller on an invoice and its receipt comes from Platform Settings', async () => {

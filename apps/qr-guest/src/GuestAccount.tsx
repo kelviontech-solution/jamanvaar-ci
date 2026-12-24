@@ -1,3 +1,4 @@
+import { PrivacyNote } from './PrivacyNote';
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '../../../packages/ui/src/useDialogFocus';
 import { QrApi } from './api';
@@ -32,6 +33,7 @@ export function GuestAccount({ source, session, onClose }: { source: { kind: 'si
         <p className="ga-intro">Sign in with your mobile number to keep your details and use your restaurant points. Ordering as a guest is always available.</p>
         {account.verificationAvailable ? <form onSubmit={e => { e.preventDefault(); void run(async () => { if (sent) { const value = await call<LoyaltyAccount>('/verify', 'POST', { code }); if (alive.current) { accept(value); setCode(''); setNotice('You are signed in. Add your name below to complete your profile.'); } } else { await call('/send-code', 'POST', { phone }); if (alive.current) { setSent(true); setRetryAt(Date.now() + 60000); } } }); }}>
           {!sent ? <label>Mobile number<input type="tel" autoComplete="tel" inputMode="tel" maxLength={20} required value={phone} disabled={busy} onChange={e => setPhone(e.target.value)} placeholder="Your 10-digit mobile number" /></label> : <><p className="ga-hint">Enter the 6-digit code sent to the number ending {phone.replace(/\D/g, '').slice(-4)}. The code expires in 10 minutes.</p><label>Verification code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></label></>}
+          {!sent && <PrivacyNote purpose="signing you in and your loyalty points" />}
           <button className="ga-primary" type="submit" disabled={busy || (!sent ? !phone.trim() : code.length !== 6)}>{busy ? 'Please wait…' : sent ? 'Verify & sign in' : 'Send login code'}</button>
           {sent && <div className="ga-inline-actions"><button type="button" disabled={busy || cooldown > 0} onClick={() => void run(async () => { await call('/send-code', 'POST', { phone }); if (alive.current) { setCode(''); setRetryAt(Date.now() + 60000); setNotice('A new code was sent. Use the latest code.'); } })}>{cooldown ? `Resend in ${cooldown}s` : 'Resend code'}</button><button type="button" disabled={busy} onClick={() => { setSent(false); setCode(''); setError(''); }}>Change number</button></div>}
         </form> : <p className="ga-hint" role="status">Customer phone login is not available for this restaurant yet. You can still browse and order as a guest.</p>}

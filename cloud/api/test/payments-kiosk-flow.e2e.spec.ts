@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, admitPaidKioskOrder } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, admitPaidKioskOrder, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 
@@ -65,6 +65,7 @@ describe('Kiosk QR payment flow: QR, fulfilment, attention, refunds, statement, 
       name: `TEST Kiosk Flow ${Date.now()}`, ownerName: 'Flow Owner', ownerEmail: `kflow-owner-${Date.now()}@test.example.com`
     });
     restaurantId = restaurantRes.body.restaurant.id;
+    await removeDefaultGst(prisma, restaurantId);
     const planRes = await authed('post', '/api/v1/plans', platformToken).send({
       tier: 'PRO', name: `TEST Kflow Plan ${Date.now()}`, priceMonthly: 700000, maxBranches: 3, maxDevices: 20, maxUsers: 20, entitlements: { selfOrderKiosk: true }
     });

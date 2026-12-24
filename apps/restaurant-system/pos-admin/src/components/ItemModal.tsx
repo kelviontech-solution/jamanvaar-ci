@@ -5,6 +5,7 @@ import { CachedImg, Modal, Button, VirtualKeyboard, type VirtualKeyboardLanguage
 import { MenuRepository, FOOD_IMAGE_LIBRARY, AuditRepository, db, KioskDisplaySettingsRepository, safeMenuImage } from '@jamanvaar/database';
 import { Image as ImageIcon, Sliders, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { GroupEditor } from './menu/MenuOptionsModule';
+import { GST_RATES, groupRate, readGstSettings, taxGroupIdForRate } from './gst/gstSettings';
 import { quantitySanityIssue } from './RecipeModal';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 import { useEditConflictGuard } from '../hooks/useEditConflictGuard';
@@ -58,6 +59,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [groupsTick, setGroupsTick] = useState(0);
   void groupsTick;
   const [taxGroupId, setTaxGroupId] = useState('');
+  // '' = the restaurant's GST; 'rate:18' = a rate picked here; otherwise the group already on the dish.
+  const gst = readGstSettings();
+  const ownGroup = db.taxGroups.find((t) => t.id === taxGroupId && t.isActive);
+  const dishRate = taxGroupId.startsWith('rate:') ? taxGroupId.slice(5) : ownGroup && (!gst.configured || groupRate(ownGroup) !== gst.rate) ? String(groupRate(ownGroup)) : '';
+  const dishTaxGroupId = () => (dishRate !== '' ? taxGroupIdForRate(Number(dishRate)) : gst.configured ? taxGroupIdForRate(gst.rate) : undefined);
   const [sellOnQr, setSellOnQr] = useState(true);
   const [sortOrder, setSortOrder] = useState('');
   const [minQuantity, setMinQuantity] = useState('1');
@@ -132,8 +138,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setIsFeatured(false);
       // A new dish starts with NO customisations: the restaurant attaches the ones that belong to it.
       setModifierGroupIds([]);
-      const activeTax = db.taxGroups.filter((t) => t.isActive);
-      setTaxGroupId(activeTax.length === 1 ? activeTax[0].id : '');
+      setTaxGroupId('');
       setSellOnQr(true);
       setSortOrder('');
       setMinQuantity('1');
@@ -322,7 +327,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         isAvailable,
         isPopular,
         isFeatured,
-        taxGroupId: taxGroupId || undefined,
+        taxGroupId: dishTaxGroupId(),
         isQrOrderingEnabled: sellOnQr,
         ...(itemToEdit?.salesChannels ? { salesChannels: (sellOnQr ? Array.from(new Set([...itemToEdit.salesChannels, 'QR'])) : itemToEdit.salesChannels.filter((c) => c !== 'QR')) as MenuItem['salesChannels'] } : {}),
         minQuantity: minQ,
@@ -355,7 +360,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         isAvailable,
         isPopular,
         isFeatured,
-        taxGroupId: taxGroupId || undefined,
+        taxGroupId: dishTaxGroupId(),
         isQrOrderingEnabled: sellOnQr,
         minQuantity: minQ,
         maxQuantity: maxQ,
@@ -517,14 +522,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           <span className="text-xs font-bold text-slate-700">Tax, QR ordering &amp; rules</span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Tax group</label>
-              <select value={taxGroupId} onChange={(e) => setTaxGroupId(e.target.value)} className="w-full bg-white border border-jaman-border rounded-xl px-3 py-2 text-xs">
-                <option value="">No tax (0%)</option>
-                {db.taxGroups.filter((t) => t.isActive || t.id === taxGroupId).map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({t.igstPercent || t.cgstPercent + t.sgstPercent}%{t.isInclusive ? ', included in price' : ', added on top'})</option>
-                ))}
+              <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="item-gst">GST on this dish</label>
+              <select id="item-gst" value={dishRate} onChange={(e) => setTaxGroupId(e.target.value === '' ? '' : `rate:${e.target.value}`)} className="w-full bg-white border border-jaman-border rounded-xl px-3 py-2 text-xs">
+                <option value="">{gst.configured ? `Same as restaurant (${gst.rate}%)` : 'Same as restaurant (not set up)'}</option>
+                {[...new Set([...GST_RATES, ...(dishRate === '' ? [] : [Number(dishRate)])])].filter((r) => !gst.configured || r !== gst.rate).map((r) => <option key={r} value={r}>{r === 0 ? 'No GST (0%)' : `${r}% GST`}</option>)}
               </select>
-              {db.taxGroups.length === 0 && <p className="text-[11px] text-amber-600 mt-1">No tax groups yet. Add one under Menu → Customisations &amp; Tax.</p>}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Position in menu (lower shows first)</label>

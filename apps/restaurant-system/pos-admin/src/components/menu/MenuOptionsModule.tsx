@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ModifierGroup, ModifierOption, TaxGroup } from '@jamanvaar/types';
-import { db, ModifierAuthoring, TaxAuthoring, newAuthoringId } from '@jamanvaar/database';
+import type { ModifierGroup, ModifierOption } from '@jamanvaar/types';
+import { db, ModifierAuthoring, newAuthoringId } from '@jamanvaar/database';
 import { Plus, Trash2, Pencil, ArrowUp, ArrowDown, Send, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { fetchMenuDraftStatus, publishMenuToGuests, MenuPublishRefused, qrApi, type MenuDraftStatus } from '../../cloud/cloudClient';
 import { MenuSyncReview } from './MenuSyncReview';
@@ -174,43 +174,6 @@ export const GroupEditor: React.FC<{ group: ModifierGroup | null; onSaved: (g: M
   );
 };
 
-const TaxEditor: React.FC<{ tax: TaxGroup | null; onSaved: () => void; onCancel: () => void }> = ({ tax, onSaved, onCancel }) => {
-  const [name, setName] = useState(tax?.name ?? '');
-  const [total, setTotal] = useState(String(tax ? tax.igstPercent || tax.cgstPercent + tax.sgstPercent : 5));
-  const [inclusive, setInclusive] = useState(tax?.isInclusive ?? false);
-  const [active, setActive] = useState(tax?.isActive ?? true);
-  const [isDefault, setIsDefault] = useState(tax?.isDefault ?? false);
-  const [error, setError] = useState('');
-  const save = () => {
-    const pct = Number(total);
-    try {
-      TaxAuthoring.save({ id: tax?.id, name, cgstPercent: pct / 2, sgstPercent: pct / 2, igstPercent: pct, isInclusive: inclusive, isActive: active, isDefault });
-      onSaved();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save');
-    }
-  };
-  return (
-    <div className={`${card} space-y-3 border-brand`}>
-      <h3 className="text-sm font-bold text-jaman-navy">{tax ? `Edit "${tax.name}"` : 'New tax group'}</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="text-xs font-bold text-slate-600">Name<input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. GST 5%" /></label>
-        <label className="text-xs font-bold text-slate-600">Total GST %<input type="number" min={0} max={100} step="0.5" className={input} value={total} onChange={(e) => setTotal(e.target.value)} /></label>
-        <label className="text-xs font-bold text-slate-600 flex items-center gap-2"><input type="checkbox" checked={inclusive} onChange={(e) => setInclusive(e.target.checked)} /> Dish prices already include this tax</label>
-        <label className="text-xs font-bold text-slate-600 flex items-center gap-2"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> In use</label>
-        <label className="text-xs font-bold text-slate-600 flex items-center gap-2"><input type="checkbox" checked={isDefault} disabled={!active} onChange={(e) => setIsDefault(e.target.checked)} /> Default: charge this on dishes with no tax group</label>
-      </div>
-      <p className="text-[11px] text-slate-500">Split evenly into CGST and SGST on the bill. Only one group can be the default; choosing this one moves the default off the others.</p>
-      {error && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2">{error}</p>}
-      <div className="flex gap-2">
-        <button type="button" onClick={save} className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-bold">Save tax group</button>
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl border border-jaman-border text-sm font-bold">Cancel</button>
-      </div>
-    </div>
-  );
-};
-
-
 /** A branch may sell a dish at its own price, or not at all. Draft until published; the dish's normal price applies where nothing is set. */
 const BranchMenuPanel: React.FC<{ showToast: (m: string) => void; onChanged: () => void }> = ({ showToast, onChanged }) => {
   const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
@@ -272,12 +235,10 @@ const BranchMenuPanel: React.FC<{ showToast: (m: string) => void; onChanged: () 
 export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm }) => {
   const [tick, setTick] = useState(0);
   const [editingGroup, setEditingGroup] = useState<ModifierGroup | 'new' | null>(null);
-  const [editingTax, setEditingTax] = useState<TaxGroup | 'new' | null>(null);
   const bump = () => setTick((t) => t + 1);
   void tick;
 
   const groups = ModifierAuthoring.list();
-  const taxes = TaxAuthoring.list();
 
   const removeGroup = (g: ModifierGroup) => {
     const used = ModifierAuthoring.usedBy(g.id);
@@ -290,15 +251,12 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
       onConfirm: () => { ModifierAuthoring.remove(g.id); bump(); showToast(`"${g.name}" deleted.`); }
     });
   };
-  const removeTax = (t: TaxGroup) => {
-    try { TaxAuthoring.remove(t.id); bump(); showToast(`"${t.name}" deleted.`); } catch (e) { showToast(e instanceof Error ? e.message : 'Could not delete'); }
-  };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Customisations &amp; Tax</h1>
-        <p className="text-sm text-[#4A5568] mt-1">Choices guests can add to a dish (cheese, size, spice) and the tax each dish carries. Attach them to dishes in Menu &amp; Categories.</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Customisations</h1>
+        <p className="text-sm text-[#4A5568] mt-1">Choices guests can add to a dish, such as cheese, size or spice. Attach them to dishes in Menu &amp; Categories.</p>
       </div>
 
       <MenuPublishPanel showToast={showToast} changeTick={tick} />
@@ -334,28 +292,6 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
 
       <BranchMenuPanel showToast={showToast} onChanged={bump} />
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-jaman-navy">Tax groups</h2>
-          <button type="button" onClick={() => setEditingTax('new')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-jaman-navy text-white text-xs font-bold"><Plus className="w-3.5 h-3.5" /> New tax group</button>
-        </div>
-        {editingTax && (
-          <TaxEditor key={editingTax === 'new' ? 'new' : editingTax.id} tax={editingTax === 'new' ? null : editingTax} onCancel={() => setEditingTax(null)} onSaved={() => { setEditingTax(null); bump(); showToast('Tax group saved. Publish to apply it for guests.'); }} />
-        )}
-        {taxes.length === 0 && !editingTax && <p className={`${card} text-sm text-slate-500`}>No tax groups. Dishes are sold without tax until you add one.</p>}
-        {taxes.map((t) => (
-          <div key={t.id} className={`${card} flex flex-wrap items-center justify-between gap-3`}>
-            <div>
-              <p className="font-bold text-jaman-navy text-sm">{t.name} {t.isDefault && t.isActive && <span className="text-[11px] text-emerald-700">(default: dishes with no tax group)</span>} {!t.isActive && <span className="text-[11px] text-slate-500">(not in use)</span>}</p>
-              <p className="text-xs text-slate-500">{t.igstPercent || t.cgstPercent + t.sgstPercent}% · {t.isInclusive ? 'included in dish price' : 'added on top of dish price'} · {TaxAuthoring.usedBy(t.id).length} dish(es)</p>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setEditingTax(t)} className="p-2 rounded-lg border border-jaman-border"><Pencil className="w-4 h-4" /></button>
-              <button type="button" aria-label={`Delete ${t.name}`} onClick={() => removeTax(t)} className="p-2 rounded-lg border border-rose-200 text-rose-600"><Trash2 className="w-4 h-4" /></button>
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 };

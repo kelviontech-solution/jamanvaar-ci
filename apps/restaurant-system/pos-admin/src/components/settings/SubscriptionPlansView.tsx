@@ -4,7 +4,7 @@ import { printElement } from '@jamanvaar/ui';
 import { LicenseRepository } from '@jamanvaar/database';
 import { applyLicenseCertificate } from '@jamanvaar/business';
 import { PlanTier, CORE_PLAN_FEATURE_GROUPS, PRO_PLAN_FEATURE_GROUPS, countFeatures } from '@jamanvaar/types';
-import { isCloudConnected, isCloudLoggedIn, redeemActivationCode, cloudLogin, cloudSetInitialPassword, fetchEntitlements, applyEntitlementsToLicense, CloudApiError, type CloudEntitlementsResponse, fetchTenantBillingSummary, fetchTenantInvoices, fetchTenantReceipt, payTenantInvoice, type TenantBillingSummary, type TenantInvoice, type TenantReceipt } from '../../cloud/cloudClient';
+import { isCloudConnected, isCloudLoggedIn, redeemActivationCode, cloudLogin, cloudSetInitialPassword, fetchEntitlements, applyEntitlementsToLicense, CloudApiError, type CloudEntitlementsResponse, fetchTenantBillingSummary, fetchTenantInvoices, fetchTenantReceipt, payTenantInvoice, type TenantBillingSummary, type TenantInvoice, type TenantReceipt, type InvoiceSeller } from '../../cloud/cloudClient';
 import { CloudDeviceLoginsPanel } from './CloudDeviceLoginsPanel';
 import { MyTerminalsPanel } from './MyTerminalsPanel';
 import { Check, CheckCircle2, Sparkles, ChevronDown, ChevronUp, KeyRound, UtensilsCrossed, Banknote, LayoutGrid, ChefHat, Package, BarChart3, HardDrive, Printer, Users, Settings, Smartphone, QrCode, Network, Bot, Receipt, CreditCard, Clock, Building2, type LucideIcon, X } from 'lucide-react';
@@ -30,6 +30,10 @@ const FEATURE_GROUP_ICONS: Record<string, LucideIcon> = {
 
 const CORE_FEATURE_COUNT = countFeatures(CORE_PLAN_FEATURE_GROUPS);
 const PRO_FEATURE_COUNT = countFeatures(PRO_PLAN_FEATURE_GROUPS);
+
+/** The issuer's own details, never a hardcoded copy: whatever is not set up is left out. */
+const sellerPlace = (s?: InvoiceSeller) => [s?.address, s?.city, [s?.state, s?.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+const sellerIds = (s?: InvoiceSeller) => [s?.gstin && `GSTIN: ${s.gstin}`, s?.gstin && s.sacCode && `SAC: ${s.sacCode}`].filter(Boolean).join(' | ');
 
 interface SubscriptionPlansViewProps {
   showToast: (msg: string) => void;
@@ -895,7 +899,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
               </div>
               <h3 className="text-base font-bold text-jaman-navy">Cloud Subscription Login Required</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                To view statutory GST 18% invoices, download official payment receipts, and make subscription renewal payments, please sign in to your restaurant cloud account.
+                To view invoices, download official payment receipts, and make subscription renewal payments, please sign in to your restaurant cloud account.
               </p>
               <button
                 type="button"
@@ -933,7 +937,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                         {billingSummary?.subscription?.status || 'ACTIVE'}
                       </span>
                       <span className="text-xs text-slate-500 font-mono font-bold">
-                        ₹{(billingSummary?.subscription?.priceMonthly || 7000).toLocaleString('en-IN')}/mo + GST
+                        ₹{(billingSummary?.subscription?.priceMonthly || 7000).toLocaleString('en-IN')}/mo
                       </span>
                     </div>
                   </div>
@@ -981,9 +985,9 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
               <div className="bg-white rounded-2xl p-6 border border-jaman-border shadow-2xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div>
-                    <h3 className="text-sm font-bold text-jaman-navy">Statutory Tax Invoices & Receipts</h3>
+                    <h3 className="text-sm font-bold text-jaman-navy">Invoices & Receipts</h3>
                     <span className="text-[11px] text-slate-500">
-                      GST-compliant commercial tax invoices issued by KELVIONTECH PRIVATE LIMITED.
+                      Your JAMANVAAR subscription invoices and payment receipts.
                     </span>
                   </div>
                   <button
@@ -1031,7 +1035,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                               <td className="py-3 px-3 text-right font-mono font-bold text-jaman-navy">
                                 ₹{(inv.totalAmount / 100).toFixed(2)}
                                 <div className="text-[11px] text-slate-500 font-normal">
-                                  ₹{(inv.amount / 100).toFixed(2)} + GST
+                                  ₹{(inv.amount / 100).toFixed(2)}{inv.taxAmount > 0 ? ' + GST' : ''}
                                 </div>
                               </td>
                               <td className="py-3 px-3 text-slate-600 font-medium">
@@ -1126,7 +1130,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                 <div className="text-2xl font-bold text-jaman-navy font-mono mt-0.5">
                   ₹{(payModalInvoice.totalAmount / 100).toFixed(2)}
                 </div>
-                <div className="text-[11px] text-slate-500">Includes 18% statutory GST</div>
+                {payModalInvoice.taxAmount > 0 && <div className="text-[11px] text-slate-500">Includes ₹{(payModalInvoice.taxAmount / 100).toFixed(2)} GST</div>}
               </div>
               <span className="text-[11px] font-bold bg-amber-100 text-brand px-2.5 py-1 rounded-full">
                 {payModalInvoice.plan?.name || 'SaaS Renewal'}
@@ -1154,24 +1158,30 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                 </div>
               </div>
 
-              {payMethod === 'UPI' && (
+              {((payMethod === 'UPI' && !payModalInvoice.seller?.upiId) || (payMethod === 'BANK_TRANSFER' && !payModalInvoice.seller?.bankAccountNumber)) && (
+                <p role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                  These payment details are not set up yet. Please ask {payModalInvoice.seller?.supportEmail || 'JAMANVAAR support'} how to pay before sending money.
+                </p>
+              )}
+
+              {payMethod === 'UPI' && payModalInvoice.seller?.upiId && (
                 <div className="bg-slate-50 rounded-2xl p-3 text-xs text-slate-600 space-y-1.5 border border-slate-200">
                   <div className="font-bold text-jaman-navy">Pay using UPI:</div>
                   <div className="font-mono text-[11px] text-brand bg-white p-2 rounded-lg border border-slate-200 font-bold text-center">
-                    kelviontech@hdfcbank
+                    {payModalInvoice.seller.upiId}
                   </div>
                   <div className="text-[11px] text-slate-500 text-center">
-                    Scan via Google Pay, PhonePe, Paytm, or BHIM
+                    Pay from Google Pay, PhonePe, Paytm or BHIM
                   </div>
                 </div>
               )}
 
-              {payMethod === 'BANK_TRANSFER' && (
+              {payMethod === 'BANK_TRANSFER' && payModalInvoice.seller?.bankAccountNumber && (
                 <div className="bg-slate-50 rounded-2xl p-3 text-[11px] text-slate-600 space-y-1 border border-slate-200 font-mono">
-                  <div><strong>Beneficiary:</strong> KELVIONTECH PRIVATE LIMITED</div>
-                  <div><strong>Bank:</strong> HDFC Bank Ltd, Science City Branch</div>
-                  <div><strong>Account:</strong> 50200084920194</div>
-                  <div><strong>IFSC:</strong> HDFC0001248</div>
+                  <div><strong>Beneficiary:</strong> {payModalInvoice.seller.bankAccountName}</div>
+                  <div><strong>Bank:</strong> {payModalInvoice.seller.bankName}</div>
+                  <div><strong>Account:</strong> {payModalInvoice.seller.bankAccountNumber}</div>
+                  <div><strong>IFSC:</strong> {payModalInvoice.seller.bankIfsc}</div>
                 </div>
               )}
 
@@ -1219,7 +1229,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
           <div className="bg-white rounded-2xl p-6 max-w-2xl w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-base font-bold text-jaman-navy">Statutory Tax Invoice</h3>
+                <h3 className="text-base font-bold text-jaman-navy">{tenantViewInvoice.taxAmount > 0 ? 'Tax Invoice' : 'Invoice'}</h3>
                 <span className="text-xs text-slate-500 font-mono">{tenantViewInvoice.invoiceNumber}</span>
               </div>
               <div className="flex items-center gap-2">
@@ -1246,14 +1256,14 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
               <div className="flex justify-between items-start border-b border-slate-200 pb-3">
                 <div>
                   <div className="text-lg font-bold text-jaman-navy">JAMANVAAR</div>
-                  <div className="text-[11px] font-bold text-slate-500">KELVIONTECH PRIVATE LIMITED</div>
+                  <div className="text-[11px] font-bold text-slate-500">{tenantViewInvoice.seller?.legalName}</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    Plot 42, Science City Road, Ahmedabad, Gujarat 380060<br />
-                    GSTIN: 24AAACK7890F1ZT | SAC: 997331
+                    {sellerPlace(tenantViewInvoice.seller)}<br />
+                    {sellerIds(tenantViewInvoice.seller)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold text-brand uppercase">TAX INVOICE</div>
+                  <div className="text-xs font-bold text-brand uppercase">{tenantViewInvoice.taxAmount > 0 ? 'TAX INVOICE' : 'INVOICE'}</div>
                   <div className="font-mono font-bold text-sm text-jaman-navy mt-1">{tenantViewInvoice.invoiceNumber}</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     Date: {new Date(tenantViewInvoice.dueDate).toLocaleDateString('en-IN')}
@@ -1288,13 +1298,13 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                   <tr className="border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase">
                     <th className="py-2">Description</th>
                     <th className="py-2">SAC</th>
-                    <th className="py-2 text-right">Taxable (₹)</th>
+                    <th className="py-2 text-right">Amount (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   <tr>
                     <td className="py-2 font-medium">{tenantViewInvoice.plan?.name || 'JAMANVAAR Subscription License'}</td>
-                    <td className="py-2 font-mono">997331</td>
+                    <td className="py-2 font-mono">{tenantViewInvoice.seller?.sacCode}</td>
                     <td className="py-2 text-right font-mono font-bold">₹{(tenantViewInvoice.amount / 100).toFixed(2)}</td>
                   </tr>
                 </tbody>
@@ -1302,13 +1312,13 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
 
               <div className="border-t border-slate-200 pt-3 space-y-1 text-right font-mono text-xs">
                 <div className="flex justify-between text-slate-500">
-                  <span>Taxable Value:</span>
+                  <span>{tenantViewInvoice.taxAmount > 0 ? 'Taxable Value:' : 'Amount:'}</span>
                   <span>₹{(tenantViewInvoice.amount / 100).toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between text-slate-500">
+                {tenantViewInvoice.taxAmount > 0 && <div className="flex justify-between text-slate-500">
                   <span>Goods and Services Tax (GST 18%):</span>
                   <span>₹{(tenantViewInvoice.taxAmount / 100).toFixed(2)}</span>
-                </div>
+                </div>}
                 <div className="flex justify-between text-jaman-navy font-bold text-sm border-t border-slate-200 pt-1.5 mt-1">
                   <span>Total Payable:</span>
                   <span>₹{(tenantViewInvoice.totalAmount / 100).toFixed(2)}</span>
@@ -1353,9 +1363,9 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
               <div className="flex justify-between items-start border-b border-slate-200 pb-3">
                 <div>
                   <div className="text-lg font-bold text-jaman-navy">JAMANVAAR</div>
-                  <div className="text-[11px] font-bold text-slate-500">KELVIONTECH PRIVATE LIMITED</div>
+                  <div className="text-[11px] font-bold text-slate-500">{tenantReceiptData.seller?.legalName}</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    GSTIN: 24AAACK7890F1ZT | SAC: 997331
+                    {sellerIds(tenantReceiptData.seller)}
                   </div>
                 </div>
                 <div className="text-right">
@@ -1391,12 +1401,12 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                 </div>
                 <div className="flex justify-between text-slate-500 text-[11px]">
                   <span>Balance Outstanding:</span>
-                  <span>₹0.00 (Fully Settled)</span>
+                  <span>₹{(tenantReceiptData.balanceDue / 100).toFixed(2)}{tenantReceiptData.balanceDue === 0 ? ' (Fully Settled)' : ''}</span>
                 </div>
               </div>
 
               <div className="border-t border-slate-100 pt-2 text-[11px] text-slate-500 text-center">
-                This official receipt confirms statutory settlement of SaaS license charges. Generated electronically by KELVIONTECH.
+                This official receipt confirms your JAMANVAAR subscription payment. Generated electronically.
               </div>
             </div>
           </div>

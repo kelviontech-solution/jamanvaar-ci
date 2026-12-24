@@ -2343,13 +2343,8 @@ export class MarketingRepository {
 
   /** Real segment matching against actual CustomerAccount data — every filter field is optional and ANDs together. */
   /**
-   * R09: this had no consent filter at all — unlike QR CRM's own campaign segmentation, which
-   * requires explicit `marketingConsent.whatsapp === true` (qr-crm.service.ts). Restaurant Admin
-   * has no way yet for every existing customer to have been asked (CustomerModal's consent
-   * checkbox is new), so matching QR's strict opt-in-only rule here would silently make every
-   * current customer unreachable. This instead excludes only a customer who explicitly declined
-   * (`marketingConsent.whatsapp === false`) — the one part of "consent-aware" that's safe to
-   * apply without a consent-collection flow already in place for this restaurant's existing base.
+   * Only guests who said yes to WhatsApp offers: a guest who was never asked has not agreed. The same
+   * opt-in rule as QR CRM (qr-crm.service.ts).
    */
   public static getMatchingCustomers(filter: CustomerSegmentFilter): CustomerAccount[] {
     const tiers = CustomerRepository.getTiers();
@@ -2358,11 +2353,7 @@ export class MarketingRepository {
     const thisMonth = new Date().getMonth();
 
     return db.customerAccounts.filter((cust) => {
-      // A campaign-targeting read (the default) excludes only an explicit decline, same as before;
-      // a segment that specifically wants opted-in guests sets whatsappConsent: true for the
-      // stricter "must have said yes" rule the QR CRM already uses.
-      if (cust.marketingConsent?.whatsapp === false) return false;
-      if (filter.whatsappConsent === true && cust.marketingConsent?.whatsapp !== true) return false;
+      if (cust.marketingConsent?.whatsapp !== true) return false;
       if (filter.tags && filter.tags.length > 0) {
         if (!cust.tags || !filter.tags.some((t) => cust.tags!.includes(t))) return false;
       }

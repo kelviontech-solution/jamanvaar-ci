@@ -205,7 +205,7 @@ export class ReceiptEmailService {
           ${rows}
           <tr><td style="padding-top:12px; border-top:2px solid #0B253A; font-size:16px; font-weight:800;">Total Paid</td><td style="padding-top:12px; border-top:2px solid #0B253A; font-size:16px; font-weight:800; text-align:right; white-space:nowrap;">${esc(rupees(totalAmountPaise))}</td></tr>
         </table>
-        <p style="margin-top:20px; font-size:13px; color:#64748b;">Your official tax invoice is attached to this email as a PDF, for your records.</p>
+        <p style="margin-top:20px; font-size:13px; color:#64748b;">Your bill is attached to this email as a PDF, for your records.</p>
         <p style="margin-top:18px; font-size:14px; color:#0B253A; font-weight:700;">We hope to serve you again soon! ✨</p>
       </div>
     `;

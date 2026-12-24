@@ -1,3 +1,4 @@
+import { PrivacyNote } from './PrivacyNote';
 import {OrderReceipt} from './OrderReceipt';
 import {RestaurantPage,RestaurantContactFooter} from '../../../packages/ui/src/restaurant-page/RestaurantPage';
 import type {RestaurantPageView,RestaurantPageDish,PageEngagementAction} from '../../../packages/ui/src/restaurant-page/types';
@@ -617,6 +618,7 @@ function Checkout({ token, info, cart, setCart, onBack, onPlaced }: { token: str
       )}
       {menuOnly&&orderType==='TAKEAWAY'&&<PickupSelector token={token} session={sessionId} onChange={s=>{setPickupAt(s);setCart({...cart,attemptKey:null});}} onOptions={s=>setAsap(s.asapEnabled)}/>}<div className="guest-details"><label>Your name {s.requireCustomerName ? '*' : <small>(optional)</small>}<input placeholder="How should we call you?" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="name" /></label>
       <label>Mobile number {s.requireCustomerPhone ? '*' : <small>(optional)</small>}<input placeholder="Your mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} autoComplete="tel" /></label>
+      <PrivacyNote purpose="your order and bill" />
       {s.allowCustomerNotes && <label>Note for the kitchen <small>(optional)</small><textarea placeholder="Any special requests?" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></label>}</div>
       {info.advanced?.promotionsEnabled&&<section className="coupon-panel"><label>Coupon code <small>(optional)</small><input maxLength={40} value={couponInput} onChange={e=>setCouponInput(e.target.value.toUpperCase())} placeholder="Enter coupon code"/></label><button className="link" onClick={()=>{setCouponCode(couponInput.trim());setRewardId('');setCart({...cart,attemptKey:null});}}>Apply coupon</button>{couponCode&&<button className="link" onClick={()=>{setCouponCode('');setCouponInput('');setCart({...cart,attemptKey:null});}}>Remove coupon</button>}</section>}
       {info.advanced?.loyaltyEnabled&&<LoyaltyPanel token={token} session={sessionId} rewardId={rewardId} onReward={id=>{setRewardId(id);setCouponCode('');setCart({...cart,attemptKey:null});}}/>}

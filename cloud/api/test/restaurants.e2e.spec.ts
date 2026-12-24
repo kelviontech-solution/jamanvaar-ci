@@ -78,6 +78,13 @@ describe('Restaurant management (Phase 1a)', () => {
     expect(res.body.owner).not.toHaveProperty('passwordHash');
 
     createdRestaurantIds.push(res.body.restaurant.id);
+
+    // Dishes with no rate of their own take the default group, so a new restaurant bills 5% GST from day one.
+    const taxGroups = await prisma.runAsPlatform((tx) =>
+      tx.syncedEntity.findMany({ where: { restaurantId: res.body.restaurant.id, entityType: 'TAX_GROUP' } })
+    );
+    expect(taxGroups).toHaveLength(1);
+    expect(taxGroups[0].payload).toMatchObject({ cgstPercent: 2.5, sgstPercent: 2.5, isInclusive: false, isActive: true, isDefault: true });
   });
 
   it('allows restaurant creation with no mobile number and generates a usable Restaurant ID', async () => {

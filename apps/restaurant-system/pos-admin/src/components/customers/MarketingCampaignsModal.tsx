@@ -209,6 +209,7 @@ export const MarketingCampaignsModal: React.FC<MarketingCampaignsModalProps> = (
               <UsersIcon className="w-3.5 h-3.5 text-slate-500" />
               {matchCount} customer{matchCount === 1 ? '' : 's'} match this segment
             </div>
+            <p className="text-[11px] text-slate-500 mt-1.5">Only guests who agreed to WhatsApp offers are counted. Record it on the customer's profile when they say yes.</p>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

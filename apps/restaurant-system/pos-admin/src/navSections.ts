@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Package,
+  Percent,
   Printer,
   QrCode,
   Receipt,
@@ -58,7 +59,8 @@ export const NAV_SECTIONS: Array<GatedNavSection<NavSectionItem>> = [
     section: 'MENU & INVENTORY',
     items: [
       { id: 'MENU', label: 'Menu & Categories', icon: UtensilsCrossed, requiresAnyApp: ['POS_ADMIN', 'KIOSK_ADMIN'] },
-      { id: 'MENU_OPTIONS', label: 'Customisations & Tax', icon: Sliders, requiresAnyApp: ['POS_ADMIN', 'KIOSK_ADMIN'] },
+      { id: 'MENU_OPTIONS', label: 'Customisations', icon: Sliders, requiresAnyApp: ['POS_ADMIN', 'KIOSK_ADMIN'] },
+      { id: 'GST_TAX', label: 'GST & Tax', icon: Percent, requiresAnyApp: ['POS_ADMIN', 'KIOSK_ADMIN'] },
       { id: 'INVENTORY', label: 'Inventory & Recipes', icon: Package, requiresApp: 'POS_ADMIN' },
       { id: 'INVENTORY_CONTROL', label: 'Purchasing & Stock Control', icon: Truck, requiresApp: 'POS_ADMIN' }
     ]
@@ -106,7 +108,7 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
       ['KIOSK MANAGEMENT',['KIOSKS','KIOSK_EXPERIENCE','KIOSK_WELCOME','KIOSK_COMBOS','KIOSK_PAYMENTS','FEEDBACK']],
       ['QR ORDERING',['QR_ORDERING']],
       ['REPORTS',['REPORTS','AUDIT']],
-      ['SETUP',['TEMPLATES','MENU_OPTIONS','COUPONS','STAFF','PAYMENTS','HARDWARE','RECEIPTS','SETTINGS','LICENSE','BACKUP','SUPPORT','DOWNLOADS']],
+      ['SETUP',['GST_TAX','TEMPLATES','MENU_OPTIONS','COUPONS','STAFF','PAYMENTS','HARDWARE','RECEIPTS','SETTINGS','LICENSE','BACKUP','SUPPORT','DOWNLOADS']],
     ];
     items.set('KIOSK_EXPERIENCE',{id:'KIOSK_EXPERIENCE',label:'Customer experience',icon:Sliders,requiresApp:'KIOSK_ADMIN'});
     items.set('KIOSK_WELCOME',{id:'KIOSK_WELCOME',label:'Welcome screens',icon:Tablet,requiresApp:'KIOSK_ADMIN'});
@@ -122,7 +124,7 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
     ['OPERATIONS', ['OPERATIONS_HUB','LIVE_KDS', 'REPORTS', 'FEEDBACK']],
     ['KIOSK MANAGEMENT', ['KIOSKS', 'KIOSK_EXPERIENCE', 'KIOSK_WELCOME', 'KIOSK_COMBOS']],
     ['QR ORDERING', ['QR_ORDERING']],
-    ['SETUP', ['TEMPLATES', 'MENU_OPTIONS', 'COUPONS', 'KIOSK_PAYMENTS', 'RECEIPTS', 'HARDWARE', 'STAFF', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'DOWNLOADS']]
+    ['SETUP', ['GST_TAX', 'TEMPLATES', 'MENU_OPTIONS', 'COUPONS', 'KIOSK_PAYMENTS', 'RECEIPTS', 'HARDWARE', 'STAFF', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'DOWNLOADS']]
   ] as const;
   const additions: Record<string, NavSectionItem> = {
     KIOSK_EXPERIENCE: {id:'KIOSK_EXPERIENCE',label:'Customer experience',icon:Sliders},

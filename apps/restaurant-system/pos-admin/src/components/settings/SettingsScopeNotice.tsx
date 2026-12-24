@@ -6,8 +6,12 @@ const notices: Record<string, { scope: string; detail: string; preview?: string 
       'Dish names, prices, categories and photos are shared across licensed apps. Publication updates the guest menu. Use channel availability and branch overrides to limit where a dish is offered.'
   },
   MENU_OPTIONS: {
-    scope: 'Shared menu options & tax',
-    detail: 'Changes affect dishes using these options or tax groups across your restaurant. Review totals and publish the menu after editing.'
+    scope: 'Shared menu options',
+    detail: 'Changes affect dishes using these options across your restaurant. Publish the menu after editing.'
+  },
+  GST_TAX: {
+    scope: 'Whole restaurant',
+    detail: 'One GST setting for every branch, counter and guest menu.'
   },
   SETTINGS: {
     scope: 'Mixed scopes — review each section',

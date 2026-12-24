@@ -60,11 +60,14 @@ export class InvoicesService {
    * Ahmedabad, Gujarat seller (Code 24):
    * - Buyer in Gujarat: CGST 9% + SGST 9% (Intra-state)
    * - Buyer outside Gujarat: IGST 18% (Inter-state)
+   * A seller without a GSTIN is not registered and may not charge GST, so the tax is zero.
+   * `storedTax` is what an existing invoice was issued with: later changes to the seller never alter it.
    */
-  calculateTaxBreakup(amount: number, restaurantState: string | null | undefined, seller: Pick<SellerEntity, 'state' | 'sacCode'>): TaxBreakup {
+  calculateTaxBreakup(amount: number, restaurantState: string | null | undefined, seller: Pick<SellerEntity, 'state' | 'sacCode' | 'gstin'>, storedTax?: number): TaxBreakup {
     const sellerState = seller.state.trim().toLowerCase();
     const isIntraState = !restaurantState || restaurantState.trim().toLowerCase() === sellerState || restaurantState.trim().toLowerCase().includes(sellerState);
-    const totalTax = Math.round(amount * 0.18);
+    const totalTax = storedTax ?? (seller.gstin ? Math.round(amount * 0.18) : 0);
+    const rate = totalTax > 0 ? 18 : 0;
 
     if (isIntraState) {
       const cgst = Math.round(totalTax / 2);
@@ -76,8 +79,8 @@ export class InvoicesService {
         cgst,
         sgst,
         igst: 0,
-        cgstRate: 9,
-        sgstRate: 9,
+        cgstRate: rate / 2,
+        sgstRate: rate / 2,
         igstRate: 0,
         isIntraState: true,
         sacCode: seller.sacCode
@@ -92,7 +95,7 @@ export class InvoicesService {
         igst: totalTax,
         cgstRate: 0,
         sgstRate: 0,
-        igstRate: 18,
+        igstRate: rate,
         isIntraState: false,
         sacCode: seller.sacCode
       };
@@ -102,7 +105,7 @@ export class InvoicesService {
   /** Formats raw invoice row with complete statutory tax breakdown and balance due */
   private async formatInvoiceWithTax(invoice: any) {
     const seller = await this.branding.seller();
-    const tax = this.calculateTaxBreakup(invoice.amount, invoice.restaurant?.state, seller);
+    const tax = this.calculateTaxBreakup(invoice.amount, invoice.restaurant?.state, seller, invoice.taxAmount);
     const payments = invoice.payments || [];
     const totalPaid = payments
       .filter((p: any) => p.status === 'COMPLETED')
@@ -469,7 +472,7 @@ export class InvoicesService {
         dueDate: billingPeriodEnd,
         billingPeriodStart,
         billingPeriodEnd,
-        notes: `Statutory subscription invoice for ${plan.name} (${plan.tier})`
+        notes: `Subscription invoice for ${plan.name} (${plan.tier})`
       }
     });
 
@@ -600,7 +603,7 @@ export class InvoicesService {
 
       const primaryPayment = invoice.payments[0];
       const seller = await this.branding.seller();
-      const tax = this.calculateTaxBreakup(invoice.amount, invoice.restaurant.state, seller);
+      const tax = this.calculateTaxBreakup(invoice.amount, invoice.restaurant.state, seller, invoice.taxAmount);
       const totalPaid = invoice.payments.reduce((sum, p) => sum + p.amount, 0);
 
       return {

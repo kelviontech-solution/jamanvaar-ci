@@ -74,6 +74,7 @@ import { useQrEntitlement } from './components/qrconsole/useQrEntitlement';
 import { LegacyGuestRedirect } from './components/qrconsole/LegacyGuestRedirect';
 import { MenuCategoriesModule } from './components/menu/MenuCategoriesModule';
 import { MenuOptionsModule } from './components/menu/MenuOptionsModule';
+import { GstTaxModule } from './components/gst/GstTaxModule';
 import { FloorTablesModule } from './components/tables/FloorTablesModule';
 import { ReservationsModule } from './components/reservations/ReservationsModule';
 import { BranchDirectoryModal } from './components/header/BranchDirectoryModal';
@@ -904,6 +905,7 @@ export default function PosAdminApp() {
             )}
 
             {activeTab === 'MENU_OPTIONS' && <MenuOptionsModule showToast={showToast} onRequestConfirm={setConfirmDialog} />}
+            {activeTab === 'GST_TAX' && <GstTaxModule showToast={showToast} onOpenSettings={() => setActiveTab('SETTINGS')} />}
 
             {/* TAB 7: FLOOR & TABLES */}
             {activeTab === 'TABLES' && (
@@ -1191,7 +1193,7 @@ export default function PosAdminApp() {
                     : 'Screen size, channels and the identity printed on reports and bills.'}
                   icon={<Settings className="w-6 h-6 text-slate-500" aria-hidden="true" />}
                 />
-                <section aria-label="Settings scope and shortcuts" title="Individual kiosk overrides are managed in Welcome Screen and Kiosk Settings." className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3"><h2 className="text-sm font-bold text-jaman-navy">{db.restaurant.name} / {db.outlet.name}</h2><div className="flex flex-wrap gap-2">{([{tab:'MENU_OPTIONS',label:'Tax & customisations'},{tab:product === 'KIOSK_ADMIN' ? 'KIOSK_PAYMENTS' : 'PAYMENTS',label:'Payments'},{tab:'RECEIPTS',label:'Receipts'},{tab:'SYNC',label:'Devices & connections'},{tab:'LICENSE',label:'Licensed products'}] as const).filter(entry=>product && Object.hasOwn(PRODUCT_PAGES[product],entry.tab)).map(entry=><button type="button" key={entry.tab} className="min-h-11 rounded-xl border bg-white px-4 text-sm font-bold" onClick={()=>setActiveTab(entry.tab)}>{entry.label}</button>)}</div></section>
+                <section aria-label="Settings scope and shortcuts" title="Individual kiosk overrides are managed in Welcome Screen and Kiosk Settings." className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3"><h2 className="text-sm font-bold text-jaman-navy">{db.restaurant.name} / {db.outlet.name}</h2><div className="flex flex-wrap gap-2">{([{tab:'GST_TAX',label:'GST & Tax'},{tab:'MENU_OPTIONS',label:'Customisations'},{tab:product === 'KIOSK_ADMIN' ? 'KIOSK_PAYMENTS' : 'PAYMENTS',label:'Payments'},{tab:'RECEIPTS',label:'Receipts'},{tab:'SYNC',label:'Devices & connections'},{tab:'LICENSE',label:'Licensed products'}] as const).filter(entry=>product && Object.hasOwn(PRODUCT_PAGES[product],entry.tab)).map(entry=><button type="button" key={entry.tab} className="min-h-11 rounded-xl border bg-white px-4 text-sm font-bold" onClick={()=>setActiveTab(entry.tab)}>{entry.label}</button>)}</div></section>
                 {/* The two compact device cards share a row on wide screens instead of leaving the right half empty. */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                   <TerminalDisplaySettings showToast={showToast} />
@@ -1587,7 +1589,7 @@ export default function PosAdminApp() {
               // The assistant names screens the way the POS does; this console calls a few of them differently. An unknown name is
               // ignored (staying where you are) rather than opening a blank page.
               const alias: Record<string, PosAdminTab> = { BILLS: 'BILLING_SALES', KOT: 'KITCHEN_KOT' };
-              const known: PosAdminTab[] = ['DASHBOARD', 'QR_ORDERING', 'BILLING_SALES', 'ORDERS', 'LIVE_KDS', 'MENU', 'MENU_OPTIONS', 'TABLES', 'RESERVATIONS', 'KITCHEN_KOT', 'INVENTORY', 'CUSTOMERS', 'STAFF', 'PAYMENTS', 'REPORTS', 'SHIFTS', 'HARDWARE', 'SYNC', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'INVENTORY_CONTROL'];
+              const known: PosAdminTab[] = ['DASHBOARD', 'QR_ORDERING', 'BILLING_SALES', 'ORDERS', 'LIVE_KDS', 'MENU', 'MENU_OPTIONS', 'GST_TAX', 'TABLES', 'RESERVATIONS', 'KITCHEN_KOT', 'INVENTORY', 'CUSTOMERS', 'STAFF', 'PAYMENTS', 'REPORTS', 'SHIFTS', 'HARDWARE', 'SYNC', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'INVENTORY_CONTROL'];
               const target = alias[action.targetTab] ?? (known.includes(action.targetTab as PosAdminTab) ? (action.targetTab as PosAdminTab) : null);
               if (target) setActiveTab(target);
             }

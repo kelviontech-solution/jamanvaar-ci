@@ -246,7 +246,7 @@ export function QrCatalog({ view = 'EDIT' }: { view?: 'EDIT' | 'LIVE' }) {
             if (!taxGroupId) {
               taxGroupId = crypto.randomUUID();
               await write('TAX_GROUP', taxGroupId, {
-                name: `CSV GST ${row.taxRate}%`,
+                name: `GST ${row.taxRate}%`,
                 cgstPercent: row.taxRate / 2,
                 sgstPercent: row.taxRate / 2,
                 igstPercent: row.taxRate,

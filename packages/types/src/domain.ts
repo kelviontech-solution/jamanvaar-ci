@@ -2030,9 +2030,9 @@ export interface EodReport {
   // GST Tax Summary
   gstSummary: {
     taxableValue: number;
-    cgstAmount: number; // 2.5%
-    sgstAmount: number; // 2.5%
-    totalTax: number; // 5%
+    cgstAmount: number;
+    sgstAmount: number;
+    totalTax: number;
     roundOff: number;
     finalCollection: number;
   };

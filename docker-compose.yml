@@ -118,11 +118,12 @@ services:
     networks:
       - kiosk_network
     mem_limit: 768m
+    # Kept long enough to investigate an incident (CERT-In asks for 180 days of logs).
     logging:
       driver: "json-file"
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: "50m"
+        max-file: "10"
     # Dedicated loopback port for health checks / direct diagnosis -- the public path is
     # always through the frontend container's own nginx (see below), never this port.
     ports:

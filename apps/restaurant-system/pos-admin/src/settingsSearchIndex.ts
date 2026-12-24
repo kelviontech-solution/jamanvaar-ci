@@ -19,6 +19,7 @@ export interface SettingsSearchEntry {
 export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'trade-name', label: 'Restaurant Trade / Brand Name', keywords: 'name brand trade restaurant', tab: 'SETTINGS', anchorId: 'rb-trade-name' },
   { id: 'legal-name', label: 'Legal Registered Entity Name', keywords: 'legal entity company name', tab: 'SETTINGS', anchorId: 'rb-legal-name' },
+  { id: 'gst-rate', label: 'GST rate', keywords: 'gst tax cgst sgst rate percent inclusive exclusive composition', tab: 'GST_TAX', anchorId: 'settings-gst-rate' },
   { id: 'gstin', label: 'GSTIN', keywords: 'gst tax number gstin', tab: 'SETTINGS', anchorId: 'rb-gstin' },
   { id: 'fssai', label: 'FSSAI License Number', keywords: 'fssai food safety license', tab: 'SETTINGS', anchorId: 'rb-fssai' },
   { id: 'branding-logo', label: 'Restaurant Logo (branding)', keywords: 'logo image branding asset', tab: 'SETTINGS', anchorId: 'rb-logo-url' },

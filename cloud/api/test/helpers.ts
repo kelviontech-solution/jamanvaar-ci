@@ -123,3 +123,8 @@ export function extractCookie(
   const raw = values.find((c) => c.startsWith(`${name}=`));
   return raw?.split(';')[0]?.split('=')[1];
 }
+
+/** New restaurants start on 5% GST. Suites whose dishes are meant to be untaxed remove that default first. */
+export async function removeDefaultGst(prisma: PrismaService, restaurantId: string): Promise<void> {
+  await prisma.runAsPlatform((tx) => tx.syncedEntity.deleteMany({ where: { restaurantId, entityType: 'TAX_GROUP', externalId: 'tax-gst-5' } }));
+}

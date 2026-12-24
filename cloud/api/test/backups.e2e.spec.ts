@@ -5,7 +5,7 @@ import S3rver from 's3rver';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { BackupStorageService } from '../src/modules/backups/backup-storage.service';
 
@@ -80,6 +80,7 @@ describe('Real off-device backups (S3-compatible storage)', () => {
       ownerEmail
     });
     restaurantId = restaurantRes.body.restaurant.id;
+    await removeDefaultGst(prisma, restaurantId);
     ownerActivationToken = restaurantRes.body.activationToken;
 
     await request(app.getHttpServer()).post('/api/v1/tenant-auth/set-initial-password').send({

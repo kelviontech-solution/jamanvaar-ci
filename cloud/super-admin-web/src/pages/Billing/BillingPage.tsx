@@ -89,6 +89,8 @@ export function BillingPage() {
   const canWrite = can('billing', 'write');
   const { confirm, confirmDialog } = useAdminConfirm();
   const [summary, setSummary] = useState<BillingSummary | null>(null);
+  /** Same rule as the server: no GSTIN saved, no GST charged. */
+  const gstRate = summary?.sellerUnconfirmedFields?.includes('gstin') ? 0 : 0.18;
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -197,7 +199,7 @@ export function BillingPage() {
         setIssuePlanId(pro.id);
         const amt = amountForCycle(pro, 'monthly');
         setIssueAmount(String(amt));
-        setIssueTax(String(Math.round(amt * 0.18)));
+        setIssueTax(String(Math.round(amt * gstRate)));
       }
     }).catch(() => {});
 
@@ -425,7 +427,7 @@ export function BillingPage() {
             Invoices & Billing
           </h1>
           <p className="page-subtitle" style={{ margin: '4px 0 0', color: 'var(--jv-slate-500)', fontSize: 14 }}>
-            Commercial SaaS receivables, statutory GST 18% tax invoices, and verified payment reconciliations.
+            Commercial SaaS receivables, subscription invoices, and verified payment reconciliations.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -481,12 +483,12 @@ export function BillingPage() {
 
       {/* security-audit critical #3: every statutory invoice prints these fields -- an operator
           who never saved real values here has no other way to notice they're still the shipped
-          placeholders, not a confirmed bank account, IFSC or GSTIN. */}
+          blanks. */}
       {summary && summary.sellerDetailsConfirmed === false && (
         <div className="banner banner-error" style={{ marginBottom: 12 }} role="alert">
-          <strong>Unconfirmed billing details:</strong> every invoice is printing placeholder
-          {summary.sellerUnconfirmedFields?.length ? ` ${summary.sellerUnconfirmedFields.join(', ')}` : ' bank/GSTIN'} values,
-          not your real ones. Open Platform Settings &gt; Billing Details and confirm them before anyone is asked to pay.
+          <strong>Billing details missing:</strong> invoices do not show how to pay you yet. Open Platform Settings &gt;
+          Billing Details and add your legal name, address and bank account. Add a GSTIN only if you are registered:
+          without one, invoices carry no GST.
         </div>
       )}
 
@@ -769,7 +771,7 @@ export function BillingPage() {
                             color: 'var(--jv-info-text)'
                           }}
                           onClick={() => setViewInvoice(inv)}
-                          title="View statutory GST invoice"
+                          title="View invoice"
                         >
                           {inv.invoiceNumber}
                         </button>
@@ -821,7 +823,7 @@ export function BillingPage() {
                               Record Payment
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" onClick={() => setViewInvoice(inv)} title="View Statutory GST Invoice">
+                          <Button size="sm" variant="ghost" onClick={() => setViewInvoice(inv)} title="View invoice">
                             <FileText className="w-3.5 h-3.5" />
                             <span>Invoice</span>
                           </Button>
@@ -1008,7 +1010,7 @@ export function BillingPage() {
             <div className="doc-brand-header">
               <SellerHeader seller={viewInvoice.seller} withPan />
               <div className="doc-type-badge">
-                <div className="doc-type-title">TAX INVOICE</div>
+                <div className="doc-type-title">{viewInvoice.taxAmount > 0 ? 'TAX INVOICE' : 'INVOICE'}</div>
                 <div style={{ marginTop: 6 }}>
                   <Badge tone={getStatusTone(viewInvoice.status)}>{viewInvoice.status}</Badge>
                 </div>
@@ -1097,12 +1099,12 @@ export function BillingPage() {
             <div className="doc-summary-wrap">
               <div className="doc-summary-box">
                 <div className="doc-summary-row">
-                  <span>Taxable Amount:</span>
+                  <span>{viewInvoice.taxAmount > 0 ? 'Taxable Amount:' : 'Amount:'}</span>
                   <span style={{ fontFamily: 'monospace' }}>₹{(viewInvoice.amount / 100).toFixed(2)}</span>
                 </div>
 
                 {/* GST Breakup: check if Gujarat intra-state or inter-state */}
-                {(!viewInvoice.restaurant?.state || viewInvoice.restaurant.state.toLowerCase() === 'gujarat') ? (
+                {viewInvoice.taxAmount > 0 && ((!viewInvoice.restaurant?.state || viewInvoice.restaurant.state.toLowerCase() === 'gujarat') ? (
                   <>
                     <div className="doc-summary-row">
                       <span>CGST (9%):</span>
@@ -1118,7 +1120,7 @@ export function BillingPage() {
                     <span>IGST (18%):</span>
                     <span style={{ fontFamily: 'monospace' }}>₹{(viewInvoice.taxAmount / 100).toFixed(2)}</span>
                   </div>
-                )}
+                ))}
 
                 <div className="doc-summary-row total">
                   <span>TOTAL AMOUNT:</span>
@@ -1183,7 +1185,7 @@ export function BillingPage() {
 
             {/* Footer */}
             <div className="doc-footer">
-              This is a computer-generated statutory GST invoice issued by {viewInvoice.seller?.legalName || 'the seller'} for the {viewInvoice.seller?.name || 'JAMANVAAR SaaS Platform'}.<br />
+              This is a computer-generated {viewInvoice.taxAmount > 0 ? 'GST tax invoice' : 'invoice'} issued by {viewInvoice.seller?.legalName || 'the seller'} for the {viewInvoice.seller?.name || 'JAMANVAAR SaaS Platform'}.<br />
               Thank you for partnering with JAMANVAAR. {viewInvoice.seller?.supportEmail && <>For billing queries, contact <strong>{viewInvoice.seller.supportEmail}</strong>.</>}
             </div>
           </div>
@@ -1326,7 +1328,7 @@ export function BillingPage() {
             </div>
 
             <div className="doc-footer" style={{ marginTop: '2rem' }}>
-              This payment receipt confirms full or partial settlement of SaaS charges. Keep this document for statutory GST input credit records.
+              This payment receipt confirms full or partial settlement of SaaS charges.
             </div>
           </div>
         </Modal>
@@ -1456,7 +1458,7 @@ export function BillingPage() {
                   if (p) {
                     const amt = amountForCycle(p, issueBillingCycle);
                     setIssueAmount(String(amt));
-                    setIssueTax(String(Math.round(amt * 0.18)));
+                    setIssueTax(String(Math.round(amt * gstRate)));
                   }
                 }}
                 style={{ height: 40, width: '100%', borderRadius: 6, border: '1px solid var(--jv-line-strong)', padding: '0 10px' }}
@@ -1480,7 +1482,7 @@ export function BillingPage() {
                   if (p) {
                     const amt = amountForCycle(p, cycle);
                     setIssueAmount(String(amt));
-                    setIssueTax(String(Math.round(amt * 0.18)));
+                    setIssueTax(String(Math.round(amt * gstRate)));
                   }
                 }}
                 style={{ height: 40, width: '100%', borderRadius: 6, border: '1px solid var(--jv-line-strong)', padding: '0 10px' }}
@@ -1498,7 +1500,7 @@ export function BillingPage() {
                   value={issueAmount}
                   onChange={(e) => {
                     setIssueAmount(e.target.value);
-                    setIssueTax(String(Math.round(Number(e.target.value) * 0.18)));
+                    setIssueTax(String(Math.round(Number(e.target.value) * gstRate)));
                   }}
                   required
                 />
@@ -1507,8 +1509,8 @@ export function BillingPage() {
                 <label>Estimated GST (₹)</label>
                 <Input type="number" value={issueTax} disabled />
                 <p style={{ fontSize: 11.5, color: 'var(--jv-text-muted)', marginTop: 4 }}>
-                  A rough preview only — the server calculates the real CGST/SGST/IGST split from the
-                  restaurant's state and the current seller configuration when the invoice is created.
+                  A rough preview only — GST is charged only if your GSTIN is saved in Platform Settings. The server
+                  works out the real figure when the invoice is created.
                 </p>
               </div>
             </div>

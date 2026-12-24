@@ -101,7 +101,7 @@ export function applyMenuCsv(preview: MenuCsvPreview, strategy = 'SKIP_DUPLICATE
         let taxGroupId = existing?.taxGroupId;
         if (row.taxRate !== undefined) {
           let tax = db.taxGroups.find(t => t.isActive && t.cgstPercent + t.sgstPercent === row.taxRate);
-          if (!tax) { tax = { id: newAuthoringId('tax'), name: `CSV GST ${row.taxRate}%`, cgstPercent: row.taxRate / 2, sgstPercent: row.taxRate / 2, igstPercent: row.taxRate, isInclusive: false, isActive: true }; db.taxGroups.push(tax); }
+          if (!tax) { tax = { id: newAuthoringId('tax'), name: `GST ${row.taxRate}%`, cgstPercent: row.taxRate / 2, sgstPercent: row.taxRate / 2, igstPercent: row.taxRate, isInclusive: false, isActive: true }; db.taxGroups.push(tax); }
           taxGroupId = tax.id;
         }
         const copy = existing && strategy === 'IMPORT_AS_NEW';

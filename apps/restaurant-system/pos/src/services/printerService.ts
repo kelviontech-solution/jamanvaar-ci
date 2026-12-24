@@ -147,8 +147,10 @@ export class PosPrinterService {
       if (order.loyaltyRedemption) lines.push(order.loyaltyRedemption.name.slice(0, width));
     }
     if (order.loyaltyPointsEarned !== undefined) lines.push(pad('Loyalty points earned:', String(order.loyaltyPointsEarned)));
-    lines.push(pad(`CGST (${halfRate(order.cgstAmount)}%):`, `₹${order.cgstAmount || 0}`));
-    lines.push(pad(`SGST (${halfRate(order.sgstAmount)}%):`, `₹${order.sgstAmount || 0}`));
+    if (order.taxAmount > 0) {
+      lines.push(pad(`CGST (${halfRate(order.cgstAmount)}%):`, `₹${order.cgstAmount || 0}`));
+      lines.push(pad(`SGST (${halfRate(order.sgstAmount)}%):`, `₹${order.sgstAmount || 0}`));
+    }
     if (order.roundOffAmount !== 0) {
       lines.push(pad('Round Off:', `${order.roundOffAmount > 0 ? '+' : ''}₹${order.roundOffAmount}`));
     }
@@ -163,7 +165,8 @@ export class PosPrinterService {
     lines.push(divider);
     lines.push(center(config.thankYouMessage));
     lines.push(center(config.footerMessage));
-    lines.push(center('*** End of Tax Invoice ***'));
+    // Only a registered restaurant that charged GST issues a tax invoice.
+    lines.push(center(!config.gstin ? '*** End of Bill ***' : order.taxAmount > 0 ? '*** End of Tax Invoice ***' : '*** End of Bill of Supply ***'));
 
     return lines.join('\n');
   }

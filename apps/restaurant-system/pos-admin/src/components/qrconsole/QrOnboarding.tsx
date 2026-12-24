@@ -21,7 +21,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
     [templateId, setTemplateId] = useState(''),
     [chosen, setChosen] = useState<number[]>([]),
     [prices, setPrices] = useState<Record<string, number>>({}),
-    [tax, setTax] = useState('0'),
+    [tax, setTax] = useState('5'),
     [reviewed, setReviewed] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -67,11 +67,11 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
       groups: any[] = [],
       rate = Number(tax);
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw Error('Enter a tax percentage between 0 and 100');
-    let taxId = existingTaxes.find((t) => Number(t.cgstPercent) + Number(t.sgstPercent) === rate && t.isInclusive === false)?.id;
+    let taxId = existingTaxes.find((t) => Number(t.cgstPercent) + Number(t.sgstPercent) === rate && t.isActive !== false)?.id;
     if (rate > 0 && !taxId) {
       taxId = 'qr-template-tax-' + hash(String(rate));
       await writeMany('TAX_GROUP', [
-        { id: taxId, name: rate + '% configured tax', cgstPercent: rate / 2, sgstPercent: rate / 2, igstPercent: rate, isInclusive: false, isActive: true }
+        { id: taxId, name: `GST ${rate}%`, cgstPercent: rate / 2, sgstPercent: rate / 2, igstPercent: rate, isInclusive: false, isActive: true }
       ]);
     }
     let skipped = 0;

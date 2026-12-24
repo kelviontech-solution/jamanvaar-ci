@@ -124,10 +124,6 @@ export const SegmentBuilderModal: React.FC<SegmentBuilderModalProps> = ({ isOpen
                 <input type="checkbox" checked={!!form.filter.hasEmail} onChange={(e) => setForm((f) => ({ ...f, filter: { ...f.filter, hasEmail: e.target.checked || undefined } }))} />
                 Has an email on file
               </label>
-              <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
-                <input type="checkbox" checked={!!form.filter.whatsappConsent} onChange={(e) => setForm((f) => ({ ...f, filter: { ...f.filter, whatsappConsent: e.target.checked || undefined } }))} />
-                Opted into WhatsApp marketing
-              </label>
             </div>
 
             <div className="flex items-center gap-1.5 text-xs font-bold text-jaman-navy bg-brand/[0.07] border border-brand/30 rounded-lg px-2.5 py-1.5 w-fit">

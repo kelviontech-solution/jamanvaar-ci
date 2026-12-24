@@ -3,7 +3,7 @@ import { NotificationGatewayService } from '../src/modules/notifications/notific
 import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
@@ -47,6 +47,7 @@ beforeAll(async()=>{
  await createTestPlatformUser(prisma,{email,password:'correct-horse-battery-staple'});platform=(await platformLogin(app,email,'correct-horse-battery-staple')).body.accessToken;
  const plan=await auth('post','/api/v1/plans',platform).send({tier:'QR',name:`TEST QR standalone ${stamp}`,priceMonthly:10000,maxBranches:3,maxDevices:10,maxUsers:10,entitlements:{restaurantAdmin:true,qrTableOrdering:true}});expect(plan.status,JSON.stringify(plan.body)).toBe(201);planId=plan.body.id;
  restaurantId=(await auth('post','/api/v1/restaurants',platform).send({name:`TEST QR standalone ${stamp}`,ownerName:'Owner',ownerEmail:email})).body.restaurant.id;
+ await removeDefaultGst(prisma, restaurantId);
  const sub=await auth('post','/api/v1/subscriptions',platform).send({restaurantId,planId,applications:['POS_ADMIN','QR_ORDERING'],status:'ACTIVE',expiresAt:new Date(Date.now()+86400000).toISOString()});expect(sub.status,JSON.stringify(sub.body)).toBe(201);
  branch=await prisma.runAsTenant(restaurantId,async tx=>(await tx.branch.findFirstOrThrow({where:{restaurantId}})).id);
  branchB=(await prisma.runAsTenant(restaurantId,tx=>tx.branch.create({data:{restaurantId,name:'Second branch',code:'SECOND'}}))).id;

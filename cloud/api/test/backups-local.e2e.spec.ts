@@ -19,7 +19,7 @@ const { LOCAL_DIR } = vi.hoisted(() => {
   return { LOCAL_DIR: dir as string };
 });
 
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { BackupStorageService } from '../src/modules/backups/backup-storage.service';
 import { BackupsService } from '../src/modules/backups/backups.service';
@@ -60,6 +60,7 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     const mk = async (label: string) =>
       (await api('post', '/api/v1/restaurants').send({ name: `TEST BkLocal ${label} ${stamp}`, ownerName: `Owner ${label}`, ownerEmail: `bk-${label}-${stamp}@example.com` })).body.restaurant.id as string;
     restaurantId = await mk('a');
+    await removeDefaultGst(prisma, restaurantId);
     otherRestaurantId = await mk('b');
     await prisma.runAsPlatform((tx) =>
       tx.syncedEntity.createMany({

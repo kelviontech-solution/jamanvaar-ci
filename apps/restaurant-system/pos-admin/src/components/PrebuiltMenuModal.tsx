@@ -10,7 +10,7 @@ const onboardingTemplates = PREBUILT_MENU_TEMPLATES.filter(template => template.
 export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported }) => {
   const [templateId, setTemplateId] = useState('tpl-pizza'); const [selected, setSelected] = useState<string[]>([]); const [categories, setCategories] = useState<string[]>([]);
   const [strategy, setStrategy] = useState<'SKIP_DUPLICATE' | 'UPDATE_EXISTING' | 'IMPORT_AS_NEW'>('SKIP_DUPLICATE');
-  const [taxId, setTaxId] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState(''); const [tenant, setTenant] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [message, setMessage] = useState(''); const [tenant, setTenant] = useState<string | null>(null);
   const template = PREBUILT_MENU_TEMPLATES.find(t => t.id === templateId)!;
   const entries = template.categories.flatMap(c => c.items.map(item => ({ item, cat: c, key: templateItemKey(template.id, c.slug, item.sku) })));
   useEffect(() => { if (isOpen) { setSelected([]); setCategories([]); setMessage(''); setTenant(KeyValueStore.get('jamanvaar_tenant_id')); } }, [isOpen, templateId]);
@@ -43,14 +43,14 @@ export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported
         </label>; })}
       </fieldset>)}</div>
       <div className="grid sm:grid-cols-2 gap-3"><label className="text-sm">Existing items<select aria-label="Template duplicate strategy" className="block w-full border rounded-xl p-2" disabled={busy} value={strategy} onChange={e => setStrategy(e.target.value as typeof strategy)}><option value="SKIP_DUPLICATE">Skip Existing (recommended)</option><option value="UPDATE_EXISTING">Update Existing</option><option value="IMPORT_AS_NEW">Create New Copy</option></select></label>
-      <label className="text-sm">Restaurant tax group<select aria-label="Template tax group" className="block w-full border rounded-xl p-2" disabled={busy} value={taxId} onChange={e => setTaxId(e.target.value)}><option value="">Keep existing / use sole active group</option>{db.taxGroups.filter(t => t.isActive).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></div>
-      <p className="text-sm">Selected: {selected.length} items. Potential duplicates: {duplicateCount}. Suggested prices and tax assignment should be reviewed before trading.</p>
+      <p className="text-sm self-end pb-2">GST: imported dishes use your restaurant rate from GST &amp; Tax.</p></div>
+      <p className="text-sm">Selected: {selected.length} items. Potential duplicates: {duplicateCount}. Suggested prices should be reviewed before trading.</p>
       {message && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm">{message}</p>}
       <div className="flex justify-end gap-3"><Button variant="outline" disabled={busy} onClick={onClose}>Close</Button><Button disabled={busy || !selected.length} onClick={async () => {
         setBusy(true); setMessage('');
         try {
           if (tenant !== KeyValueStore.get('jamanvaar_tenant_id')) throw Error('Restaurant changed. Close and preview again.');
-          const result = MenuBuilderService.executeSelectiveImport([template.id], selected, {}, {}, { selectedOnly: true, selectedCategoryKeys: categories, duplicateStrategy: strategy, ...(taxId ? { taxGroupId: taxId } : {}) });
+          const result = MenuBuilderService.executeSelectiveImport([template.id], selected, {}, {}, { selectedOnly: true, selectedCategoryKeys: categories, duplicateStrategy: strategy });
           AuditRepository.log({ action: 'MENU_TEMPLATE_IMPORTED', category: 'MENU', details: `${template.name}: ${result.summaryMessage}`, username: getCurrentAdminName() });
           onImported(result.importedItemsCount + result.updatedItemsCount);
           // Done: close, the page's toast reports the result. A failed publish keeps the popup open so its reason is read.

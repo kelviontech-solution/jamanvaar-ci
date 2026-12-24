@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
 
@@ -27,6 +27,7 @@ describe('QR legacy codes and the deprecated guest adapter', () => {
 
   async function restaurant(name: string, planId: string) {
     const rest = await platform('post', '/api/v1/restaurants').send({ name: `TEST ${name} ${stamp}`, ownerName: 'Owner', ownerEmail: `${name.toLowerCase()}-${stamp}@test.example.com` });
+    await removeDefaultGst(prisma, rest.body.restaurant.id);
     const id = rest.body.restaurant.id as string;
     restaurantIds.push(id);
     await platform('post', '/api/v1/subscriptions').send({ restaurantId: id, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });

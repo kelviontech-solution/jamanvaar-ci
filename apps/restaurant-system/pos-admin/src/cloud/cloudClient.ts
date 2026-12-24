@@ -872,7 +872,14 @@ export interface TenantBillingSummary {
   latestInvoice: any;
 }
 
+/** Who issued a subscription invoice, as saved in Platform Settings. Blank fields have not been set up. */
+export interface InvoiceSeller {
+  name: string; legalName: string; address: string; city: string; state: string; pincode: string; gstin: string; sacCode: string;
+  supportEmail: string; bankName: string; bankAccountName: string; bankAccountNumber: string; bankIfsc: string; upiId: string;
+}
+
 export interface TenantInvoice {
+  seller?: InvoiceSeller;
   id: string;
   invoiceNumber: string;
   amount: number; // paise
@@ -943,12 +950,7 @@ export interface TenantReceipt {
     ownerName: string;
     ownerEmail: string;
   };
-  seller: {
-    companyName: string;
-    address: string;
-    gstin: string;
-    sacCode: string;
-  };
+  seller: InvoiceSeller;
 }
 
 export async function fetchTenantBillingSummary(): Promise<TenantBillingSummary | null> {

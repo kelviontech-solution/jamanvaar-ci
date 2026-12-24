@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { ServiceUnavailableException } from '@nestjs/common';
 import request from 'supertest';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
@@ -31,6 +31,7 @@ beforeAll(async()=>{
  await createTestPlatformUser(prisma,{email,password:'correct-horse-battery-staple'});platform=(await platformLogin(app,email,'correct-horse-battery-staple')).body.accessToken;
  planId=(await auth('post','/api/v1/plans',platform).send({tier:'QR',name:`TEST QR Mobile ${stamp}`,priceMonthly:900000,maxBranches:3,maxDevices:10,maxUsers:10,entitlements:{posTerminal:true,restaurantAdmin:true,kotKdsRouting:true,qrTableOrdering:true}})).body.id;
  restaurantId=(await auth('post','/api/v1/restaurants',platform).send({name:`TEST Mobile ${stamp}`,ownerName:'Owner',ownerEmail:email})).body.restaurant.id;
+ await removeDefaultGst(prisma, restaurantId);
  expect((await auth('post','/api/v1/subscriptions',platform).send({restaurantId,planId,status:'ACTIVE',expiresAt:new Date(Date.now()+86400000).toISOString()})).status).toBe(201);
  branchId=await prisma.runAsTenant(restaurantId,async tx=>(await tx.branch.findFirstOrThrow({where:{restaurantId}})).id);
  for(const type of ['POS_ADMIN','POS']){const k=await auth('post','/api/v1/activation-keys',platform).send({restaurantId,branchId,allowedDeviceType:type,expiresAt:new Date(Date.now()+86400000).toISOString()});const r=await http().post('/api/v1/activation/redeem').send({code:k.body.code,deviceType:type});expect(r.status,JSON.stringify(r.body)).toBe(201);if(type==='POS_ADMIN')admin=r.body.deviceToken;else device=r.body.deviceToken;}

@@ -50,6 +50,20 @@ describe('JAMANVAAR Restaurant Admin — Premium End of Day (EOD) Z-Report Syste
     });
   });
 
+  it('reports the GST each bill really charged, not a flat 5%', () => {
+    const before = EodReportService.generateEodReport().gstSummary;
+    const bill = { orderType: 'TAKEAWAY' as const, items: [], paymentMethod: 'CASH' as const, paymentStatus: 'SUCCESS' as const, orderStatus: 'COMPLETED' as const, source_type: 'POS' as const };
+    // 18% on top, 5% already inside a Rs 105 price, and a restaurant that charges no GST.
+    OrderRepository.createOrder({ ...bill, subtotal: 100, cgstAmount: 9, sgstAmount: 9, taxAmount: 18, totalAmount: 118 });
+    OrderRepository.createOrder({ ...bill, subtotal: 105, cgstAmount: 2.5, sgstAmount: 2.5, taxAmount: 5, totalAmount: 105 });
+    OrderRepository.createOrder({ ...bill, subtotal: 200, cgstAmount: 0, sgstAmount: 0, taxAmount: 0, totalAmount: 200 });
+    const after = EodReportService.generateEodReport().gstSummary;
+    expect(after.totalTax - before.totalTax).toBeCloseTo(23, 2);
+    expect(after.cgstAmount - before.cgstAmount).toBeCloseTo(11.5, 2);
+    expect(after.taxableValue - before.taxableValue).toBeCloseTo(400, 2);
+    expect(after.finalCollection - before.finalCollection).toBeCloseTo(423, 2);
+  });
+
   it('should accurately calculate comprehensive EOD Z-Report from real database orders', () => {
     const report = EodReportService.generateEodReport(
       undefined,
