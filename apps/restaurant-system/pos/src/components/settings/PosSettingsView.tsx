@@ -1059,17 +1059,24 @@ ESC/POS Command Engine Verified OK
               JAMANVAAR POS operates with 100% offline capability. When internet connectivity drops, billing, kitchen tickets, thermal printing, and cash registers continue without interruption.
             </p>
 
-            <button
-              onClick={toggleNetworkStatus}
-              className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-colors border ${
-                isOnline
-                  ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                  : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-              }`}
-            >
-              {isOnline ? <WifiOff className="w-4 h-4 text-amber-600" /> : <Wifi className="w-4 h-4 text-emerald-700" />}
-              <span>{isOnline ? 'Simulate Offline Mode' : 'Restore Online Mode'}</span>
-            </button>
+            {/* POS audit Phase 4 #6: a live, working offline toggle has no place on the everyday
+                staff Settings screen -- a cashier who taps this mid-shift genuinely stops the
+                terminal syncing with the cloud until someone notices and taps it back. Dev-only
+                now (import.meta.env.DEV is always false in a real production build), the same
+                gate already used for other build-time-only behaviour in this codebase. */}
+            {import.meta.env.DEV && (
+              <button
+                onClick={toggleNetworkStatus}
+                className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-colors border ${
+                  isOnline
+                    ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                    : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                }`}
+              >
+                {isOnline ? <WifiOff className="w-4 h-4 text-amber-600" /> : <Wifi className="w-4 h-4 text-emerald-700" />}
+                <span>{isOnline ? 'Simulate Offline Mode' : 'Restore Online Mode'}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
