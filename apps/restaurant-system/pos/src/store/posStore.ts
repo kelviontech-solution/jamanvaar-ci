@@ -1642,9 +1642,15 @@ export const usePosStore = create<PosState>((set, get) => {
             paymentMethod: method, paymentStatus: 'PENDING', orderStatus: 'CONFIRMED'
           });
         }
-        // A running bill may have additions which have not reached the kitchen.
-        // Save their ticket intent together with settlement; dispatch follows ACK.
-        const kots = (boundOrder || options?.sendKotBeforeBill) && unsent.length ? KOTRepository.generateKOT({
+        // A running bill may have additions which have not reached the kitchen -- and a brand
+        // new dine-in order, paid via the full Pay screen without ever pressing SEND KOT first,
+        // is just as unsent: settling it used to skip the kitchen ticket entirely whenever there
+        // was no prior running order, so a paid table could sit there with the kitchen never told.
+        // Instant Bill keeps its own separate, deliberate toggle (options.sendKotBeforeBill) for
+        // quick sales that may need no kitchen prep at all; every other settlement always sends
+        // whatever hasn't reached the kitchen yet.
+        const shouldSendKot = Boolean(boundOrder) || (options?.instant ? Boolean(options?.sendKotBeforeBill) : true);
+        const kots = shouldSendKot && unsent.length ? KOTRepository.generateKOT({
           orderId: order.id, orderNumber: order.orderNumber, tokenNumber: order.tokenNumber,
           tableNumber: order.tableNumber, orderType: order.orderType,
           cashierName: state.currentUser?.fullName || 'Cashier', orderNotes: state.orderNotes || undefined,
