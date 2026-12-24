@@ -29,7 +29,7 @@ export class ActivationRedeemController {
     const result = await this.activationKeys.redeem(body);
     // POS audit Phase 1 #3: see device-cookie.ts. The JSON body below still
     // carries deviceToken too, unchanged, for any client build predating this.
-    setDeviceTokenCookie(res, this.config, result.deviceToken);
+    setDeviceTokenCookie(res, this.config, result.deviceToken, result.device.type);
     return result;
   }
 }

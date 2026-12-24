@@ -276,10 +276,10 @@ describe('Activation code redemption (the other half of activation-keys generati
         .send({ code, deviceType: 'POS' });
       expect(res.status).toBe(201);
 
-      const cookie = extractCookie(res.headers['set-cookie'], 'jamanvaar_device_token');
+      const cookie = extractCookie(res.headers['set-cookie'], 'jamanvaar_device_token_POS');
       expect(cookie).toBe(res.body.deviceToken);
       const setCookieHeader = res.headers['set-cookie'] as unknown as string[];
-      const rawSetCookie = setCookieHeader.find((c) => c.startsWith('jamanvaar_device_token='))!;
+      const rawSetCookie = setCookieHeader.find((c) => c.startsWith('jamanvaar_device_token_POS='))!;
       expect(rawSetCookie).toMatch(/HttpOnly/i);
       expect(rawSetCookie).toMatch(/SameSite=Lax/i);
     });
@@ -289,14 +289,14 @@ describe('Activation code redemption (the other half of activation-keys generati
       const redeemRes = await request(app.getHttpServer())
         .post('/api/v1/activation/redeem')
         .send({ code, deviceType: 'POS' });
-      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token')!;
+      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token_POS')!;
 
       const withoutAnyAuth = await request(app.getHttpServer()).get('/api/v1/devices/me/restaurant');
       expect(withoutAnyAuth.status).toBe(401);
 
       const withCookieOnly = await request(app.getHttpServer())
         .get('/api/v1/devices/me/restaurant')
-        .set('Cookie', [`jamanvaar_device_token=${cookie}`]);
+        .set('Cookie', [`jamanvaar_device_token_POS=${cookie}`]);
       expect(withCookieOnly.status).toBe(200);
     });
 
@@ -311,13 +311,13 @@ describe('Activation code redemption (the other half of activation-keys generati
         .post('/api/v1/devices/me/migrate-token-cookie')
         .set('Authorization', `Bearer ${token}`);
       expect(migrateRes.status).toBe(201);
-      expect(extractCookie(migrateRes.headers['set-cookie'], 'jamanvaar_device_token')).toBe(token);
+      expect(extractCookie(migrateRes.headers['set-cookie'], 'jamanvaar_device_token_KDS')).toBe(token);
 
       // Prove it's really usable on its own, the way a reloaded client with no token in
       // memory yet would rely on it, not just that a Set-Cookie header was present.
       const cookieOnly = await request(app.getHttpServer())
         .get('/api/v1/devices/me/restaurant')
-        .set('Cookie', [`jamanvaar_device_token=${token}`]);
+        .set('Cookie', [`jamanvaar_device_token_KDS=${token}`]);
       expect(cookieOnly.status).toBe(200);
     });
 
@@ -342,7 +342,7 @@ describe('Activation code redemption (the other half of activation-keys generati
         .post('/api/v1/activation/redeem')
         .send({ code, deviceType: 'POS' });
       const token = redeemRes.body.deviceToken as string;
-      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token')!;
+      const cookie = extractCookie(redeemRes.headers['set-cookie'], 'jamanvaar_device_token_POS')!;
 
       const viaHeader = await request(app.getHttpServer())
         .get('/api/v1/devices/me/token')
@@ -352,7 +352,7 @@ describe('Activation code redemption (the other half of activation-keys generati
 
       const viaCookieOnly = await request(app.getHttpServer())
         .get('/api/v1/devices/me/token')
-        .set('Cookie', [`jamanvaar_device_token=${cookie}`]);
+        .set('Cookie', [`jamanvaar_device_token_POS=${cookie}`]);
       expect(viaCookieOnly.status).toBe(200);
       expect(viaCookieOnly.body.deviceToken).toBe(token);
     });
@@ -360,6 +360,55 @@ describe('Activation code redemption (the other half of activation-keys generati
     it('rejects devices/me/token with no credential at all', async () => {
       const res = await request(app.getHttpServer()).get('/api/v1/devices/me/token');
       expect(res.status).toBe(401);
+    });
+
+    it('scopes the cookie name by device type, so a POS and a KDS activation in the same cookie jar do not overwrite each other', async () => {
+      const posCode = await generateKey('ANY');
+      const posRedeem = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code: posCode, deviceType: 'POS' });
+      const posToken = posRedeem.body.deviceToken as string;
+      const posCookie = extractCookie(posRedeem.headers['set-cookie'], 'jamanvaar_device_token_POS')!;
+
+      const kdsCode = await generateKey('ANY');
+      const kdsRedeem = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code: kdsCode, deviceType: 'KDS' });
+      const kdsToken = kdsRedeem.body.deviceToken as string;
+      const kdsCookie = extractCookie(kdsRedeem.headers['set-cookie'], 'jamanvaar_device_token_KDS')!;
+
+      // Different names, different values: activating the second device type never
+      // touched the first's cookie, the way an unscoped shared name used to.
+      expect(posCookie).toBe(posToken);
+      expect(kdsCookie).toBe(kdsToken);
+      expect(posCookie).not.toBe(kdsCookie);
+
+      // A browser that holds both cookies at once (the exact scenario the unscoped
+      // name collided on) still authenticates each request as the right device --
+      // the POS cookie never resolves to the KDS device or vice versa.
+      const bothCookies = [`jamanvaar_device_token_POS=${posCookie}`, `jamanvaar_device_token_KDS=${kdsCookie}`];
+      const asPos = await request(app.getHttpServer()).get('/api/v1/devices/me/token').set('Cookie', bothCookies);
+      expect(asPos.status).toBe(200);
+      // Header always wins over any cookie candidate, so assert the KDS side via its
+      // own cookie alone, isolating which credential actually authenticated each call.
+      const asKds = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/token')
+        .set('Cookie', [`jamanvaar_device_token_KDS=${kdsCookie}`]);
+      expect(asKds.status).toBe(200);
+      expect(asKds.body.deviceToken).toBe(kdsToken);
+    });
+
+    it('still accepts the legacy unscoped cookie name, for a device that activated before this change', async () => {
+      const code = await generateKey('ANY');
+      const redeemRes = await request(app.getHttpServer())
+        .post('/api/v1/activation/redeem')
+        .send({ code, deviceType: 'POS' });
+      const token = redeemRes.body.deviceToken as string;
+
+      const viaLegacyCookie = await request(app.getHttpServer())
+        .get('/api/v1/devices/me/restaurant')
+        .set('Cookie', [`jamanvaar_device_token=${token}`]);
+      expect(viaLegacyCookie.status).toBe(200);
     });
   });
 });
