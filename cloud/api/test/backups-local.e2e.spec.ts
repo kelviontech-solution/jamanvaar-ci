@@ -169,6 +169,21 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     expect(again.created).toBe(0);
   });
 
+  it('takes a weekly-cadence snapshot independent of the daily sweep, with a longer retention, once per 7 days', async () => {
+    const svc = app.get(BackupsService);
+    const ours = { restaurantId: { in: [restaurantId, otherRestaurantId] } };
+    expect(await prisma.runAsPlatform((tx) => tx.backup.count({ where: { ...ours, cadence: 'WEEKLY' } }))).toBe(0);
+    const res = await svc.snapshotWeeklyRestaurants();
+    expect(res.failed).toBe(0);
+    // Both restaurants already have a DAILY backup from the previous test (so the daily sweep would
+    // skip them), but neither has ever had a WEEKLY one -- the two sweeps track completely separately.
+    const weeklyRows = await prisma.runAsPlatform((tx) => tx.backup.findMany({ where: { ...ours, cadence: 'WEEKLY' } }));
+    expect(weeklyRows.map((r) => r.restaurantId).sort()).toEqual([otherRestaurantId, restaurantId].sort());
+    for (const row of weeklyRows) expect(row).toMatchObject({ method: 'AUTOMATIC', status: 'COMPLETED', retentionDays: 90 });
+    const again = await svc.snapshotWeeklyRestaurants();
+    expect(again.created).toBe(0);
+  });
+
   it('restores the data the cloud holds, after a real safety snapshot (BUG-073)', async () => {
     const snap = await api('post', `/api/v1/platform/backups/${restaurantId}/trigger`);
     const backupId = snap.body.id;

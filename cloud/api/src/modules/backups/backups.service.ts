@@ -153,7 +153,7 @@ export class BackupsService {
   async createBackup(
     restaurantId: string,
     payload: unknown,
-    opts: { method: 'MANUAL' | 'AUTOMATIC'; deviceId?: string; actorUserId?: string }
+    opts: { method: 'MANUAL' | 'AUTOMATIC'; deviceId?: string; actorUserId?: string; cadence?: 'DAILY' | 'WEEKLY'; retentionDays?: number }
   ) {
     const jsonPayload = JSON.stringify(payload);
     let uploaded;
@@ -164,12 +164,12 @@ export class BackupsService {
       const message = err instanceof Error ? err.message : String(err);
       await this.prisma.runAsTenant(restaurantId, (tx) =>
         tx.backup.create({
-          data: { restaurantId, deviceId: opts.deviceId, method: opts.method, status: 'FAILED', sizeBytes: 0, storageKey: '', checksumSha256: '', errorMessage: message.slice(0, 500) }
+          data: { restaurantId, deviceId: opts.deviceId, method: opts.method, cadence: opts.cadence, status: 'FAILED', sizeBytes: 0, storageKey: '', checksumSha256: '', errorMessage: message.slice(0, 500) }
         })
       );
       await this.audit.log({
         actorType: opts.deviceId ? 'SYSTEM' : 'TENANT', actorId: opts.actorUserId ?? opts.deviceId, restaurantId,
-        action: 'BACKUP_FAILED', category: 'BACKUP', details: { method: opts.method, error: message.slice(0, 300) }
+        action: 'BACKUP_FAILED', category: 'BACKUP', details: { method: opts.method, cadence: opts.cadence, error: message.slice(0, 300) }
       });
       throw new ServiceUnavailableException(`Backup could not be stored: ${message}`);
     }
@@ -180,11 +180,13 @@ export class BackupsService {
           restaurantId,
           deviceId: opts.deviceId,
           method: opts.method,
+          cadence: opts.cadence,
           status: 'COMPLETED',
           sizeBytes: uploaded.sizeBytes,
           storageKey: uploaded.storageKey,
           checksumSha256: uploaded.checksumSha256,
-          encrypted: uploaded.encrypted
+          encrypted: uploaded.encrypted,
+          ...(opts.retentionDays ? { retentionDays: opts.retentionDays } : {})
         }
       })
     );
@@ -195,7 +197,7 @@ export class BackupsService {
       restaurantId,
       action: 'BACKUP_CREATED',
       category: 'BACKUP',
-      details: { backupId: backup.id, sizeBytes: backup.sizeBytes, method: backup.method }
+      details: { backupId: backup.id, sizeBytes: backup.sizeBytes, method: backup.method, cadence: backup.cadence }
     });
 
     if (opts.deviceId) {
@@ -206,7 +208,7 @@ export class BackupsService {
 
     // Never return storageKey/checksum to the client — those are internal
     // bucket details, not something a restaurant or device needs to see.
-    return { id: backup.id, createdAt: backup.createdAt, sizeBytes: backup.sizeBytes, method: backup.method };
+    return { id: backup.id, createdAt: backup.createdAt, sizeBytes: backup.sizeBytes, method: backup.method, cadence: backup.cadence };
   }
 
   async listForRestaurant(restaurantId: string) {
@@ -217,6 +219,7 @@ export class BackupsService {
         select: {
           id: true,
           method: true,
+          cadence: true,
           status: true,
           sizeBytes: true,
           createdAt: true,
@@ -337,6 +340,7 @@ export class BackupsService {
       deviceId: b.deviceId,
       deviceType: b.device?.type ?? 'PLATFORM',
       method: b.method,
+      cadence: b.cadence,
       status: b.status,
       sizeBytes: b.sizeBytes,
       encrypted: b.encrypted,
@@ -413,7 +417,39 @@ export class BackupsService {
     let failed = 0;
     for (const r of stale) {
       try {
-        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC' });
+        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC', cadence: 'DAILY' });
+        created++;
+      } catch {
+        failed++; // createBackup has already recorded the failure
+      }
+    }
+    return { created, failed };
+  }
+
+  /**
+   * A second, independent automatic sweep (same BACKUP_SCHEDULE on/off switch as the daily one):
+   * every active restaurant without a completed WEEKLY-cadence backup in the last 7 days gets one,
+   * kept for 90 days instead of the daily default of 30 -- a restaurant always has at least one
+   * full archive reaching back further than the rolling daily window, even if every daily snapshot
+   * in between has already expired.
+   */
+  async snapshotWeeklyRestaurants() {
+    const mode = this.config.get<string>('BACKUP_SCHEDULE');
+    const enabled = mode ? mode !== 'off' : this.config.get<string>('NODE_ENV') !== 'test';
+    if (!enabled) return { created: 0, failed: 0, skipped: 'scheduled backups are off' };
+    const cutoff = new Date(Date.now() - 7 * 24 * 3600_000);
+    const stale = await this.prisma.runAsPlatform((tx) =>
+      tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT r.id FROM "Restaurant" r
+        WHERE r.status = 'ACTIVE' AND r."deletedAt" IS NULL
+          AND NOT EXISTS (SELECT 1 FROM "Backup" b WHERE b."restaurantId" = r.id AND b.status = 'COMPLETED' AND b.cadence = 'WEEKLY' AND b."createdAt" > ${ts(cutoff)})
+        ORDER BY r."createdAt" ASC LIMIT 50`)
+    );
+    let created = 0;
+    let failed = 0;
+    for (const r of stale) {
+      try {
+        await this.createBackup(r.id, await this.buildRestaurantSnapshot(r.id, 'SCHEDULE'), { method: 'AUTOMATIC', cadence: 'WEEKLY', retentionDays: 90 });
         created++;
       } catch {
         failed++; // createBackup has already recorded the failure

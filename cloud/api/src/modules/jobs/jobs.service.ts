@@ -71,6 +71,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       { name: 'expire-offline-extensions', description: 'Expire emergency offline extensions past their end date', run: () => this.offline.expireDueExtensions() },
       { name: 'backup-retention', description: 'Delete backups past their retention period', run: () => this.backups.applyRetention() },
       { name: 'scheduled-backups', description: 'Snapshot every active restaurant without a backup in the last 24 hours', run: () => this.backups.snapshotStaleRestaurants() as unknown as Promise<Record<string, unknown>> },
+      { name: 'scheduled-weekly-backups', description: 'Snapshot every active restaurant without a weekly-cadence backup in the last 7 days, kept for 90 days', run: () => this.backups.snapshotWeeklyRestaurants() as unknown as Promise<Record<string, unknown>> },
       { name: 'backup-integrity-check', description: 'Verify the SHA256 checksum of every UNVERIFIED backup (up to 50 per run) instead of leaving that to a manual click', run: () => this.backups.verifyDueBackups() as unknown as Promise<Record<string, unknown>> },
       { name: 'notifications', description: 'Announce what needs attention (expiring subscriptions, failed backups, overdue invoices, offline terminals…) to the team, once each', run: () => this.notifications.scan() as unknown as Promise<Record<string, unknown>> },
       // Last-resort safety net -- the fast 20s interval inside WhatsAppOutboundWebhookService
