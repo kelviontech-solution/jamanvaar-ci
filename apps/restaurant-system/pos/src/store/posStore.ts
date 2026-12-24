@@ -246,6 +246,10 @@ interface PosState {
   isInstantBillProcessing: boolean;
   isInstantBillConfirmationOpen: boolean;
   setIsInstantBillConfirmationOpen: (open: boolean) => void;
+  /** Why the last Instant Bill attempt didn't go through (no open cash shift, a printer/order
+   *  error, ...) — previously this just silently switched tabs or logged to the console, so a
+   *  cashier tapping Instant Bill and having nothing visibly happen looked like a frozen button. */
+  instantBillError: string | null;
   executeInstantBill: (overridePaymentMethod?: PaymentMethod) => Promise<Order | null>;
   updateInstantBillConfig: (config: Partial<InstantBillConfig>) => void;
 
@@ -2168,7 +2172,8 @@ export const usePosStore = create<PosState>((set, get) => {
 
     isInstantBillProcessing: false,
     isInstantBillConfirmationOpen: false,
-    setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open }),
+    instantBillError: null,
+    setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open, ...(open ? {} : { instantBillError: null }) }),
 
     updateInstantBillConfig: (config: Partial<InstantBillConfig>) => {
       if (!db.restaurant) return;
@@ -2211,7 +2216,14 @@ export const usePosStore = create<PosState>((set, get) => {
       // the full payment modal does, instead of saving an untyped, unrecognized string on the order.
       const isHouseAccount = (rawMethod as string) === 'HOUSE_ACCOUNT';
       const method: PaymentMethod = isHouseAccount ? 'CREDIT' : rawMethod;
-      if (state.cart.totalPayable > 0 && (method === 'CASH' || method === 'CASH_AT_COUNTER') && !ShiftRepository.getActiveShift()) { set({activeTab: 'SHIFTS', isInstantBillConfirmationOpen: false}); return null; }
+      // Previously switched to the Shifts tab with no explanation at all — closing whichever modal
+      // was open (or, with no modal in the way, just changing tabs under the cashier's feet) looked
+      // exactly like the Instant Bill button doing nothing. Now surfaces a real, visible reason,
+      // the same way the full Payment modal already does for this same check.
+      if (state.cart.totalPayable > 0 && (method === 'CASH' || method === 'CASH_AT_COUNTER') && !ShiftRepository.getActiveShift()) {
+        set({ instantBillError: 'No cash shift is open on this terminal. Open one in Shift & Cash before billing a cash sale.', isInstantBillConfirmationOpen: true });
+        return null;
+      }
 
       // B2-062: House Account defers real payment to a customer's own ledger. Instant Bill is a
       // single-tap, no-review checkout — settling a House Account sale through it with no
@@ -2226,11 +2238,11 @@ export const usePosStore = create<PosState>((set, get) => {
 
       // If confirmation required and no override was passed from modal
       if (cfg.askConfirmation && !overridePaymentMethod) {
-        set({ isInstantBillConfirmationOpen: true });
+        set({ isInstantBillConfirmationOpen: true, instantBillError: null });
         return null;
       }
 
-      set({ isInstantBillProcessing: true });
+      set({ isInstantBillProcessing: true, instantBillError: null });
 
       try {
         if (db.supportsFinancialCommands()) {
@@ -2376,6 +2388,9 @@ export const usePosStore = create<PosState>((set, get) => {
         }
       } catch (err) {
         console.error('Instant bill error:', err);
+        // Previously only logged to the console — invisible to the cashier, who just saw the
+        // button appear to do nothing. Surfaced the same way as every other failure above.
+        set({ instantBillError: err instanceof Error ? err.message : 'Could not complete Instant Bill. Please try again.', isInstantBillConfirmationOpen: true });
       } finally {
         set({ isInstantBillProcessing: false });
       }

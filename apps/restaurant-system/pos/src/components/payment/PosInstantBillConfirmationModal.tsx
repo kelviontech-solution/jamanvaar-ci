@@ -3,7 +3,7 @@ import React from 'react';
 import { usePosStore } from '../../store/posStore';
 import { db } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { Zap, X, Check, Banknote, QrCode } from 'lucide-react';
+import { Zap, X, Check, Banknote, QrCode, AlertTriangle } from 'lucide-react';
 import { PaymentMethod } from '@jamanvaar/types';
 
 export const PosInstantBillConfirmationModal: React.FC = () => {
@@ -12,11 +12,15 @@ export const PosInstantBillConfirmationModal: React.FC = () => {
     setIsInstantBillConfirmationOpen,
     executeInstantBill,
     isInstantBillProcessing,
+    instantBillError,
     cart,
-    selectedTable
+    selectedTable,
+    setActiveTab
   } = usePosStore();
 
   if (!isInstantBillConfirmationOpen) return null;
+
+  const needsShift = instantBillError?.toLowerCase().includes('cash shift') ?? false;
 
   const cfg = db.restaurant?.instantBillConfig || {
     enabled: true,
@@ -76,6 +80,26 @@ export const PosInstantBillConfirmationModal: React.FC = () => {
             {cfg.autoPrint && <span className="text-slate-500">• Auto Print: ON</span>}
           </div>
         </div>
+
+        {/* Why Instant Bill didn't go through — previously this failed silently (a tab switch with
+            no explanation, or a console-only log), which looked exactly like a frozen button. */}
+        {instantBillError && (
+          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-rose-800">{instantBillError}</p>
+              {needsShift && (
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('SHIFTS'); setIsInstantBillConfirmationOpen(false); }}
+                  className="mt-1.5 text-xs font-bold text-rose-700 underline hover:text-rose-900"
+                >
+                  Open Shift & Cash
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Quick Tender Options */}
         <div className="grid grid-cols-2 gap-2">
