@@ -32,3 +32,4 @@ export * from './staff_sync';
 export * from './local_change_sync';
 
 export * from './kiosk_configuration';
+export * from './terminal_owner_auth';

@@ -54,6 +54,10 @@ export function getConnectedDeviceLabel(): string | null {
  * the whole connect screen) is gated on `RESTAURANT_ID_KEY`, not the device token. Clearing it, along with
  * the device id/token and label, is what actually returns this tablet to the connect/activation screen.
  */
+/** For the shared Log-out step (@jamanvaar/ui TerminalLogoutButton). */
+export const getCaptainDeviceId = (): string | null => { try { return localStorage.getItem(DEVICE_ID_KEY); } catch { return null; } };
+export const getCaptainDeviceTokenForLogout = (): string | null => client.getDeviceToken() || null;
+
 export function resetTerminal(): void {
   AiConfig.reset();
   stopRealtime();
@@ -90,6 +94,14 @@ function persistConnection(restaurantId: string, label: string, deviceId?: strin
  * Activates this tablet with the one activation key from the Super Admin Welcome Kit, the same way the POS and Kitchen Display do:
  * the key alone identifies the restaurant, so nothing else is asked.
  */
+/** The API this terminal talks to (for the shared owner sign-in / log-out steps in @jamanvaar/ui). */
+export const TERMINAL_API_BASE = API_BASE;
+let activationRestaurantId: string | null = null;
+/** Set by the one-time owner sign-in step: the next activation key must belong to this restaurant. */
+export function setActivationRestaurant(id: string | null): void {
+  activationRestaurantId = id;
+}
+
 export async function activateCaptainWithKey(code: string): Promise<void> {
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see @jamanvaar/sync's device_identity.ts.
@@ -100,6 +112,8 @@ export async function activateCaptainWithKey(code: string): Promise<void> {
     body: JSON.stringify({
       code: code.trim(),
       deviceType: 'CAPTAIN',
+      // The restaurant the owner signed in to on this screen: a key from any other restaurant is refused.
+      ...(activationRestaurantId ? { expectedRestaurantId: activationRestaurantId } : {}),
       appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
       ...(publicKeyJwk ? { publicKeyJwk } : {})
     })

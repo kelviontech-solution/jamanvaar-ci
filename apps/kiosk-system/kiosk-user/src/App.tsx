@@ -1,4 +1,5 @@
-import { BranchWaitEstimate } from '@jamanvaar/ui';
+import { BranchWaitEstimate, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import type { TerminalRestaurant } from '@jamanvaar/sync';
 const loadKitchenWait = async () => { const r = await deviceFetch('/api/v1/operations/device/wait-estimate'); if(!r.ok) throw new Error('Wait estimate unavailable'); return r.json(); };
 import { KioskSearchKeyboard } from './KioskSearchKeyboard';
 import {checkBranchService} from './branchService';
@@ -20,7 +21,7 @@ import { useKioskConfirmationReturn } from './useKioskConfirmationReturn';
 import { cancelAbandonedKioskDraft } from './kioskOrderLifecycle';
 import { commitKioskDraft, commitKioskAdmission, commitKioskQuote } from './kioskAdmission';
 import { activateKioskDevice, resolveRestaurantByCode, syncRestaurantIdentity, RESTAURANT_CODE_RE, isKioskDeviceConnected, getKioskDeviceId, getKioskRestaurantId, createPaymentOrder, createPaymentQr, markPaymentFulfilled, savePendingPayment, loadPendingPayment, clearPendingPayment, getPaymentOrderStatus, emailReceipt, whatsappReceipt, pushOrderSync, pullOrderSync, reportHeartbeat, reportCustomerAiQuery, pushEntitySync, pullEntitySync, CloudApiError, type CartLinePayload, leaseNumberBlock, verifyManagerPin } from './cloud/cloudClient';
-import { kioskOwnerLogin, releaseKioskTerminal } from './cloud/cloudClient';
+import { kioskOwnerLogin, releaseKioskTerminal, TERMINAL_API_BASE } from './cloud/cloudClient';
 import { AuditRepository, ComboRepository, CouponRepository, CustomerRepository, db, KeyValueStore, FeedbackRepository, KioskDisplaySettingsRepository, KioskRepository, KOTRepository, MenuRepository, OrderRepository, ReceiptRepository, ServiceMessages, ServiceRequestRepository, TableRepository, WelcomeScreenSettingsRepository, RestaurantIdentityRepository, KioskLocalPrinterRepository } from '@jamanvaar/database';
 import { KioskPrinterSettingsModal } from './KioskPrinterSettingsModal';
 import { CartItem, ChatMessage, ComboDeal, Coupon, CustomerAccount, DiningTable, KioskDevice, LoyaltyReward, MenuItem, NetworkState, Order, OrderType, PaymentMethod, PaymentStatus, SelectedModifier, VoiceLanguage } from '@jamanvaar/types';
@@ -125,10 +126,18 @@ export default function KioskUserApp() {
     mismatchNote: string | null;
   } | null>(null);
 
+  // One-time owner/manager sign-in (Restaurant ID + password) before the key, so the screen names the restaurant this
+  // kiosk is joining and offers Log out. Never stored; guests never see it.
+  const [kioskOwner, setKioskOwner] = useState<{ restaurant: TerminalRestaurant; ownerName: string } | null>(null);
+
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
     setActivationError('');
 
+    let resolved: { restaurantId: string; name: string };
+    if (kioskOwner) {
+      resolved = { restaurantId: kioskOwner.restaurant.id, name: kioskOwner.restaurant.name };
+    } else {
     const typedCode = restaurantCodeInput.trim().toUpperCase();
     if (!RESTAURANT_CODE_RE.test(typedCode)) {
       setActivationError('Restaurant ID must look like JM9876543210.');
@@ -136,13 +145,13 @@ export default function KioskUserApp() {
     }
 
     setActivationStep('verifying');
-    let resolved: { restaurantId: string; name: string };
     try {
       resolved = await resolveRestaurantByCode(typedCode);
     } catch (err) {
       setActivationError(kioskActivationError(err, 'restaurant', navigator.onLine));
       setActivationStep('form');
       return;
+    }
     }
 
     setActivationStep('registering');
@@ -2000,8 +2009,12 @@ export default function KioskUserApp() {
               Enter the activation key from your Super Admin Welcome Kit to connect this kiosk to your restaurant.
             </p>
           </div>
+          {!kioskOwner ? (
+            <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="KIOSK" onVerified={(session) => setKioskOwner(session)} />
+          ) : (
           <form onSubmit={handleActivate} className="space-y-4">
-            <div>
+            <TerminalConnectingTo restaurant={kioskOwner.restaurant} ownerName={kioskOwner.ownerName} onLogout={() => { setKioskOwner(null); setActivationCode(''); setActivationError(''); }} />
+            <div className="hidden">
               <label htmlFor="kiosk-restaurant-code" className="text-xs font-extrabold text-jaman-navy flex items-center gap-1.5 mb-1.5">
                 <Store className="w-3.5 h-3.5 text-jaman-saffronText" />
                 Restaurant ID *
@@ -2012,7 +2025,7 @@ export default function KioskUserApp() {
                 value={restaurantCodeInput}
                 onChange={(e) => setRestaurantCodeInput(e.target.value.toUpperCase())}
                 placeholder="JM9876543210"
-                required
+                required={!kioskOwner}
                 autoFocus
                 inputMode="text"
                 className="w-full bg-[#FFFCF8] border-[1.5px] border-[#E5D7C8] focus:border-[#F97316] focus:shadow-[0_0_0_4px_rgba(249,115,22,0.10)] rounded-2xl px-5 py-4 text-lg text-center font-mono text-jaman-navy font-bold focus:outline-hidden transition-all uppercase tracking-wider placeholder:text-slate-500"
@@ -2066,7 +2079,7 @@ export default function KioskUserApp() {
             )}
             <button
               type="submit"
-              disabled={activationStep !== 'form' || !ACTIVATION_KEY_PATTERN.test(activationCode) || !restaurantCodeInput.trim()}
+              disabled={activationStep !== 'form' || !ACTIVATION_KEY_PATTERN.test(activationCode) || (!kioskOwner && !restaurantCodeInput.trim())}
               className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#C2570C] to-[#B8500C] hover:brightness-105 disabled:opacity-100 disabled:grayscale-0 disabled:bg-none disabled:bg-[#5F6F80] disabled:shadow-none text-white font-extrabold text-base shadow-[0_10px_24px_rgba(249,115,22,0.28)] transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
             >
               <span>
@@ -2078,6 +2091,7 @@ export default function KioskUserApp() {
               {activationStep === 'form' && <ArrowRight className="w-5 h-5" />}
             </button>
           </form>
+          )}
           <div className="mt-4">
             <ActivationHelpNote deviceNoun="kiosk" />
           </div>

@@ -21,7 +21,7 @@ import {
   BrandHeader,
   printThermalKotTicket, Modal, OrderActivityView, type CanonicalOrderActivity
 } from '@jamanvaar/ui';
-import { SessionPersistence, EntitlementService } from '@jamanvaar/business';
+import { SessionPersistence, EntitlementService, startTerminalIdleLock } from '@jamanvaar/business';
 import { sound } from '@jamanvaar/ui';
 import { useKdsDeviceSync } from './hooks/useKdsDeviceSync';
 import { useKdsLanMesh } from './hooks/useKdsLanMesh';
@@ -454,6 +454,9 @@ export const App: React.FC = () => {
     setIsKdsLoggedIn(false);
     SessionPersistence.clear('kds');
   };
+
+  // Staff PIN again only after 2 hours with nobody using the kitchen screen (startTerminalIdleLock).
+  useEffect(() => (isKdsLoggedIn ? startTerminalIdleLock('kds', () => { setIsKdsLoggedIn(false); SessionPersistence.clear('kds'); }) : undefined), [isKdsLoggedIn]);
 
   // Device activation gate — this terminal has no cloud identity until an
   // activation code is redeemed. Runs before the PIN-login screen below,

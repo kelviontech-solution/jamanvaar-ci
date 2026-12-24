@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { captainDb } from '@jamanvaar/database';
-import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote } from '@jamanvaar/ui';
+import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import type { TerminalRestaurant } from '@jamanvaar/sync';
+import { TERMINAL_API_BASE, setActivationRestaurant } from '../../cloud/cloudClient';
 import { AlertCircle, ArrowRight } from 'lucide-react';
 
 /** One-time device connection to JAMANVAAR Cloud. Extracted from App.tsx. */
@@ -10,7 +12,10 @@ export const CaptainActivationScreen: React.FC<{
   activationError: string;
   activationBusy: boolean;
   onSubmit: (e: React.FormEvent) => void;
-}> = ({ activationKeyInput, setActivationKeyInput, activationError, activationBusy, onSubmit }) => (
+}> = ({ activationKeyInput, setActivationKeyInput, activationError, activationBusy, onSubmit }) => {
+  // One-time owner/manager sign-in first, so the screen shows WHICH restaurant this tablet joins (see PosActivationScreen).
+  const [owner, setOwner] = useState<{ restaurant: TerminalRestaurant; ownerName: string } | null>(null);
+  return (
   <JAMANVAARStartup appName="CAPTAIN APP" appType="CAPTAIN" minDurationMs={1500}>
     <JamanvaarAuthLayout
       appIdentity="CAPTAIN"
@@ -28,10 +33,14 @@ export const CaptainActivationScreen: React.FC<{
     >
       <div className="space-y-5">
         <ActivationNoticeBanner />
+        {!owner ? (
+          <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="CAPTAIN" onVerified={(session) => { setActivationRestaurant(session.restaurant.id); setOwner(session); }} />
+        ) : (<>
+        <TerminalConnectingTo restaurant={owner.restaurant} ownerName={owner.ownerName} onLogout={() => { setActivationRestaurant(null); setOwner(null); setActivationKeyInput(''); }} />
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-jaman-navy tracking-tight">Activate this Tablet</h2>
           <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-            One-time setup — enter the activation key from your Super Admin Welcome Kit. Nothing else is needed.
+            Enter the activation key from your Super Admin Welcome Kit to finish connecting this tablet.
           </p>
         </div>
         <form onSubmit={onSubmit} className="space-y-3.5">
@@ -62,8 +71,10 @@ export const CaptainActivationScreen: React.FC<{
             {!activationBusy && <ArrowRight className="w-4 h-4 text-jaman-saffronText" />}
           </button>
         </form>
+        </>)}
         <ActivationHelpNote deviceNoun="tablet" />
       </div>
     </JamanvaarAuthLayout>
   </JAMANVAARStartup>
-);
+  );
+};

@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { db } from '@jamanvaar/database';
-import { JAMANVAARStartup, JamanvaarAuthLayout, APP_HERO_IMAGES, ActivationNoticeBanner, ActivationHelpNote } from '@jamanvaar/ui';
+import { JAMANVAARStartup, JamanvaarAuthLayout, APP_HERO_IMAGES, ActivationNoticeBanner, ActivationHelpNote, TerminalOwnerSignIn, TerminalConnectingTo } from '@jamanvaar/ui';
+import type { TerminalRestaurant } from '@jamanvaar/sync';
+import { TERMINAL_API_BASE, setActivationRestaurant } from '../../cloud/cloudClient';
 import { AlertCircle, ArrowRight } from 'lucide-react';
 
 /**
@@ -14,7 +16,11 @@ export const PosActivationScreen: React.FC<{
   activationError: string;
   isActivating: boolean;
   onSubmit: (e: React.FormEvent) => void;
-}> = ({ activationCode, setActivationCode, activationError, isActivating, onSubmit }) => (
+}> = ({ activationCode, setActivationCode, activationError, isActivating, onSubmit }) => {
+  // One-time setup: the owner/manager signs in first, so this screen shows WHICH restaurant the terminal is being
+  // connected to, and offers a way back (Log out) before an activation key is spent. Never stored.
+  const [owner, setOwner] = useState<{ restaurant: TerminalRestaurant; ownerName: string } | null>(null);
+  return (
   <JAMANVAARStartup appName="POS Terminal" appType="POS" subtitle="Restaurant Operations Platform">
     <JamanvaarAuthLayout
       appIdentity="POS"
@@ -36,6 +42,10 @@ export const PosActivationScreen: React.FC<{
       footerNote="Role-Based Security • Instant Offline Boot • Role-based access"
     >
       <ActivationNoticeBanner />
+      {!owner ? (
+        <TerminalOwnerSignIn apiBase={TERMINAL_API_BASE} deviceType="POS" onVerified={(session) => { setActivationRestaurant(session.restaurant.id); setOwner(session); }} />
+      ) : (<>
+      <TerminalConnectingTo restaurant={owner.restaurant} ownerName={owner.ownerName} onLogout={() => { setActivationRestaurant(null); setOwner(null); setActivationCode(''); }} />
       <div>
         <h2 className="text-xl sm:text-2xl font-black text-jaman-navy tracking-tight">Activate This Terminal</h2>
         <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -70,7 +80,9 @@ export const PosActivationScreen: React.FC<{
           {!isActivating && <ArrowRight className="w-4 h-4 text-jaman-saffronText" />}
         </button>
       </form>
+      </>)}
       <ActivationHelpNote deviceNoun="terminal" />
     </JamanvaarAuthLayout>
   </JAMANVAARStartup>
-);
+  );
+};

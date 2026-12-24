@@ -58,3 +58,4 @@ export * from './DisplayPreferences';
 export * from './FullTrainingSandbox';
 
 export * from './BranchWaitEstimate';
+export * from './TerminalOwnerAccess';

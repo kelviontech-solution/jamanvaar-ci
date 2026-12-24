@@ -55,6 +55,15 @@ export interface PersistedSession {
 const SESSION_VERSION = 1;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+/**
+ * Staff terminals (POS, KDS, Captain) ask for the staff PIN again after this long with nobody using the screen --
+ * the restaurant's own choice: short enough that a walk-up stranger can't use an unattended counter, long enough that
+ * a quiet afternoon doesn't mean re-typing the PIN all day. Restaurant Admin keeps its own owner sign-in instead.
+ */
+export const TERMINAL_IDLE_LOCK_MS = 2 * 60 * 60 * 1000;
+const IDLE_LOCKED_APPS: ReadonlySet<JamanAppType> = new Set<JamanAppType>(['pos', 'kds', 'captain']);
+const idleFor = (session: { lastActiveAt?: number }, now: number) => (typeof session.lastActiveAt === 'number' ? now - session.lastActiveAt : 0);
+
 function storageKey(app: JamanAppType): string {
   return `jamanvaar:session:${app}:v${SESSION_VERSION}`;
 }
@@ -96,6 +105,11 @@ export const SessionPersistence = {
       if (session.appType !== app) return null;
       // Guard: must not be expired
       if (Date.now() > session.expiresAt) {
+        SessionPersistence.clear(app);
+        return null;
+      }
+      // Guard: a staff terminal left untouched for TERMINAL_IDLE_LOCK_MS needs the PIN again.
+      if (IDLE_LOCKED_APPS.has(app) && idleFor(session, Date.now()) > TERMINAL_IDLE_LOCK_MS) {
         SessionPersistence.clear(app);
         return null;
       }
@@ -144,3 +158,41 @@ export const SessionPersistence = {
     return SessionPersistence.load(app) !== null;
   }
 };
+
+/**
+ * Keeps a staff terminal's session alive while people use it, and ends it after TERMINAL_IDLE_LOCK_MS of no taps or key
+ * presses (also checked when the app comes back from the background). `onIdle` should run the app's own staff logout, which
+ * shows the PIN pad. Returns a cleanup function. Safe outside a browser (does nothing).
+ */
+export function startTerminalIdleLock(app: JamanAppType, onIdle: () => void, options: { idleMs?: number; checkEveryMs?: number } = {}): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const idleMs = options.idleMs ?? TERMINAL_IDLE_LOCK_MS;
+  let lastTouch = 0;
+  const activity = () => {
+    const now = Date.now();
+    if (now - lastTouch < 30_000) return; // at most one storage write every 30 s
+    lastTouch = now;
+    SessionPersistence.touch(app);
+  };
+  const check = () => {
+    try {
+      const raw = localStorage.getItem(storageKey(app));
+      if (!raw) return;
+      const session = JSON.parse(raw) as { lastActiveAt?: number };
+      if (idleFor(session, Date.now()) > idleMs) onIdle();
+    } catch {
+      // unreadable session: the next load() decides
+    }
+  };
+  const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
+  events.forEach((e) => window.addEventListener(e, activity, { passive: true }));
+  const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+  document.addEventListener('visibilitychange', onVisible);
+  const timer = window.setInterval(check, options.checkEveryMs ?? 60_000);
+  activity();
+  return () => {
+    events.forEach((e) => window.removeEventListener(e, activity));
+    document.removeEventListener('visibilitychange', onVisible);
+    window.clearInterval(timer);
+  };
+}

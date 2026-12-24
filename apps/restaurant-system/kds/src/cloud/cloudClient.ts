@@ -36,6 +36,10 @@ export const isKdsDeviceConnected = client.isDeviceConnected;
  * stuck forever behind the lock screen with no way back to activation. Clears the saved restaurant id and
  * device credential and forgets the lock state, so the app falls back to asking for a fresh activation key.
  */
+/** For the shared Log-out step (@jamanvaar/ui TerminalLogoutButton). */
+export const getKdsDeviceId = (): string | null => { try { return localStorage.getItem(DEVICE_ID_KEY); } catch { return null; } };
+export const getKdsDeviceTokenForLogout = (): string | null => client.getDeviceToken() || null;
+
 export function resetTerminal(): void {
   AiConfig.reset();
   stopRealtime();
@@ -94,6 +98,14 @@ export async function releaseKdsTerminal(accessToken: string): Promise<void> {
   resetTerminal();
 }
 
+/** The API this terminal talks to (for the shared owner sign-in / log-out steps in @jamanvaar/ui). */
+export const TERMINAL_API_BASE = API_BASE;
+let activationRestaurantId: string | null = null;
+/** Set by the one-time owner sign-in step: the next activation key must belong to this restaurant. */
+export function setActivationRestaurant(id: string | null): void {
+  activationRestaurantId = id;
+}
+
 export async function activateKdsDevice(code: string): Promise<void> {
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see @jamanvaar/sync's device_identity.ts.
@@ -104,6 +116,8 @@ export async function activateKdsDevice(code: string): Promise<void> {
     body: JSON.stringify({
       code: code.trim(),
       deviceType: 'KDS',
+      // The restaurant the owner signed in to on this screen: a key from any other restaurant is refused.
+      ...(activationRestaurantId ? { expectedRestaurantId: activationRestaurantId } : {}),
       appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
       ...(publicKeyJwk ? { publicKeyJwk } : {})
     })

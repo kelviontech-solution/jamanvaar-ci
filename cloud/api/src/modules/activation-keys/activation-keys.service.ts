@@ -422,7 +422,7 @@ export class ActivationKeysService {
         );
       }
       if (dto.expectedRestaurantId && key.restaurantId !== dto.expectedRestaurantId) {
-        throw new BadRequestException('This activation key belongs to another restaurant. Use the kiosk key issued for the Restaurant ID entered.');
+        throw new BadRequestException('This activation key belongs to a different restaurant than the one you signed in to. Use a key issued for this restaurant, or log out and sign in to the right one.');
       }
 
       // A key issued for "any terminal" cannot turn into an admin console: whoever installs a kitchen screen or a kiosk with it must not

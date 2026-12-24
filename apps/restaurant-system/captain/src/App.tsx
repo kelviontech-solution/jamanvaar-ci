@@ -5,7 +5,7 @@ import { DiningTable } from '@jamanvaar/types';
 import { captainDb } from '@jamanvaar/database';
 import { NetworkStatusService } from '@jamanvaar/api';
 import { ImageCache, collectMenuImageUrls } from '@jamanvaar/utils';
-import { EntitlementService } from '@jamanvaar/business';
+import { EntitlementService, startTerminalIdleLock } from '@jamanvaar/business';
 import {
   JAMANVAARStartup,
   ActivationWelcomeScreen,
@@ -66,6 +66,8 @@ export const App: React.FC = () => {
 
   // Browsers stay silent until the person has touched the screen once: warm the audio up on the first touch (the PIN keypad
   // counts), so the first "food ready" of the shift is heard.
+  // Staff PIN again only after 2 hours with nobody using the tablet (startTerminalIdleLock).
+  useEffect(() => (isLoggedIn ? startTerminalIdleLock('captain', () => { useCaptainStore.getState().logout(); }) : undefined), [isLoggedIn]);
   useEffect(() => {
     const warm = () => sound.warmUp();
     window.addEventListener('pointerdown', warm, { once: true });

@@ -1,3 +1,4 @@
+import { startTerminalIdleLock } from '@jamanvaar/business';
 import React, { useEffect, useState } from 'react';
 import { activatePosDevice, isPosDeviceConnected, CloudApiError } from './cloud/cloudClient';
 import { usePosStore } from './store/posStore';
@@ -94,6 +95,8 @@ export const App: React.FC = () => {
   const showBillingCatalog = activeTab === 'MENU' &&
     (orderType !== 'DINE_IN' || Boolean(selectedTable) || (cart?.items?.length ?? 0) > 0);
 
+  // Staff PIN again only after 2 hours with nobody using the counter (startTerminalIdleLock).
+  useEffect(() => (isAuthenticated ? startTerminalIdleLock('pos', () => usePosStore.getState().logout()) : undefined), [isAuthenticated]);
   useEffect(() => registerNativeUpdateGuard(() => {
     const state = usePosStore.getState();
     return state.cart.items.length || state.isPaymentOpen

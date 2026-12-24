@@ -130,6 +130,9 @@ export async function resolveRestaurantByCode(code: string): Promise<ResolvedRes
   return data;
 }
 
+/** The API this kiosk talks to (for the shared owner sign-in step in @jamanvaar/ui). */
+export const TERMINAL_API_BASE = API_BASE;
+
 export async function activateKioskDevice(code: string, expectedRestaurantId?:string, expectedBranchId?:string): Promise<ActivationResult> {
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see deviceKeys.ts for why only the public half is ever sent.
