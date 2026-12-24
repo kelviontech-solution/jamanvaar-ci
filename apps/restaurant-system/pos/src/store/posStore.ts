@@ -114,6 +114,10 @@ interface PosState {
   isReceiptOpen: boolean;
   isPrintQueueOpen: boolean;
   isShiftModalOpen: boolean;
+  // POS audit "what can be better" #3: a fresh PIN sign-in with no shift open asks, in one
+  // step, whether to start the shift right there — instead of staff having to separately find
+  // Shift & Cash and click "Open Cashier Shift Now" before they can take a cash payment.
+  isStartOfDayModalOpen: boolean;
   isCashDrawerModalOpen: boolean;
   isGlobalSearchOpen: boolean;
   isShortcutsOpen: boolean;
@@ -228,6 +232,7 @@ interface PosState {
   setIsReceiptOpen: (open: boolean) => void;
   setIsPrintQueueOpen: (open: boolean) => void;
   setIsShiftModalOpen: (open: boolean) => void;
+  setIsStartOfDayModalOpen: (open: boolean) => void;
   setIsCashDrawerModalOpen: (open: boolean) => void;
   setIsGlobalSearchOpen: (open: boolean) => void;
   setIsShortcutsOpen: (open: boolean) => void;
@@ -670,6 +675,7 @@ export const usePosStore = create<PosState>((set, get) => {
     isReceiptOpen: false,
     isPrintQueueOpen: false,
     isShiftModalOpen: false,
+    isStartOfDayModalOpen: false,
     isCashDrawerModalOpen: false,
     isGlobalSearchOpen: false,
     isShortcutsOpen: false,
@@ -730,7 +736,10 @@ export const usePosStore = create<PosState>((set, get) => {
           currentUser: user,
           authStatus: 'AUTHENTICATED',
           isAuthenticated: true,
-          isLocked: false
+          isLocked: false,
+          // "What can be better" #3: ask right here, once, rather than making staff find
+          // Shift & Cash themselves before their first cash sale of the day.
+          isStartOfDayModalOpen: !ShiftRepository.getActiveShift()
         });
         // The server signs this person in so what they do can be attributed to a named, role-checked staff member (best effort offline).
         void StaffSession.signIn(pin, posDeviceFetch);
@@ -768,7 +777,13 @@ export const usePosStore = create<PosState>((set, get) => {
         terminalId: get().posTerminalId,
         activeTab: get().activeTab
       });
-      set({ currentUser: user, authStatus: 'AUTHENTICATED', isAuthenticated: true, isLocked: false });
+      set({
+        currentUser: user,
+        authStatus: 'AUTHENTICATED',
+        isAuthenticated: true,
+        isLocked: false,
+        isStartOfDayModalOpen: !ShiftRepository.getActiveShift()
+      });
       AuditRepository.log({
         action: 'LOGIN_SUCCESS',
         category: 'AUTH',
@@ -926,6 +941,7 @@ export const usePosStore = create<PosState>((set, get) => {
     setIsReceiptOpen: (open) => set({ isReceiptOpen: open }),
     setIsPrintQueueOpen: (open) => set({ isPrintQueueOpen: open }),
     setIsShiftModalOpen: (open) => set({ isShiftModalOpen: open }),
+    setIsStartOfDayModalOpen: (open) => set({ isStartOfDayModalOpen: open }),
     setIsCashDrawerModalOpen: (open) => set({ isCashDrawerModalOpen: open }),
     setIsGlobalSearchOpen: (open) => set({ isGlobalSearchOpen: open }),
     setIsShortcutsOpen: (open) => set({ isShortcutsOpen: open }),
