@@ -681,8 +681,8 @@ export async function fetchMyDevices(): Promise<CloudTenantDevice[]> {
  * any restaurant's activation key can claim it next. The released terminal drops to its own
  * activation screen on its next heartbeat/request — no action needed on the device itself.
  */
-export async function releaseDevice(deviceId: string): Promise<void> {
-  await request(`/api/v1/tenant/me/devices/${deviceId}/release`, { method: 'PATCH' });
+export async function releaseDevice(deviceId: string, reason: string): Promise<void> {
+  await request(`/api/v1/tenant/me/devices/${deviceId}/release`, { method: 'PATCH', body: { reason } });
 }
 
 /** #16: step 1 -- sends a verification code to the proposed recovery mailbox. */
