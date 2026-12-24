@@ -178,13 +178,19 @@ export class TenantAuthService {
     };
   }
 
-  private async issueRefreshToken(userId: string, restaurantId: string, deviceId?: string, transaction?: Prisma.TransactionClient): Promise<{ token: string; expiresAt: Date }> {
+  /**
+   * `sessionStartedAt`, when given (always from `refresh()` rotating an existing session),
+   * carries the ORIGINAL session's start time forward instead of resetting it to now -- see
+   * `maxSessionAgeMs` above for why that matters. A fresh login (every other caller) passes
+   * nothing, so the new row's own default (now()) correctly marks a brand-new session.
+   */
+  private async issueRefreshToken(userId: string, restaurantId: string, deviceId?: string, transaction?: Prisma.TransactionClient, sessionStartedAt?: Date): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(48).toString('base64url');
     const ttlDays = Number(this.config.get<string>('JWT_REFRESH_TTL_DAYS') ?? 30);
     const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 
     const create = (tx: Prisma.TransactionClient) => tx.tenantRefreshToken.create({
-      data: { userId, restaurantId, tokenHash: hashRefreshToken(token), expiresAt, deviceId }
+      data: { userId, restaurantId, tokenHash: hashRefreshToken(token), expiresAt, deviceId, ...(sessionStartedAt ? { sessionStartedAt } : {}) }
     });
     if (transaction) await create(transaction);
     else await this.prisma.runAsTenant(restaurantId, create);
@@ -755,11 +761,24 @@ export class TenantAuthService {
     if (user.status !== TenantUserStatus.ACTIVE) throw new UnauthorizedException('Account disabled');
     // Do not consume a usable token if validation or replacement issuance fails.
     await this.assertSessionStillAllowed(user.restaurantId, existing.deviceId ?? undefined);
+
+    // POS audit follow-up #5: this SESSION (tracked by sessionStartedAt, carried forward across
+    // every rotation below) has a hard age cap, independent of how many times it has refreshed.
+    // Ends every session of this user on this device the same way reuse-detection above does --
+    // continuing to use it past the cap is itself the thing being refused, not just this one token.
+    if (Date.now() - existing.sessionStartedAt.getTime() > this.maxSessionAgeMs()) {
+      await this.prisma.runAsTenant(user.restaurantId, (tx) =>
+        tx.tenantRefreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } })
+      );
+      await this.audit.log({ actorType: 'TENANT', actorId: user.id, restaurantId: user.restaurantId, action: 'TENANT_SESSION_MAX_AGE_EXCEEDED', category: 'AUTH' });
+      throw new UnauthorizedException('Session expired. Please sign in again.');
+    }
+
     return this.prisma.runAsTenant(user.restaurantId, async (tx) => {
       const claimed = await tx.tenantRefreshToken.updateMany({ where: { id: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
       if (claimed.count === 0) throw new UnauthorizedException('Invalid refresh token');
       const accessToken = this.signAccessToken(user, existing.deviceId ?? undefined);
-      const { token: newRefreshToken, expiresAt } = await this.issueRefreshToken(user.id, user.restaurantId, existing.deviceId ?? undefined, tx);
+      const { token: newRefreshToken, expiresAt } = await this.issueRefreshToken(user.id, user.restaurantId, existing.deviceId ?? undefined, tx, existing.sessionStartedAt);
       return { accessToken, refreshToken: newRefreshToken, refreshTokenExpiresAt: expiresAt, user: publicUser(user) };
     });
   }
@@ -1027,6 +1046,20 @@ export class TenantAuthService {
    */
   private static readonly LOGIN_MAX_ATTEMPTS = 10;
   private static readonly LOGIN_LOCKOUT_MINUTES = 15;
+
+  /**
+   * POS audit follow-up #5: a refresh token's own expiresAt (JWT_REFRESH_TTL_DAYS, 30 by
+   * default) is a SLIDING window -- refresh() rotates to a brand-new token with a fresh
+   * expiresAt every time, so continuous use alone never actually ends the session (a terminal
+   * left signed in and quietly refreshed every few minutes stays "valid for 30 more days"
+   * forever). sessionStartedAt is carried forward unchanged across every rotation instead of
+   * being reset, so this is a genuine hard cap on the session's total age, independent of how
+   * often it refreshes. Matches StaffSession's own 12h counter-PIN session TTL by default.
+   */
+  private maxSessionAgeMs(): number {
+    const hours = Number(this.config.get<string>('JWT_MAX_SESSION_AGE_HOURS') ?? 12);
+    return (Number.isFinite(hours) && hours > 0 ? hours : 12) * 60 * 60 * 1000;
+  }
 
   /**
    * "Forgot password" step 1 (BUG-142). Emails a 6-digit one-time code to an active user. It always answers the

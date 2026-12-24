@@ -308,6 +308,11 @@ model TenantRefreshToken {
   expiresAt    DateTime
   revokedAt    DateTime?
   createdAt    DateTime  @default(now())
+  /// POS audit follow-up #5: when this SESSION (not this particular rotated token row) first
+  /// began. Each refresh rotates to a brand-new row with a fresh expiresAt, so expiresAt alone
+  /// never caps how long continuous use can keep a session alive; carried forward unchanged on
+  /// every rotation, so the session's true age is always measurable from here, not from createdAt.
+  sessionStartedAt DateTime @default(now())
 
   @@index([userId])
   @@index([restaurantId])
