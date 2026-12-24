@@ -7,6 +7,7 @@ import { Image as ImageIcon, Sliders, Plus, Trash2, AlertTriangle } from 'lucide
 import { GroupEditor } from './menu/MenuOptionsModule';
 import { quantitySanityIssue } from './RecipeModal';
 import { getCurrentAdminName } from '../currentAdminIdentity';
+import { API_BASE } from '../cloud/cloudClient';
 import { useEditConflictGuard } from '../hooks/useEditConflictGuard';
 
 /** Mirrors kiosk-admin's KIOSK_LANGUAGE_LABELS (apps/kiosk-system/kiosk-admin/src/App.tsx:234-242). */
@@ -718,6 +719,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           <div className="flex items-center gap-3">
             <CachedImg
               src={imageUrl || '/assets/menu/common/fallback-dish.svg'}
+              apiBase={API_BASE}
               alt="Preview"
               className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
               onError={(e) => {

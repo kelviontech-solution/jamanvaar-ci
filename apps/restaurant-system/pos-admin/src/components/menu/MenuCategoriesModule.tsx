@@ -2,6 +2,7 @@ import { BranchAvailabilityNotice } from './BranchAvailabilityNotice';
 import { MenuSyncReview } from './MenuSyncReview';
 import { CachedImg, MenuCategoryIcon } from '@jamanvaar/ui';
 import { isMenuPlaceholder, menuDishImage, menuCategoryImage } from '@jamanvaar/utils';
+import { API_BASE } from '../../cloud/cloudClient';
 import React, { useEffect, useRef, useState } from 'react';
 import { Category, MenuItem, ComboDeal } from '@jamanvaar/types';
 import { db, MenuRepository, ComboRepository, AuditRepository } from '@jamanvaar/database';
@@ -413,7 +414,7 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                     : 'bg-jaman-cream hover:bg-[#F4EFE6] text-slate-700'
                 }`}
               >
-                {cover && <CachedImg src={cover} alt={`${c.name} category cover`} className="w-10 h-10 rounded-lg object-cover border border-white shrink-0" />}
+                {cover && <CachedImg src={cover} apiBase={API_BASE} alt={`${c.name} category cover`} className="w-10 h-10 rounded-lg object-cover border border-white shrink-0" />}
                 <MenuCategoryIcon name={c.name} iconName={c.iconName} />
                 <span className="text-left">{c.name}<span className="block mt-0.5 text-[10px] font-medium text-slate-500">{dishes.length} {dishes.length === 1 ? 'dish' : 'dishes'}{c.qrVisible === false ? ' · Hidden from QR' : ''}</span></span>
               </button>
@@ -519,6 +520,7 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
               <div className="relative h-36 bg-slate-100 overflow-hidden">
                 <CachedImg
                   src={item.imageUrl || '/assets/menu/common/fallback-dish.svg'}
+                  apiBase={API_BASE}
                   alt={item.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />

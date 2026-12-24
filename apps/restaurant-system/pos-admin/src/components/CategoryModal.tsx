@@ -5,6 +5,7 @@ import { CATEGORY_ICON_OPTIONS, isMenuPlaceholder, menuCategoryImage } from '@ja
 import { MenuRepository, AuditRepository } from '@jamanvaar/database';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 import { useEditConflictGuard } from '../hooks/useEditConflictGuard';
+import { API_BASE } from '../cloud/cloudClient';
 
 interface CategoryModalProps {
   isOpen: boolean;
@@ -215,7 +216,7 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
 
         <div className="flex items-center gap-3">
           <MenuCategoryIcon name={name || 'Meals'} iconName={iconName} size="lg" />
-          {!isMenuPlaceholder(categoryPreview) && <CachedImg src={categoryPreview} alt="Category picture preview" className="w-14 h-14 rounded-xl object-cover border border-jaman-border" />}
+          {!isMenuPlaceholder(categoryPreview) && <CachedImg src={categoryPreview} apiBase={API_BASE} alt="Category picture preview" className="w-14 h-14 rounded-xl object-cover border border-jaman-border" />}
           <label className="text-xs font-bold text-slate-600">Picture (optional)
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) pickImage(f); }} className="block mt-1 text-xs" />
           </label>

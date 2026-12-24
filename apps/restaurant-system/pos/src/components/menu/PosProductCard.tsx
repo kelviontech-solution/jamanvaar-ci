@@ -3,8 +3,9 @@ import React, { useRef } from 'react';
 import { MenuItem } from '@jamanvaar/types';
 import { usePosStore } from '../../store/posStore';
 import { db } from '@jamanvaar/database';
-import { sound } from '@jamanvaar/ui';
+import { sound, CachedImg } from '@jamanvaar/ui';
 import { SlidersHorizontal, Flame } from 'lucide-react';
+import { API_BASE } from '../../cloud/cloudClient';
 
 interface PosProductCardProps {
   item: MenuItem;
@@ -50,6 +51,19 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
   };
 
   const isPureVeg = item.dietaryType === 'VEG' || item.dietaryType === 'JAIN';
+  // Settings → General: card photos are off by default (today's compact, text-only tile) so a
+  // restaurant opts in rather than every terminal suddenly loading a picture per dish.
+  const showImages = !!db.restaurant?.posMenuCardImages;
+
+  const vegDot = (
+    <span
+      className={`w-4 h-4 bg-white border flex items-center justify-center rounded-[4px] shrink-0 ${isPureVeg ? 'border-emerald-600' : 'border-rose-600'}`}
+      role="img"
+      aria-label={isPureVeg ? 'Vegetarian' : 'Non-vegetarian'}
+    >
+      <span className={`w-2 h-2 rounded-full ${isPureVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+    </span>
+  );
 
   return (
     <div
@@ -66,22 +80,31 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
         onClick={handleAdd}
         disabled={!item.isAvailable}
         aria-label={item.isAvailable ? `Add ${item.name}, ₹${item.price}${inCartCount > 0 ? `, ${inCartCount} in order` : ''}` : `${item.name}, out of stock`}
-        className="w-full min-h-[96px] p-3 flex flex-col justify-between gap-3 text-left rounded-2xl select-none cursor-pointer active:scale-[0.98] transition-transform disabled:cursor-not-allowed"
+        className={`w-full flex flex-col text-left rounded-2xl select-none cursor-pointer active:scale-[0.98] transition-transform disabled:cursor-not-allowed ${
+          showImages ? 'gap-2' : 'min-h-[96px] p-3 justify-between gap-3'
+        }`}
       >
-        <span className="flex items-start gap-2 min-w-0 pr-7">
-          <span
-            className={`mt-0.5 w-4 h-4 bg-white border flex items-center justify-center rounded-[4px] shrink-0 ${isPureVeg ? 'border-emerald-600' : 'border-rose-600'}`}
-            role="img"
-            aria-label={isPureVeg ? 'Vegetarian' : 'Non-vegetarian'}
-          >
-            <span className={`w-2 h-2 rounded-full ${isPureVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+        {showImages && (
+          <span className="relative block w-full h-24 rounded-t-2xl overflow-hidden bg-slate-100 shrink-0">
+            <CachedImg
+              src={item.imageUrl}
+              dishName={item.name}
+              apiBase={API_BASE}
+              alt=""
+              className="w-full h-full object-cover"
+            />
+            <span className="absolute top-1.5 left-1.5">{vegDot}</span>
           </span>
+        )}
+
+        <span className={`flex items-start gap-2 min-w-0 ${showImages ? 'px-3 pt-1' : 'pr-7'}`}>
+          {!showImages && vegDot}
           <span className="font-semibold text-[15px] text-jaman-navy leading-snug line-clamp-2 break-words" title={item.name}>
             {item.name}
           </span>
         </span>
 
-        <span className="flex items-end justify-between gap-2 min-h-[28px]">
+        <span className={`flex items-end justify-between gap-2 min-h-[28px] ${showImages ? 'px-3 pb-3' : ''}`}>
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="text-base font-bold text-jaman-navy tabular-nums">₹{item.price}</span>
             {item.spiceLevel && item.spiceLevel !== 'NONE' && (

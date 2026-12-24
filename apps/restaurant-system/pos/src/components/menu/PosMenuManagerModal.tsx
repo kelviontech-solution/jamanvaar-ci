@@ -8,6 +8,7 @@ import { MenuItem, Category, DietaryType } from '@jamanvaar/types';
 import { formatINR } from '@jamanvaar/utils';
 import { X, Plus, Edit2, Trash2, Sparkles, Search, Download, CheckCircle2, AlertTriangle, Sliders, Layers, Utensils, Image as ImageIcon, Check, Zap, ArrowRight, ArrowLeft, Camera, UploadCloud, Link as LinkIcon, RefreshCw, Clock, Eye, History, ShieldCheck, CheckSquare, Square, Info } from 'lucide-react';
 import { useConfirm } from '@jamanvaar/ui';
+import { API_BASE } from '../../cloud/cloudClient';
 
 export const PosMenuManagerModal: React.FC<{
   isOpen: boolean;
@@ -679,6 +680,7 @@ export const PosMenuManagerModal: React.FC<{
                               {item.imageUrl ? (
                                 <CachedImg
                                   src={item.imageUrl}
+                                  apiBase={API_BASE}
                                   alt={item.name}
                                   className="w-full h-full object-cover"
                                   onError={(e) => {
@@ -831,7 +833,7 @@ export const PosMenuManagerModal: React.FC<{
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-xl bg-jaman-cream border border-jaman-border flex items-center justify-center text-jaman-saffronText overflow-hidden">
                           {cat.imageUrl ? (
-                            <CachedImg src={cat.imageUrl} alt={cat.name} className="w-full h-full object-cover" />
+                            <CachedImg src={cat.imageUrl} apiBase={API_BASE} alt={cat.name} className="w-full h-full object-cover" />
                           ) : (
                             <Layers className="w-6 h-6" />
                           )}
@@ -1182,6 +1184,7 @@ export const PosMenuManagerModal: React.FC<{
                                         {item.imageUrl ? (
                                           <CachedImg
                                             src={item.imageUrl}
+                                            apiBase={API_BASE}
                                             alt={item.name}
                                             className="w-full h-full object-cover"
                                             onError={(e) => {
@@ -1767,7 +1770,7 @@ export const PosMenuManagerModal: React.FC<{
                 <div className="flex items-center gap-3">
                   <div className="w-14 h-14 rounded-xl bg-white border border-jaman-border overflow-hidden flex items-center justify-center shrink-0">
                     {editingItem.imageUrl ? (
-                      <CachedImg src={editingItem.imageUrl} alt="Dish" className="w-full h-full object-cover" />
+                      <CachedImg src={editingItem.imageUrl} apiBase={API_BASE} alt="Dish" className="w-full h-full object-cover" />
                     ) : (
                       <ImageIcon className="w-6 h-6 text-slate-500" />
                     )}
@@ -1907,7 +1910,7 @@ export const PosMenuManagerModal: React.FC<{
                 <div className="flex items-center gap-2.5">
                   <div className="w-12 h-12 rounded-xl bg-white border border-jaman-border overflow-hidden flex items-center justify-center shrink-0">
                     {editingCategory.imageUrl ? (
-                      <CachedImg src={editingCategory.imageUrl} alt="Category" className="w-full h-full object-cover" />
+                      <CachedImg src={editingCategory.imageUrl} apiBase={API_BASE} alt="Category" className="w-full h-full object-cover" />
                     ) : (
                       <ImageIcon className="w-5 h-5 text-slate-500" />
                     )}
@@ -2019,6 +2022,7 @@ export const PosMenuManagerModal: React.FC<{
                 {reviewingDish.imageUrl ? (
                   <CachedImg
                     src={reviewingDish.imageUrl}
+                    apiBase={API_BASE}
                     alt={reviewingDish.name}
                     className="w-full h-full object-cover"
                     onError={(e) => {

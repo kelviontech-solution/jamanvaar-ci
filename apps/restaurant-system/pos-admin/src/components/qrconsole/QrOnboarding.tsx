@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, CachedImg } from '@jamanvaar/ui';
 import { PREBUILT_MENU_TEMPLATES } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { qrApi } from '../../cloud/cloudClient';
+import { qrApi, API_BASE } from '../../cloud/cloudClient';
 import { records, writeMany } from './QrCatalog';
 import { requestQrLeave, useQrUnsavedChanges } from './useQrUnsavedChanges';
 import { QR_FIELD, QR_BUTTON_SECONDARY } from './qrUi';
@@ -222,7 +222,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
                       checked={chosen.includes(i)}
                       onChange={(e) => setChosen(e.target.checked ? [...chosen, i] : chosen.filter((n) => n !== i))}
                     />
-                    {c.imageUrl && <CachedImg src={c.imageUrl} alt={c.name} className="w-16 h-16 rounded-lg object-cover" />}
+                    {c.imageUrl && <CachedImg src={c.imageUrl} apiBase={API_BASE} alt={c.name} className="w-16 h-16 rounded-lg object-cover" />}
                     <span>
                       {c.name}
                       <small className="block">{c.items.length} dishes</small>
@@ -250,7 +250,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
               .map((item) => (
                 <article key={item.sku} className="rounded-xl border p-3">
                   <div className="flex gap-3">
-                    {item.imageUrl && <CachedImg src={item.imageUrl} alt={item.name} className="h-20 w-20 rounded-lg object-cover" />}
+                    {item.imageUrl && <CachedImg src={item.imageUrl} apiBase={API_BASE} alt={item.name} className="h-20 w-20 rounded-lg object-cover" />}
                     <div>
                       <b>{item.name}</b>
                       <p className="text-xs">{item.description}</p>
@@ -349,7 +349,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
           <div className="grid gap-3 sm:grid-cols-3">
             {preview?.items?.slice(0, 12).map((i: any) => (
               <article key={i.id} className="rounded-xl border p-3">
-                {i.imageUrl && <CachedImg src={i.imageUrl} alt={i.name} className="w-full h-32 rounded-lg object-cover" />}
+                {i.imageUrl && <CachedImg src={i.imageUrl} apiBase={API_BASE} alt={i.name} className="w-full h-32 rounded-lg object-cover" />}
                 <b>{i.name}</b>
                 <p>{formatINR(i.price)}</p>
                 <small>{i.options?.length || 0} option groups</small>

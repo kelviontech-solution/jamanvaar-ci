@@ -87,6 +87,9 @@ export interface Restaurant {
   // the *feature* exists at all, not whether an individual restaurant wants
   // the widget visible. Undefined means shown (opt-out, not opt-in).
   showJamanAI?: boolean;
+  // POS counter grid: show each dish's photo on its tile. Off by default (undefined = off) so
+  // existing terminals keep today's compact, text-only card until a restaurant turns this on.
+  posMenuCardImages?: boolean;
   createdAt: string;
   updatedAt: string;
 }
