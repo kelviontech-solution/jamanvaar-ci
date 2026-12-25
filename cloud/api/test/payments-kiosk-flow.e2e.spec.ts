@@ -36,8 +36,13 @@ describe('Kiosk QR payment flow: QR, fulfilment, attention, refunds, statement, 
   const seedPayment = async (rid: string, opts: { amount: number; bps?: number; status?: string; paidAt?: Date; fulfilled?: boolean; providerOrderId?: string }) => {
     const bps = opts.bps ?? 0;
     const platformAmount = Math.round((opts.amount * bps) / 10000);
+    // Ordered by creation, not left to the database's arbitrary default: once a later test creates its
+    // own "foreign" kiosk device in this same restaurant (see 'another kiosk cannot adopt its payment'),
+    // an unordered findFirst can just as validly return that one instead of the suite's original kiosk
+    // -- whichever one it picks, assertDevicePaymentScope's kioskId match then depends on which kiosk
+    // happened to come back, not on which token the test actually used.
     const order = await prisma.runAsTenant(rid, async (tx) =>
-      tx.order.create({ data: { restaurantId: rid, branchId: (await tx.device.findFirstOrThrow({where:{restaurantId:rid,type:"KIOSK"}})).branchId, kioskId: (await tx.device.findFirstOrThrow({where:{restaurantId:rid,type:"KIOSK"}})).id, externalOrderId: `kf-${Date.now()}-${Math.random()}`, items: [], subtotal: opts.amount, taxAmount: 0, totalAmount: opts.amount, status: 'PAID' } })
+      tx.order.create({ data: { restaurantId: rid, branchId: (await tx.device.findFirstOrThrow({where:{restaurantId:rid,type:"KIOSK"},orderBy:{createdAt:'asc'}})).branchId, kioskId: (await tx.device.findFirstOrThrow({where:{restaurantId:rid,type:"KIOSK"},orderBy:{createdAt:'asc'}})).id, externalOrderId: `kf-${Date.now()}-${Math.random()}`, items: [], subtotal: opts.amount, taxAmount: 0, totalAmount: opts.amount, status: 'PAID' } })
     );
     return prisma.runAsTenant(rid, (tx) =>
       tx.paymentTransaction.create({
