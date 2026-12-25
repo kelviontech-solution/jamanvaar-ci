@@ -2,7 +2,7 @@ import { resolveMenuImage } from '../../../packages/utils/src/menu_image';
 import type {RestaurantPageContent,RestaurantPageView,RestaurantPageDish} from '../../../packages/ui/src/restaurant-page/types';
 import { guestErrorMessage } from './guestErrors';
 import {readGuestSession} from './guestSession';
-import { menuDishImage } from '../../../packages/utils/src/dish_photos';
+import { menuDishImage, isMenuPlaceholder } from '../../../packages/utils/src/dish_photos';
 
 /**
  * The public QR API, and nothing else. No credentials, no cookies: the token in the address is the whole identity,
@@ -110,7 +110,13 @@ export const QrApi = {
   describe: async (token: string, session: string) => (await call<Describe>(`/${encodeURIComponent(token)}`, { session })).data as Describe,
   menu: async (token: string, session: string, etag?: string | null): Promise<{ menu: Menu | null; etag: string | null }> => {
     const r = await call<Menu>(`/${encodeURIComponent(token)}/menu`, { session, headers: etag ? { 'If-None-Match': etag } : {} });
-    return { menu: r.data ? { ...r.data, items: r.data.items.map(item => ({ ...item, imageUrl: menuDishImage(item.imageUrl, item.name) })) } : null, etag: r.etag };
+    if (!r.data) return { menu: null, etag: r.etag };
+    const items = r.data.items.map(item => ({ ...item, imageUrl: menuDishImage(item.imageUrl, item.name) }));
+    const categories = r.data.categories.map(c => ({
+      ...c,
+      imageUrl: !isMenuPlaceholder(c.imageUrl) ? c.imageUrl : items.find(i => i.categoryId === c.id && !isMenuPlaceholder(i.imageUrl))?.imageUrl
+    }));
+    return { menu: { ...r.data, items, categories }, etag: r.etag };
   },
   quote: async (token: string, items: Array<{ itemId: string; quantity: number; optionIds: string[]; note?: string }>, extras: {couponCode?:string;loyaltyRewardId?:string}={}, session?:string) =>
     (await call<Quote>(`/${encodeURIComponent(token)}/quote`, { method: 'POST', body: JSON.stringify({ items, ...extras }), session })).data as Quote,

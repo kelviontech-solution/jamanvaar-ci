@@ -18,12 +18,16 @@ export function PlanOnboarding({
   apps,
   branchId,
   counts,
-  onNavigate
+  onNavigate,
+  refreshToken
 }: {
   apps: AppCode[];
   branchId: string;
   counts: { menu: number; tables: number; staff: number; printers: number; kiosks: number };
   onNavigate: (page: string) => void;
+  /** Bump this (e.g. ++a counter) after an action elsewhere on the page changes setup state
+   * (publishing a menu, say), so this card's own fetched state doesn't sit stale next to it. */
+  refreshToken?: number;
 }) {
   const [published, setPublished] = useState(false),
     [qrReady, setQrReady] = useState(false),
@@ -63,6 +67,9 @@ export function PlanOnboarding({
       window.removeEventListener('focus', refresh);
     };
   }, [load]);
+  useEffect(() => {
+    if (refreshToken !== undefined) void load();
+  }, [refreshToken, load]);
   const available: Record<string, OnboardingChecklistItem> = {
     menu: {
       id: 'menu',

@@ -360,9 +360,14 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
       {languages.length>1 && <nav className="chips" aria-label="Language">{languages.map(l=><button key={l} className={language===l?'chip on':'chip'} onClick={()=>{setLanguage(l);store.set('jv_qr_language',l);}}>{({en:'English',hi:'\u0939\u093f\u0928\u094d\u0926\u0940',gu:'\u0a97\u0ac1\u0a9c\u0ab0\u0abe\u0aa4\u0ac0'} as Record<string,string>)[l] ?? l}</button>)}</nav>}
       {diets.length>0 && <nav className="chips" aria-label="Dietary filters"><button className={diet==='ALL'?'chip on':'chip'} onClick={()=>setDiet('ALL')}>All diets</button>{diets.map(d=><button key={d} className={diet===d?'chip on':'chip'} onClick={()=>setDiet(d)}>{d.replaceAll('_',' ')}</button>)}</nav>}
       <label className="compact-choice"><input type="checkbox" checked={lowBandwidth} onChange={e=>{setLowBandwidth(e.target.checked);store.set('jv_qr_compact',e.target.checked?'yes':'no');}}/> Text-only menu (save data)</label>
-      <nav className="chips" aria-label="Categories">
+      <nav className="chips chips-categories" aria-label="Categories">
         <button className={category === 'ALL' ? 'chip on' : 'chip'} onClick={() => setCategory('ALL')}>All</button>
-        {menu.categories.map((c) => <button key={c.id} className={category === c.id ? 'chip on' : 'chip'} onClick={() => setCategory(c.id)}>{local(c).name}</button>)}
+        {menu.categories.map((c) => (
+          <button key={c.id} className={category === c.id ? 'chip chip-photo on' : 'chip chip-photo'} onClick={() => setCategory(c.id)}>
+            {c.imageUrl && <img className="chip-photo-img" src={imageSrc(c.imageUrl)} alt="" loading="lazy" decoding="async" />}
+            <span>{local(c).name}</span>
+          </button>
+        ))}
       </nav>
       {!!info.advanced?.recommendationIds.length&&<section className="recommendations"><h3>Pairs well with your meal</h3><div className="chips">{info.advanced.recommendationIds.map(id=>menu.items.find(i=>i.id===id)).filter((item):item is MenuItem=>!!item).filter(i=>diet==='ALL'||i.dietaryType===diet).map(local).map(item=><button className="chip" key={item.id} onClick={()=>quickAdd(item)} aria-label={`Add recommended ${item.name}`}>{item.name} · {inr(item.price)} +</button>)}</div></section>}
       <div className="menu-title"><div><span className="eyebrow">MADE FOR YOUR APPETITE</span><h2>{category === 'ALL' ? 'Explore our menu' : local(menu.categories.find(c => c.id === category) || { name: 'Our menu' }).name}</h2></div><span>{visible.length} dishes</span></div>
@@ -399,6 +404,9 @@ function Picker({ item, groups, allowMods, allowNotes, initial, onClose, onAdd }
   const maxQ = item.maxQuantity ?? 50;
   const [qty, setQty] = useState(Math.max(minQ, Math.min(maxQ, initial?.quantity ?? minQ)));
   const [note, setNote] = useState(initial?.note ?? '');
+  // The grid card shows this; opening the sheet used to drop it entirely -- the one piece of text
+  // that told the guest what the dish actually is, gone right when they're deciding on it.
+  const [descOpen, setDescOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -439,6 +447,12 @@ function Picker({ item, groups, allowMods, allowNotes, initial, onClose, onAdd }
         <button className="close" onClick={onClose} aria-label="Close">×</button>
         <DishPhoto source={item.imageUrl} name={item.name} className="picker-photo" />
         <span className="eyebrow">MAKE IT YOURS</span><h2>{item.name}</h2>
+        {item.description && (
+          <p className="item-desc">
+            {descOpen || item.description.length <= 110 ? item.description : `${item.description.slice(0, 110).trimEnd()}… `}
+            {!descOpen && item.description.length > 110 && <button type="button" className="link" onClick={() => setDescOpen(true)}>Read more</button>}
+          </p>
+        )}
         {shown.map((g) => (
           <fieldset key={g.id}>
             <legend>{g.name} <span className="muted">{rule(g)}{(chosen[g.id]?.length ?? 0) > 0 && g.maxSelections > 1 ? ` · ${chosen[g.id]!.length} chosen` : ''}</span></legend>

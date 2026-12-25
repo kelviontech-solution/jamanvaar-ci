@@ -5,23 +5,34 @@ import { Modal, CachedImg } from '@jamanvaar/ui';
 import { PREBUILT_MENU_TEMPLATES } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
 import { qrApi, API_BASE } from '../../cloud/cloudClient';
+import { QrAdminApi } from '../../cloud/qrAdminClient';
 import { records, writeMany } from './QrCatalog';
 import { requestQrLeave, useQrUnsavedChanges } from './useQrUnsavedChanges';
-import { QR_FIELD, QR_BUTTON_SECONDARY } from './qrUi';
+import { QR_FIELD, QR_BUTTON, QR_BUTTON_SECONDARY } from './qrUi';
 const field = QR_FIELD,
   button = QR_BUTTON_SECONDARY,
+  primaryButton = QR_BUTTON,
   box = 'rounded-2xl border bg-white p-5 space-y-4';
 const hash = (s: string) => {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 };
+/** So a browser refresh or an accidental tab switch mid-review doesn't silently lose price edits
+ * nobody has saved to the server yet; cleared once a template is actually imported or published. */
+const DRAFT_KEY = 'jv_qr_onboarding_draft_v1';
+type OnboardingDraft = { templateId: string; chosen: number[]; prices: Record<string, number>; tax: string; step: number };
+function loadOnboardingDraft(): Partial<OnboardingDraft> {
+  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}'); } catch { return {}; }
+}
 export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}) {
-  const [step, setStep] = useState(0),
-    [templateId, setTemplateId] = useState(''),
-    [chosen, setChosen] = useState<number[]>([]),
-    [prices, setPrices] = useState<Record<string, number>>({}),
-    [tax, setTax] = useState('5'),
+  const initialDraft = useRef(loadOnboardingDraft()).current;
+  const [step, setStep] = useState(initialDraft.step ?? 0),
+    [maxStepReached, setMaxStepReached] = useState(initialDraft.step ?? 0),
+    [templateId, setTemplateId] = useState(initialDraft.templateId ?? ''),
+    [chosen, setChosen] = useState<number[]>(initialDraft.chosen ?? []),
+    [prices, setPrices] = useState<Record<string, number>>(initialDraft.prices ?? {}),
+    [tax, setTax] = useState(initialDraft.tax ?? '5'),
     [reviewed, setReviewed] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -29,9 +40,31 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
     [review, setReview] = useState<any>(null),
     [preview, setPreview] = useState<any>(null),
     [option, setOption] = useState<any>(null),
-    [taxDraft, setTaxDraft] = useState<any>(null);
+    [taxDraft, setTaxDraft] = useState<any>(null),
+    [justPublished, setJustPublished] = useState(false),
+    [showFullWizard, setShowFullWizard] = useState(false),
+    [previewError, setPreviewError] = useState(''),
+    [planRefreshToken, setPlanRefreshToken] = useState(0);
+  const goToStep = (i: number) => { setStep(i); setMaxStepReached((m) => Math.max(m, i)); };
+  const openGuestPreview = async () => {
+    setPreviewError('');
+    if (!activeAdminBranch || activeAdminBranch === 'all') { setPreviewError('Choose a single branch above to preview its guest menu.'); return; }
+    try {
+      const page = await QrAdminApi.menuCodes(activeAdminBranch);
+      const existing = page.rows.find((r) => r.status === 'ACTIVE' && r.url);
+      const url = existing?.url ?? (await QrAdminApi.menuCode(activeAdminBranch, 'Menu preview')).url;
+      if (!url) throw new Error('No preview link is available for this branch yet.');
+      window.open(url, '_blank', 'noopener');
+    } catch (e) {
+      setPreviewError((e as Error).message);
+    }
+  };
   const saved = useRef(false);
   useQrUnsavedChanges((!!templateId && !saved.current) || !!option || !!taxDraft);
+  useEffect(() => {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ templateId, chosen, prices, tax, step })); } catch {}
+  }, [templateId, chosen, prices, tax, step]);
+  const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch {} };
   const template = PREBUILT_MENU_TEMPLATES.find((t) => t.id === templateId),
     selected = template?.categories.filter((_, i) => chosen.includes(i)) || [];
   const inspect = async () => {
@@ -50,6 +83,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
     if (busy) return;
     setBusy(true);
     setError('');
+    setJustPublished(false);
     try {
       await fn();
       await inspect();
@@ -144,46 +178,100 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
     if (groups.length) await writeMany('MODIFIER_GROUP', groups);
     if (items.length) await writeMany('MENU_ITEM', items);
     saved.current = true;
+    clearDraft();
     setNotice(items.length + ' dishes saved to the shared draft; ' + skipped + ' existing dishes kept. Review before publishing.');
-    setStep(2);
+    setPlanRefreshToken((t) => t + 1);
+    goToStep(2);
   }
+  const itemsExist = (preview?.items?.length ?? 0) > 0;
+  const step0Done = chosen.length > 0 || itemsExist;
+  const step1Done = reviewed || saved.current;
+  const step2Done = maxStepReached > 2;
+  const publishedClean = !!review && !review.hasUnpublishedChanges && (review.publishedVersion ?? 0) > 0;
+  const stepDone = [step0Done, step1Done, step2Done, publishedClean];
+  const setupComplete = publishedClean && itemsExist;
   return (
     <div className="space-y-5">
-      <section className={box}>
-        <h2 className="text-xl font-bold">Set up your guest menu</h2>
-        <p>
-          Choose a cuisine, select whole categories, review your prices and options, then publish. Existing dishes stay intact. Menu changes are shared with
-          your restaurant apps.
-        </p>
-        <ol className="flex flex-wrap gap-3">
-          {['Choose template', 'Review dishes', 'Options & taxes', 'Publish review'].map((s, i) => (
-            <li key={s}>
-              <button
-                className={button}
-                aria-current={step === i ? 'step' : undefined}
-                onClick={() => {
-                  setStep(i);
-                  void inspect();
-                }}
-              >
-                {i + 1}. {s}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
       {error && (
         <p role="alert" className="rounded-xl bg-red-50 p-4">
           {error}
         </p>
       )}
-      {notice && (
+      {justPublished ? (
+        <section className={box + ' bg-emerald-50 border-emerald-200'}>
+          <h2 className="text-xl font-bold text-emerald-900">✓ Your guest menu is live</h2>
+          <p>{notice}</p>
+          <div className="flex flex-wrap gap-3 items-center">
+            <button className={primaryButton} onClick={() => void openGuestPreview()}>
+              Preview your guest menu
+            </button>
+            <button className={button} onClick={() => setJustPublished(false)}>
+              Back to setup
+            </button>
+          </div>
+          {previewError && <p role="alert" className="text-xs">{previewError}</p>}
+        </section>
+      ) : notice ? (
         <p role="status" className="rounded-xl bg-emerald-50 p-4">
           {notice}
         </p>
-      )}
-      {step === 0 && (
+      ) : null}
+      {setupComplete && !showFullWizard ? (
         <section className={box}>
+          <h2 className="text-xl font-bold">✓ Guest menu setup complete</h2>
+          <p>Your menu is published with no changes waiting. Reopen this checklist only if you want to load another template or re-check publication.</p>
+          <div className="flex flex-wrap gap-3">
+            <button className={primaryButton} onClick={() => void openGuestPreview()}>
+              Preview your guest menu
+            </button>
+            <button className={button} onClick={() => setShowFullWizard(true)}>
+              Make changes
+            </button>
+          </div>
+          {previewError && <p role="alert" className="text-xs">{previewError}</p>}
+        </section>
+      ) : (
+        <>
+          <section className={box}>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-xl font-bold">Set up your guest menu</h2>
+                <p>
+                  Choose a cuisine, select whole categories, review your prices and options, then publish. Existing dishes stay intact. Menu changes are
+                  shared with your restaurant apps.
+                </p>
+              </div>
+              {setupComplete && (
+                <button className={button} onClick={() => setShowFullWizard(false)}>
+                  Hide checklist
+                </button>
+              )}
+            </div>
+            <ol className="flex flex-wrap gap-3">
+              {['Choose template', 'Review dishes', 'Options & taxes', 'Publish review'].map((s, i) => (
+                <li key={s}>
+                  <button
+                    className={button}
+                    aria-current={step === i ? 'step' : undefined}
+                    onClick={() => {
+                      goToStep(i);
+                      void inspect();
+                    }}
+                  >
+                    {stepDone[i] ? '✓' : `${i + 1}.`} {s}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+          {step === 0 && (
+        <section className={box}>
+          <div className="rounded-xl border border-dashed p-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs">Already have your own dishes (added one at a time, or via CSV import)? Skip the cuisine template below.</p>
+            <button className={button} onClick={() => goToStep(2)}>
+              Skip to options &amp; publish
+            </button>
+          </div>
           <label>
             Cuisine template
             <select
@@ -230,7 +318,7 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
                   </label>
                 ))}
               </div>
-              <button className={button} disabled={!chosen.length} onClick={() => setStep(1)}>
+              <button className={primaryButton} disabled={!chosen.length} onClick={() => goToStep(1)}>
                 Review selected dishes
               </button>
             </>
@@ -295,10 +383,10 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
           <label className="block">
             <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} /> I reviewed these prices and tax settings
           </label>
-          <button className={button} disabled={busy || !selected.length || !reviewed} onClick={() => void run(importDraft)}>
+          <button className={primaryButton} disabled={busy || !selected.length || !reviewed} onClick={() => void run(importDraft)}>
             Save selected template to draft
           </button>
-          <p className="text-xs">A failed batch can leave draft records already saved. Retrying keeps duplicates; review all records before publishing.</p>
+          <p className="text-xs">If a save fails partway, retrying is safe: dishes already saved (matched by SKU or name) are skipped, not duplicated.</p>
         </section>
       )}
       {step === 2 && (
@@ -317,10 +405,11 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
           <a className={button} href="?tab=MENU">
             Edit dishes and attach options
           </a>
+          <p className="text-xs">Opens Menu &amp; Availability. Your place in this setup is saved automatically — come back to this tab afterwards to review and publish.</p>
           <button
-            className={button}
+            className={primaryButton}
             onClick={() => {
-              setStep(3);
+              goToStep(3);
               void inspect();
             }}
           >
@@ -356,20 +445,31 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
               </article>
             ))}
           </div>
-          <button
-            className={button}
-            disabled={busy || !review?.hasUnpublishedChanges || !!review?.errors?.length}
-            onClick={() =>
-              void run(async () => {
-                await qrApi('/api/v1/menu/publish', { method: 'POST', body: JSON.stringify({ note: 'QR guided onboarding publication' }) });
-                saved.current = true;
-                setNotice('Shared menu published. Check your table QR on a phone before opening service.');
-              })
-            }
-          >
-            Publish reviewed menu
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className={primaryButton}
+              disabled={busy || !review?.hasUnpublishedChanges || !!review?.errors?.length}
+              onClick={() =>
+                void run(async () => {
+                  await qrApi('/api/v1/menu/publish', { method: 'POST', body: JSON.stringify({ note: 'QR guided onboarding publication' }) });
+                  saved.current = true;
+                  clearDraft();
+                  setNotice('Shared menu published. Check your table QR on a phone before opening service.');
+                  setJustPublished(true);
+                  setPlanRefreshToken((t) => t + 1);
+                })
+              }
+            >
+              Publish reviewed menu
+            </button>
+            <button className={button} onClick={() => void openGuestPreview()}>
+              Preview your guest menu
+            </button>
+          </div>
+          {previewError && <p role="alert" className="text-xs">{previewError}</p>}
         </section>
+      )}
+        </>
       )}
       <Modal isOpen={!!option} title="Create option group" onClose={async () => {if(!busy && await requestQrLeave())setOption(null);}}>
         {option && (
@@ -489,7 +589,12 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
           </form>
         )}
       </Modal>
-      {activeAdminBranch && activeAdminBranch !== 'all' && <PlanOnboarding apps={['QR_ORDERING']} branchId={activeAdminBranch} counts={{menu:preview?.items?.length ?? 0,tables:0,staff:0,printers:0,kiosks:0}} onNavigate={page=>onNavigate?.(page==='QR_ORDERING'?'TABLES':page)}/>}
+      {activeAdminBranch && activeAdminBranch !== 'all' && (
+        <div className="pt-4 border-t border-dashed space-y-2">
+          <h3 className="font-bold">Overall QR ordering setup (separate from the steps above)</h3>
+          <PlanOnboarding apps={['QR_ORDERING']} branchId={activeAdminBranch} counts={{menu:preview?.items?.length ?? 0,tables:0,staff:0,printers:0,kiosks:0}} onNavigate={page=>onNavigate?.(page==='QR_ORDERING'?'TABLES':page)} refreshToken={planRefreshToken}/>
+        </div>
+      )}
     </div>
   );
 }

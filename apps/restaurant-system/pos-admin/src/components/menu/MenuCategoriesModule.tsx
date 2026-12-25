@@ -8,6 +8,7 @@ import { Category, MenuItem, ComboDeal } from '@jamanvaar/types';
 import { db, MenuRepository, ComboRepository, AuditRepository } from '@jamanvaar/database';
 import { MenuBuilderService, previewMenuCsv, MENU_CSV_SAMPLE, type MenuCsvPreview } from '@jamanvaar/business';
 import { MenuCsvPreviewModal, MenuDuplicateModal, downloadMenuFile } from './MenuImportModals';
+import { MenuPhotoCoverageModal } from './MenuPhotoCoverageModal';
 import { ChannelConsistencyModal } from './ChannelConsistencyModal';
 import { publishMenuToGuests, MenuPublishRefused } from '../../cloud/cloudClient';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
@@ -24,7 +25,8 @@ import {
   Upload,
   Download,
   Wand2,
-  ShieldCheck
+  ShieldCheck,
+  ImageOff
 } from 'lucide-react';
 import { ComboModal } from './ComboModal';
 
@@ -112,6 +114,7 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
   const [csvError, setCsvError] = useState('');
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [consistencyOpen, setConsistencyOpen] = useState(false);
+  const [photoCoverageOpen, setPhotoCoverageOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publicationMessage, setPublicationMessage] = useState('');
   const publish = async () => {
@@ -180,6 +183,12 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
       return matchesSearch && matchesCat && matchesDiet;
     });
   })();
+
+  // Guests are far more likely to order a dish they can see a photo of; surface the gap instead of
+  // leaving it to be noticed one card at a time while scrolling the grid.
+  const activeMenuItems = menuItems.filter((item) => !item.archivedAt);
+  const dishMissingPhoto = (item: MenuItem) => isMenuPlaceholder(menuDishImage(item.imageUrl, item.name));
+  const missingPhotoDishes = activeMenuItems.filter(dishMissingPhoto);
 
   // Dependency note: deleteMenuItem already silently disables any combo bundling this dish
   // (repositories.ts) and deleteCombo is a hard delete -- neither told the operator what was
@@ -256,6 +265,22 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
       {csvPreview && <MenuCsvPreviewModal key={JSON.stringify(csvPreview)} preview={csvPreview} onClose={() => setCsvPreview(null)} />}
       {cleanupOpen && <MenuDuplicateModal onClose={() => setCleanupOpen(false)} />}
       {consistencyOpen && <ChannelConsistencyModal onClose={() => setConsistencyOpen(false)} />}
+      {photoCoverageOpen && <MenuPhotoCoverageModal dishes={missingPhotoDishes} onClose={() => setPhotoCoverageOpen(false)} showToast={showToast} />}
+      {missingPhotoDishes.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs">
+          <span className="flex items-center gap-2 text-amber-900 font-bold">
+            <ImageOff className="w-4 h-4 shrink-0" />
+            {missingPhotoDishes.length} of {activeMenuItems.length} dishes have no photo — guests on QR and Kiosk see a blank card for these.
+          </span>
+          <button
+            type="button"
+            onClick={() => setPhotoCoverageOpen(true)}
+            className="min-h-9 px-3 py-1.5 rounded-lg bg-jaman-navy hover:bg-jaman-darkBorder text-white text-[11px] font-bold shrink-0 cursor-pointer"
+          >
+            Add Photos
+          </button>
+        </div>
+      )}
       <div className="flex flex-col gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -527,6 +552,12 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                 <span className="absolute top-2.5 right-2.5 bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-jaman-navy shadow-2xs">
                   {item.sku}
                 </span>
+
+                {dishMissingPhoto(item) && (
+                  <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1 bg-amber-100/95 backdrop-blur-xs px-2 py-0.5 rounded-md text-[10px] font-bold text-amber-900 shadow-2xs">
+                    <ImageOff className="w-3 h-3" /> No photo
+                  </span>
+                )}
 
                 {/* Veg / Non-Veg Indicator Badge */}
                 <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-xs p-1 rounded-md shadow-2xs">
