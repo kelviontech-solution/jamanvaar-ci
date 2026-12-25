@@ -117,6 +117,11 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
   const is80mm = paperSize !== '58mm'; // 75mm reuses 80mm's visual sizing (no hard column math here, unlike the raw ESC/POS path)
   // Receipts are standard black and white on screen and on paper; the restaurant cannot change their colours.
   const watermark = cashWatermarkFor(order, config);
+  // Mirrors printerService.ts's isParcelOrder(): the real printed receipt (raw ESC/POS reverse-
+  // video bytes) got this banner on Takeaway/Delivery bills; this on-screen preview -- shown in
+  // Restaurant Admin's live receipt preview and used elsewhere -- never did, so what an owner
+  // configured and saw there never matched what actually came out of the printer.
+  const isParcelOrder = order.orderType === 'TAKEAWAY' || order.orderType === 'DELIVERY';
   const bill = billKind({ gstin: config?.gstin, taxAmount: order.taxAmount, compositionScheme: config?.compositionScheme });
   const upiQrDataUrl =
     config.showUpiQrOnReceipt && config.upiId
@@ -162,6 +167,12 @@ export const ThermalReceiptView: React.FC<ThermalReceiptViewProps> = ({
             {address && <p className="text-[10px] text-[#718096] leading-tight max-w-[280px] mx-auto">{address}</p>}
             {phone && <p className="text-[10px] text-[#718096]">Phone: {phone}</p>}
           </div>
+
+          {isParcelOrder && (
+            <div className="bg-black text-white font-black text-sm tracking-[0.3em] uppercase py-1 -mx-5 sm:-mx-6">
+              Parcel
+            </div>
+          )}
 
           <div className="flex flex-wrap justify-center gap-x-2 text-[9px] text-[#4A5568] pt-1 font-semibold">
             {gstin && <span>GSTIN: {gstin}</span>}
@@ -358,6 +369,9 @@ export function printThermalReceipt(
   const footerMessage = config?.footerMessage || '';
 
   const watermark = cashWatermarkFor(order, config);
+  // See the same flag in the ThermalReceiptView component above, and printerService.ts's
+  // isParcelOrder(): kept in sync across all three receipt renderers.
+  const isParcelOrder = order.orderType === 'TAKEAWAY' || order.orderType === 'DELIVERY';
   const bill = billKind({ gstin: config?.gstin, taxAmount: order.taxAmount, compositionScheme: config?.compositionScheme });
   const upiQrHtml =
     config?.showUpiQrOnReceipt && config.upiId
@@ -471,6 +485,9 @@ export function printThermalReceipt(
           ${restaurantName ? `<div style="font-size: 16px; font-weight: 900; letter-spacing: 1px;">${restaurantName}</div>` : ''}
           ${address ? `<div style="font-size: 10px; color: #333;">${address}</div>` : ''}
           ${phone ? `<div style="font-size: 10px;">Phone: ${phone}</div>` : ''}
+        </div>
+        ${isParcelOrder ? `<div style="background: #000; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: 4px; text-transform: uppercase; text-align: center; padding: 3px 0; margin: 4px -8px;">Parcel</div>` : ''}
+        <div class="text-center">
           ${gstin || fssaiNumber ? `<div style="font-size: 9px;">${[gstin && `GSTIN: ${gstin}`, fssaiNumber && `FSSAI: ${fssaiNumber}`].filter(Boolean).join(' | ')}</div>` : ''}
         </div>
 
