@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createDeviceCloudClient, type DeviceCloudClientOptions } from '../device_cloud_client';
+import { createDeviceCloudClient, isInstalledAppShell, type DeviceCloudClientOptions } from '../device_cloud_client';
 import { EndpointResolver } from '../endpoint_resolver';
 
 /**
@@ -132,5 +132,70 @@ describe('createDeviceCloudClient — device token storage (POS audit Phase 1 #3
     client.setDeviceTokenInMemory(null);
     localStorage.removeItem(client.keys.deviceId);
     expect(client.isDeviceConnected()).toBe(false);
+  });
+});
+
+/**
+ * The installed app (Windows exe, Android APK) runs at http://tauri.localhost, another site than the cloud API, so the
+ * device cookie above is never stored or sent there. Keeping the token only in memory meant every close and reopen
+ * asked the owner for the ID, password and a new activation key (found 2026-12-25 on the Windows exe).
+ */
+describe('createDeviceCloudClient — installed app keeps its device token across a restart', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    EndpointResolver.reset();
+    EndpointResolver.configure({ cloudBase: 'http://cloud.test' });
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    EndpointResolver.setTransport(null);
+  });
+
+  it('detects the installed app, and not an ordinary browser', () => {
+    expect(isInstalledAppShell()).toBe(true);
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    expect(isInstalledAppShell()).toBe(false);
+  });
+
+  it('keeps the token on the device at activation, so a restart still sends it', async () => {
+    const options = freshOptions();
+    const first = createDeviceCloudClient(options);
+    localStorage.setItem(first.keys.deviceId, 'device-1');
+    first.setDeviceTokenInMemory('real-secret-token');
+    expect(localStorage.getItem(first.keys.deviceToken)).toBe('real-secret-token');
+
+    // The app is closed and opened again: memory is gone, the device's own storage is not.
+    const second = createDeviceCloudClient(options);
+    let sentAuth: string | undefined;
+    EndpointResolver.setTransport(async (url, init) => {
+      sentAuth = (init?.headers as Record<string, string>)?.Authorization;
+      return jsonResponse(200, { results: [], serverTime: new Date().toISOString() });
+    });
+    await second.pushOrderSync([]);
+    expect(sentAuth).toBe('Bearer real-secret-token');
+  });
+
+  it('primeDeviceToken does not move the stored token into a cookie or delete it', async () => {
+    const options = freshOptions();
+    localStorage.setItem(options.keyPrefix + '_device_id', 'device-1');
+    localStorage.setItem(options.keyPrefix + '_device_token', 'stored-token');
+    const client = createDeviceCloudClient(options);
+    const calls: string[] = [];
+    EndpointResolver.setTransport(async (url) => { calls.push(url); return jsonResponse(201, { ok: true }); });
+
+    await client.primeDeviceToken();
+
+    expect(calls).toEqual([]);
+    expect(client.getDeviceToken()).toBe('stored-token');
+    expect(localStorage.getItem(options.keyPrefix + '_device_token')).toBe('stored-token');
+  });
+
+  it('resetTerminal (setDeviceTokenInMemory(null)) removes the stored token too', () => {
+    const client = createDeviceCloudClient(freshOptions());
+    client.setDeviceTokenInMemory('real-secret-token');
+    client.setDeviceTokenInMemory(null);
+    expect(localStorage.getItem(client.keys.deviceToken)).toBeNull();
   });
 });

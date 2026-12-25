@@ -66,6 +66,9 @@ export const App: React.FC = () => {
 
   // Browsers stay silent until the person has touched the screen once: warm the audio up on the first touch (the PIN keypad
   // counts), so the first "food ready" of the shift is heard.
+  // The store is created before the local database has loaded, so a staff member signed in before the app was closed is
+  // only found now. Without this, every reopen asked for the PIN even within the 2 hours.
+  useEffect(() => { useCaptainStore.getState().restoreSession(); }, []);
   // Staff PIN again only after 2 hours with nobody using the tablet (startTerminalIdleLock).
   useEffect(() => (isLoggedIn ? startTerminalIdleLock('captain', () => { useCaptainStore.getState().logout(); }) : undefined), [isLoggedIn]);
   useEffect(() => {

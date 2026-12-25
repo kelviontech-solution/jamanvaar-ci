@@ -34,7 +34,9 @@ async function main() {
   installBodyParsers(app);
   app.use(require('helmet')({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(require('cookie-parser')());
-  const allowedOrigins = [5174, 5175, 5176, 5177, 5179, 5180, 5190, 5284, 5286, 5288].map(p => `http://localhost:${p}`);
+  // tauri.localhost, 127.0.0.1 and [::1] are other sites than localhost: they stand in for the installed app's own origin
+  // (production allows http://tauri.localhost, cloud/api/src/main.ts), so the browser tests see the same cookie rules.
+  const allowedOrigins = [5174, 5175, 5176, 5177, 5179, 5180, 5190, 5284, 5286, 5288].flatMap(p => [`http://localhost:${p}`, `http://tauri.localhost:${p}`, `http://127.0.0.1:${p}`, `http://[::1]:${p}`]);
   app.enableCors((req, cb) => cb(null, corsFor({ allowedOrigins, qrOrigins: ['http://localhost:5190', 'http://localhost:5288'] }, req.url, req.headers.origin)));
   // Receipt QA exercises the actual PDF endpoint while provider transport
   // remains captured locally. This flag exists only in this isolated harness.
