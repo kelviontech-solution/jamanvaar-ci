@@ -352,7 +352,30 @@ export class OrderSyncService {
               if (priorMeta.paymentConfirmation) finalMeta.paymentConfirmation = priorMeta.paymentConfirmation;
               else delete finalMeta.paymentConfirmation;
             } else {
+              const incomingConfirmation = evt.meta.paymentConfirmation as { kind?: unknown; actor?: unknown; reference?: unknown };
+              const priorConfirmation = priorMeta.paymentConfirmation as { actor?: unknown; reference?: unknown } | undefined;
+              // A retried/re-synced push of the exact same confirmation (actor + reference unchanged)
+              // is not a new financial decision -- only a genuinely new one is written to the audit
+              // trail, so retrying a push never spams it with duplicate entries.
+              const isNewConfirmation = !priorConfirmation || priorConfirmation.actor !== incomingConfirmation.actor || priorConfirmation.reference !== incomingConfirmation.reference;
               finalMeta.paymentConfirmation = {...evt.meta.paymentConfirmation,deviceId:device.id,recordedAt:new Date().toISOString(),actorVerified:false};
+              // POS audit follow-up #6: a manual "payment received" confirmation (cashier marking
+              // UPI/card received, not a settled gateway callback) is a financial decision a named
+              // person made -- it belongs in the audit trail itself, who/when/why, not only as a
+              // field on the order record.
+              if (isNewConfirmation) {
+                await this.audit.log(
+                  {
+                    actorType: 'TENANT',
+                    actorId: device.id,
+                    restaurantId: device.restaurantId,
+                    action: 'MANUAL_PAYMENT_CONFIRMED',
+                    category: 'PAYMENTS',
+                    details: { externalOrderId: evt.externalOrderId, deviceType: device.type, actor: incomingConfirmation.actor ?? null, reference: incomingConfirmation.reference ?? null, totalAmount: header.totalAmount }
+                  },
+                  tx
+                );
+              }
             }
           }
           if (capturedKiosk) Object.assign(finalMeta, {

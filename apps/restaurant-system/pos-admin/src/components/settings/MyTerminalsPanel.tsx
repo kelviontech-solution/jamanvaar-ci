@@ -32,6 +32,9 @@ export const MyTerminalsPanel: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [releasingId, setReleasingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // POS audit follow-up #2: "why" is required before this destructive action runs, recorded
+  // in the same audit entry as who released it and when.
+  const [reason, setReason] = useState('');
 
   async function refresh() {
     try {
@@ -62,10 +65,16 @@ export const MyTerminalsPanel: React.FC = () => {
   }
 
   async function handleRelease(deviceId: string) {
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < 3) {
+      setLoadError('Enter why this terminal is being released.');
+      return;
+    }
     setReleasingId(deviceId);
     try {
-      await releaseDevice(deviceId);
+      await releaseDevice(deviceId, trimmedReason);
       setConfirmId(null);
+      setReason('');
       await refresh();
     } catch (err) {
       setLoadError(err instanceof CloudApiError ? err.message : 'Could not release this terminal');
@@ -103,21 +112,31 @@ export const MyTerminalsPanel: React.FC = () => {
                 </div>
               </div>
               {confirmId === d.id ? (
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <span className="text-[11px] font-bold text-rose-700 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" /> Disconnect this terminal?
                   </span>
-                  <button
-                    type="button"
-                    disabled={releasingId === d.id}
-                    onClick={() => void handleRelease(d.id)}
-                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    {releasingId === d.id ? 'Releasing\u2026' : 'Confirm'}
-                  </button>
-                  <button type="button" onClick={() => setConfirmId(null)} className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer">
-                    Cancel
-                  </button>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Why? (required)"
+                    className="min-h-8 w-44 rounded-lg border border-jaman-border px-2 text-[11px]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={releasingId === d.id || reason.trim().length < 3}
+                      onClick={() => void handleRelease(d.id)}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {releasingId === d.id ? 'Releasing\u2026' : 'Confirm'}
+                    </button>
+                    <button type="button" onClick={() => { setConfirmId(null); setReason(''); }} className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer">
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button

@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../notifications/email.service';
 import { deviceReleasedEmail } from '../notifications/email-templates';
 import { readActivePlatformNotice } from '../../common/platform-notice';
+import { RealtimeBus } from '../../common/realtime/realtime-bus';
 
 export interface HeartbeatDto {
   lastSyncAt?: Date;
@@ -45,7 +46,8 @@ export class DevicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly email: EmailService
+    private readonly email: EmailService,
+    private readonly bus: RealtimeBus
   ) {}
 
   /** A restaurant's own devices, for its owner/manager's own "My Terminals" view — never another restaurant's. */
@@ -68,7 +70,12 @@ export class DevicesService {
    * restaurant A must never be claimable by typing restaurant B's credentials on it; it must
    * first be released, by A or by the platform).
    */
-  async releaseForTenant(restaurantId: string, deviceId: string, actor: User, requestingDeviceId?: string) {
+  /**
+   * `reason` is required (POS audit follow-up #2): releasing a terminal disconnects it from this
+   * restaurant and ends every session created on it, so "why" is recorded alongside "who" and
+   * "when" in the same audit entry the release already wrote.
+   */
+  async releaseForTenant(restaurantId: string, deviceId: string, actor: User, reason: string, requestingDeviceId?: string) {
     const result = await this.prisma.runAsTenant(restaurantId, async (tx) => {
       const existing = await tx.device.findFirst({ where: { id: deviceId, restaurantId } });
       if (!existing) throw new NotFoundException('Device not found');
@@ -84,13 +91,17 @@ export class DevicesService {
           restaurantId,
           action: 'DEVICE_RELEASED',
           category: 'DEVICE',
-          details: { deviceId, previousStatus: existing.status, requestingDeviceId: requestingDeviceId ?? null }
+          details: { deviceId, previousStatus: existing.status, requestingDeviceId: requestingDeviceId ?? null, reason }
         },
         tx
       );
 
       return { device: updated, releasedDeviceName: existing.name, releasedDeviceType: existing.type };
     });
+    // POS audit follow-up #4: a released terminal's cached auth verdict (DeviceAuthGuard,
+    // up to DEVICE_AUTH_CACHE_MS) must stop authenticating it immediately, on every API
+    // instance, not just once that short cache window happens to lapse on its own.
+    this.bus.publishInvalidation(restaurantId);
 
     // Only when the release did not happen from this same device, as the owner standing at it —
     // that case needs no email about an action the owner just took themselves.
@@ -259,10 +270,12 @@ export class DevicesService {
   }
 
   async revoke(id: string, actor: PlatformUser) {
-    return this.prisma.runAsPlatform(async (tx) => {
+    let affectedRestaurantId = '';
+    const result = await this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.device.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Device not found');
       if (existing.status === 'REVOKED') throw new ConflictException('Device is already revoked');
+      affectedRestaurantId = existing.restaurantId;
 
       const updated = await tx.device.update({ where: { id }, data: { status: 'REVOKED' } });
       // Restaurant Admin sessions created on this terminal end with it.
@@ -282,6 +295,12 @@ export class DevicesService {
 
       return { ...updated, deviceTokenHash: undefined };
     });
+    // POS audit follow-up: DeviceAuthGuard caches a passing verdict for up to DEVICE_AUTH_CACHE_MS
+    // (default 2s) per API instance. Without this, a revoked device's OWN already-cached verdict on
+    // whichever instance it was last talking to kept authenticating it for up to that long -- "revoked"
+    // did not mean "stops working now." publishInvalidation clears every instance's cache immediately.
+    this.bus.publishInvalidation(affectedRestaurantId);
+    return result;
   }
 
   private static readonly APP_CODE_FOR_DEVICE: Record<string, string> = {

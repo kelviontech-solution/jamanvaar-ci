@@ -142,7 +142,7 @@ export const ManagerOverrideModal: React.FC = () => {
       if (res.success && res.isManager) {
         const managerName = res.user?.fullName || 'Manager';
         // The server confirms the manager and gives a short approval that travels with the action this unlocks (best effort offline).
-        const approvedOnline = await StaffSession.approve(pin, deviceFetch, pendingOverride.approvalScope);
+        const approvedOnline = await StaffSession.approve(pin, deviceFetch, pendingOverride.approvalScope, pendingOverride.auditContext);
         if (pendingOverride.approvalScope && !approvedOnline) {
           setErrorMessage(
             'This online refund needs a current manager approval. Check the connection and authorize again.',
@@ -159,7 +159,12 @@ export const ManagerOverrideModal: React.FC = () => {
         await pendingOverride.onApprove(managerName);
         closeOverrideModal();
       } else {
-        const lockoutMs = StaffRepository.pinLockoutRemainingMs();
+        // POS audit follow-up #1/#3: the server's own lockout (shared with a script calling
+        // verify-manager-pin directly) is told about this wrong guess too, and its answer -- not
+        // just the local 30s counter -- drives what's shown, since it survives this device's
+        // local storage being cleared and locks the same way a direct API attack would trip.
+        const serverStatus = await StaffSession.reportFailedAttempt('MANAGER_OVERRIDE', deviceFetch);
+        const lockoutMs = serverStatus?.locked ? serverStatus.lockedForMs : StaffRepository.pinLockoutRemainingMs();
         setErrorMessage(
           lockoutMs > 0
             ? `Too many wrong PINs. Try again in ${Math.ceil(lockoutMs / 1000)}s.`

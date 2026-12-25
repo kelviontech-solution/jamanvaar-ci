@@ -123,7 +123,11 @@ export class PosPrinterService {
       doubleDivider,
       pad(`INVOICE: ${order.orderNumber}`, `TOKEN: #${order.tokenNumber}`),
       pad(`DATE: ${new Date(order.createdAt).toLocaleDateString('en-IN')}`, `TIME: ${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`),
-      pad(`CASHIER: ${order.cashierName || 'Unassigned'}`, order.tableNumber ? `TABLE: ${order.tableNumber}` : `TYPE: ${order.orderType}`),
+      pad(`CASHIER: ${order.cashierName || 'Unassigned'}`, order.tableNumber ? `TABLE: ${order.tableNumber}` : `TYPE: ${order.orderType.replace(/_/g, ' ')}`),
+      // A table number used to push the order type off the line entirely, so a dine-in bill
+      // never said "DINE-IN" anywhere on it -- the only receipt that showed a type at all was
+      // one with no table (takeaway/delivery). Now every receipt says its type.
+      order.tableNumber ? center(`TYPE: ${order.orderType.replace(/_/g, ' ')}`) : '',
       order.customerName ? pad(`GUEST: ${order.customerName}`, order.customerPhone || '') : '',
       divider,
       pad('ITEM', 'QTY   AMT'),
@@ -231,10 +235,38 @@ export class PosPrinterService {
   }
 
   /**
+   * A reverse-video (white-on-black), double-size "PARCEL" banner, printed above the receipt
+   * body for a Takeaway or Delivery order -- the paper copy has no color, so this is the one
+   * thing that makes "this needs to be packed, not served" catch the eye at the counter the
+   * same way a highlighted dine-in table number used to be the only cue either way existed.
+   */
+  private static parcelBannerBytes(): Uint8Array {
+    const encoder = new TextEncoder();
+    const centerOn = new Uint8Array([0x1b, 0x61, 0x01]);
+    const centerOff = new Uint8Array([0x1b, 0x61, 0x00]);
+    const reverseOn = new Uint8Array([0x1d, 0x42, 0x01]);
+    const reverseOff = new Uint8Array([0x1d, 0x42, 0x00]);
+    const doubleSizeOn = new Uint8Array([0x1d, 0x21, 0x11]);
+    const doubleSizeOff = new Uint8Array([0x1d, 0x21, 0x00]);
+    const label = encoder.encode(' PARCEL \n');
+    const spacer = encoder.encode('\n');
+    const bytes = new Uint8Array(
+      centerOn.length + reverseOn.length + doubleSizeOn.length + label.length +
+      doubleSizeOff.length + reverseOff.length + centerOff.length + spacer.length
+    );
+    let offset = 0;
+    for (const chunk of [centerOn, reverseOn, doubleSizeOn, label, doubleSizeOff, reverseOff, centerOff, spacer]) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
+  }
+
+  /**
    * Wraps already-formatted receipt/KOT text in real ESC/POS init + cut
    * command bytes.
    */
-  private static wrapEscPos(text: string, qrPayload?: string): Uint8Array {
+  private static wrapEscPos(text: string, qrPayload?: string, parcelBanner?: boolean): Uint8Array {
     // B2-063: every free-text field that ends up on a receipt/KOT (dish name, customer name,
     // Chef Notes, ...) is concatenated into `text` upstream with no filtering — a name
     // containing a raw ESC/GS control-byte sequence (e.g. the standard "kick cash drawer"
@@ -243,19 +275,26 @@ export class PosPrinterService {
     // before hitting hardware (mirrors the identical fix in packages/api/src/printer.ts), so
     // stripping control characters here catches every current and future field.
     const encoder = new TextEncoder();
+    const bannerBytes = parcelBanner ? this.parcelBannerBytes() : new Uint8Array(0);
     const textBytes = encoder.encode(stripControlCharsForPrint(text) + '\n\n');
     const qrBytes = qrPayload ? escPosQrBitmapBytes(qrPayload) : new Uint8Array(0);
     const trailerBytes = encoder.encode(qrPayload ? 'Scan to pay via UPI\n\n\n' : '\n\n\n');
     const initCmd = new Uint8Array([0x1b, 0x40]);
     const cutCmd = new Uint8Array([0x1d, 0x56, 0x42, 0x00]);
-    const fullPayload = new Uint8Array(initCmd.length + textBytes.length + qrBytes.length + trailerBytes.length + cutCmd.length);
+    const fullPayload = new Uint8Array(initCmd.length + bannerBytes.length + textBytes.length + qrBytes.length + trailerBytes.length + cutCmd.length);
     let offset = 0;
     fullPayload.set(initCmd, offset); offset += initCmd.length;
+    fullPayload.set(bannerBytes, offset); offset += bannerBytes.length;
     fullPayload.set(textBytes, offset); offset += textBytes.length;
     fullPayload.set(qrBytes, offset); offset += qrBytes.length;
     fullPayload.set(trailerBytes, offset); offset += trailerBytes.length;
     fullPayload.set(cutCmd, offset);
     return fullPayload;
+  }
+
+  /** Takeaway and Delivery bills get the reverse-ink "PARCEL" banner; Dine-In (and everything else) does not. */
+  private static isParcelOrder(order: Order): boolean {
+    return order.orderType === 'TAKEAWAY' || order.orderType === 'DELIVERY';
   }
 
   /** The UPI payment URI for this order's exact total, or undefined when no UPI QR is configured. */
@@ -273,8 +312,8 @@ export class PosPrinterService {
    * Sends already-formatted text to a real NETWORK_LAN printer over raw TCP
    * via the send_escpos_bytes Tauri command.
    */
-  private static async dispatchToPrinter(printer: PrinterDevice, text: string, qrPayload?: string): Promise<void> {
-    await sendRawToPrinter(printer, this.wrapEscPos(text, qrPayload));
+  private static async dispatchToPrinter(printer: PrinterDevice, text: string, qrPayload?: string, parcelBanner?: boolean): Promise<void> {
+    await sendRawToPrinter(printer, this.wrapEscPos(text, qrPayload, parcelBanner));
   }
 
   /**
@@ -305,13 +344,13 @@ export class PosPrinterService {
    * driver exists yet) or NETWORK_LAN outside the desktop app — used to "simulate success"
    * and is now a real, explained failure instead.
    */
-  private static async dispatchAndFinalize(job: PrintJob, printer: PrinterDevice, payload: string, qrPayload?: string): Promise<PrintJob> {
+  private static async dispatchAndFinalize(job: PrintJob, printer: PrinterDevice, payload: string, qrPayload?: string, parcelBanner?: boolean): Promise<PrintJob> {
     const stored = db.printJobs.find((j) => j.id === job.id);
     if (stored) stored.attempts += 1;
     try {
       // Real transports for network, USB / Windows printers and serial, in the desktop app; only the
       // developer simulator sends nothing.
-      await this.dispatchToPrinter(printer, payload, qrPayload);
+      await this.dispatchToPrinter(printer, payload, qrPayload, parcelBanner);
       return PrintQueueRepository.updateJobStatus(job.id, 'PRINTED') || job;
     } catch (err: any) {
       return PrintQueueRepository.updateJobStatus(job.id, 'FAILED', err?.message || 'Printer communication failed') || job;
@@ -349,7 +388,7 @@ export class PosPrinterService {
       paperSize: effectivePaperSize
     });
 
-    return this.dispatchAndFinalize(job, printer, payload, qrPayload);
+    return this.dispatchAndFinalize(job, printer, payload, qrPayload, this.isParcelOrder(order));
   }
 
   /**
@@ -398,7 +437,8 @@ export class PosPrinterService {
       // `undefined` to the transport and surface "Cannot read properties of undefined (reading 'interfaceType')".
       return PrintQueueRepository.updateJobStatus(queued.id, 'FAILED', 'No printer is configured. Add one in Restaurant Admin → Printers.') || queued;
     }
-    return this.dispatchAndFinalize(queued, printer, queued.rawPayload || queued.formattedText || '');
+    const sourceOrder = queued.orderId ? db.orders.find((o) => o.id === queued.orderId) : undefined;
+    return this.dispatchAndFinalize(queued, printer, queued.rawPayload || queued.formattedText || '', queued.qrPayload, sourceOrder ? this.isParcelOrder(sourceOrder) : false);
   }
 
   /**
@@ -428,7 +468,7 @@ export class PosPrinterService {
     });
 
     job.isReprint = true;
-    job = { ...(await this.dispatchAndFinalize(job, printer, payload, qrPayload)), isReprint: true };
+    job = { ...(await this.dispatchAndFinalize(job, printer, payload, qrPayload, this.isParcelOrder(order))), isReprint: true };
 
     AuditRepository.log({
       action: 'RECEIPT_REPRINT',

@@ -155,6 +155,10 @@ interface PosState {
   isChatbotOpen: boolean;
   isHoldOrdersOpen: boolean;
   lastCompletedOrder: Order | null;
+  // Set to null right before every automatic post-settlement print dispatch (Instant Bill or the
+  // full Pay screen), and to a reason only if that real dispatch fails — the receipt modal was
+  // otherwise auto-dismissing itself a few seconds later with zero sign the paper never printed.
+  lastPrintError: string | null;
 
   // Manager Override
   pendingOverride: {
@@ -163,6 +167,9 @@ interface PosState {
     details?: string;
     onApprove: (managerName: string) => void | Promise<void>;
     approvalScope?: RefundApprovalScope;
+    // POS audit follow-up #6: purely descriptive context for the server's audit entry (what was
+    // approved), carrying no authorization weight of its own -- see StaffSession.approve.
+    auditContext?: Record<string, unknown>;
   } | null;
 
   // Data Actions
@@ -281,13 +288,15 @@ interface PosState {
   executeInstantBill: (overridePaymentMethod?: PaymentMethod) => Promise<Order | null>;
   updateInstantBillConfig: (config: Partial<InstantBillConfig>) => void;
   updatePrintAutomationConfig: (config: Partial<PrintAutomationConfig>) => void;
+  setPosMenuCardImages: (enabled: boolean) => void;
 
   requestManagerOverride: (
     action: ManagerOverrideAction,
     title: string,
     details?: string,
     onApprove?: (managerName: string) => void | Promise<void>,
-    approvalScope?: RefundApprovalScope
+    approvalScope?: RefundApprovalScope,
+    auditContext?: Record<string, unknown>
   ) => void;
   closeOverrideModal: () => void;
 
@@ -718,6 +727,7 @@ export const usePosStore = create<PosState>((set, get) => {
     isChatbotOpen: false,
     isHoldOrdersOpen: false,
     lastCompletedOrder: null,
+    lastPrintError: null,
 
     pendingOverride: null,
 
@@ -788,6 +798,13 @@ export const usePosStore = create<PosState>((set, get) => {
         return { success: true };
       }
 
+      // POS audit follow-up #1/#3: the server's own lockout (shared with a script calling
+      // sign-in directly) is told about this wrong guess too -- it survives this device's
+      // local storage being cleared, unlike the local-only counter alone.
+      const serverStatus = await StaffSession.reportFailedAttempt('STAFF_LOGIN', posDeviceFetch);
+      if (serverStatus?.locked) {
+        return { success: false, error: `Too many wrong PINs. Try again in ${Math.ceil(serverStatus.lockedForMs / 1000)}s.` };
+      }
       return { success: false, error: 'Invalid 4-digit PIN' };
     },
 
@@ -1311,6 +1328,15 @@ export const usePosStore = create<PosState>((set, get) => {
           `Cashier ${state.currentUser?.fullName || ''} is applying ${params.type === 'PERCENTAGE' ? `${params.value}%` : `₹${params.value}`} discount for "${params.reason}".`,
           (managerName) => {
             get().applyDiscountUnchecked({ ...params, reason: `${params.reason} (Approved by ${managerName})` });
+          },
+          undefined,
+          // POS audit follow-up #6: so MANAGER_PIN_APPROVED's audit entry records what was
+          // approved (which order, how much), not just that some manager pin was approved.
+          {
+            kind: 'HIGH_DISCOUNT',
+            orderIdentifier: state.runningOrderId ?? state.cartOrderBaseline?.orderId ?? undefined,
+            ...(params.type === 'PERCENTAGE' ? { discountPercent: params.value } : { discountAmountPaise: Math.round(params.value * 100) }),
+            reason: params.reason
           }
         );
         return;
@@ -1652,9 +1678,15 @@ export const usePosStore = create<PosState>((set, get) => {
             paymentMethod: method, paymentStatus: 'PENDING', orderStatus: 'CONFIRMED'
           });
         }
-        // A running bill may have additions which have not reached the kitchen.
-        // Save their ticket intent together with settlement; dispatch follows ACK.
-        const kots = (boundOrder || options?.sendKotBeforeBill) && unsent.length ? KOTRepository.generateKOT({
+        // A running bill may have additions which have not reached the kitchen -- and a brand
+        // new dine-in order, paid via the full Pay screen without ever pressing SEND KOT first,
+        // is just as unsent: settling it used to skip the kitchen ticket entirely whenever there
+        // was no prior running order, so a paid table could sit there with the kitchen never told.
+        // Instant Bill keeps its own separate, deliberate toggle (options.sendKotBeforeBill) for
+        // quick sales that may need no kitchen prep at all; every other settlement always sends
+        // whatever hasn't reached the kitchen yet.
+        const shouldSendKot = Boolean(boundOrder) || (options?.instant ? Boolean(options?.sendKotBeforeBill) : true);
+        const kots = shouldSendKot && unsent.length ? KOTRepository.generateKOT({
           orderId: order.id, orderNumber: order.orderNumber, tokenNumber: order.tokenNumber,
           tableNumber: order.tableNumber, orderType: order.orderType,
           cashierName: state.currentUser?.fullName || 'Cashier', orderNotes: state.orderNotes || undefined,
@@ -1695,9 +1727,16 @@ export const usePosStore = create<PosState>((set, get) => {
         // setting here); only fall back to the global "Auto-Print Receipt" setting when the
         // caller didn't say either way.
         const shouldAutoPrintReceipt = options?.autoPrint !== undefined ? options.autoPrint : printAutomation.autoPrintReceipt;
-        if (shouldAutoPrintReceipt) void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
-          ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-        }).catch(() => ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, 'FAILED', 'Print dispatch failed; reprint from the saved receipt.'));
+        if (shouldAutoPrintReceipt) {
+          set({ lastPrintError: null });
+          void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
+            ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
+            if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+          }).catch(() => {
+            ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, 'FAILED', 'Print dispatch failed; reprint from the saved receipt.');
+            set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' });
+          });
+        }
         try {
           if (method === 'CASH' || method === 'CASH_AT_COUNTER' || splits?.some(split => split.method === 'CASH' && split.amount > 0)) get().openCashDrawer();
           lanMeshSync.broadcast('ORDER_CREATED', saved);
@@ -1817,9 +1856,11 @@ export const usePosStore = create<PosState>((set, get) => {
 
         // Add real print job to Hardware Print Queue; reconcile the receipt record with its real outcome.
         if (resolvePrintAutomationConfig(db.restaurant).autoPrintReceipt) {
+          set({ lastPrintError: null });
           void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
             ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-          });
+            if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+          }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
         }
 
         // If Cash payment, trigger cash drawer kick pulse
@@ -1859,13 +1900,14 @@ export const usePosStore = create<PosState>((set, get) => {
       );
     },
 
-    requestManagerOverride: (action, title, details, onApprove, approvalScope) => {
+    requestManagerOverride: (action, title, details, onApprove, approvalScope, auditContext) => {
       set({
         pendingOverride: {
           action,
           title,
           details,
           approvalScope,
+          auditContext,
           onApprove: onApprove || (() => {})
         }
       });
@@ -2199,6 +2241,13 @@ export const usePosStore = create<PosState>((set, get) => {
     instantBillError: null,
     setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open, ...(open ? {} : { instantBillError: null }) }),
 
+    setPosMenuCardImages: (enabled: boolean) => {
+      if (!db.restaurant) return;
+      db.restaurant.posMenuCardImages = enabled;
+      db.notify();
+      lanMeshSync.broadcast('RESTAURANT_CONFIG_UPDATED', db.restaurant);
+    },
+
     updateInstantBillConfig: (config: Partial<InstantBillConfig>) => {
       if (!db.restaurant) return;
       db.restaurant.instantBillConfig = {
@@ -2338,9 +2387,11 @@ export const usePosStore = create<PosState>((set, get) => {
           });
 
           if (cfg.autoPrint) {
+            set({ lastPrintError: null });
             void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
               ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-            });
+              if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+            }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
           }
 
           // 5. If sendKotBeforeBill is enabled, the kitchen still needs its own ticket -- printed

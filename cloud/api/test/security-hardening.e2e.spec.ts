@@ -214,3 +214,148 @@ describe('security hardening (kiosk authority, manager PIN, admin-code redemptio
     });
   });
 });
+
+/**
+ * POS audit follow-up #1/#3: a wrong PIN a terminal checks against its own locally-synced copy
+ * (offline-first staff sign-in and manager override) used to never reach the server at all, so
+ * the server's lockout only ever moved for a script calling verify-manager-pin/sign-in directly
+ * -- never for a human standing at the counter guessing wrong. A dedicated restaurant/device
+ * fixture, isolated from the shared one above, since this test deliberately exhausts the lockout.
+ */
+describe('terminal-reported local PIN failures share the server lockout (POS audit follow-up)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const adminEmail = `test-localpin-admin-${Date.now()}@example.com`;
+  const adminPassword = 'correct-horse-battery-staple';
+  let platformToken: string;
+  let restaurantId: string;
+  let planId: string;
+
+  const authed = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const redeem = async (type: string) => {
+    const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
+    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    return res.body.deviceToken as string;
+  };
+  const pinHash = (pin: string) => {
+    const salt = randomBytes(16);
+    return `pinv2:${salt.toString('hex')}:${pbkdf2Sync(`${restaurantId}:${pin}`, salt, 100_000, 32, 'sha256').toString('hex')}`;
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    await createTestPlatformUser(prisma, { email: adminEmail, password: adminPassword });
+    platformToken = (await platformLogin(app, adminEmail, adminPassword)).body.accessToken;
+    const r = await authed('post', '/api/v1/restaurants', platformToken).send({ name: `TEST LocalPin ${Date.now()}`, ownerName: 'Owner', ownerEmail: `localpin-${Date.now()}@test.example.com` });
+    restaurantId = r.body.restaurant.id;
+    const plan = await authed('post', '/api/v1/plans', platformToken).send({ tier: 'PRO', name: `TEST LocalPin Plan ${Date.now()}`, priceMonthly: 700000, maxBranches: 3, maxDevices: 20, maxUsers: 20, entitlements: { posTerminal: true } });
+    planId = plan.body.id;
+    await authed('post', '/api/v1/subscriptions', platformToken).send({
+      restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      applications: ['POS', 'POS_ADMIN', 'CAPTAIN', 'KDS', 'KIOSK']
+    });
+    const posAdminToken = await redeem('POS_ADMIN');
+    const ownerProof = await ownerDeviceSession(prisma, posAdminToken);
+    await request(app.getHttpServer()).post('/api/v1/entity-sync/STAFF_USER')
+      .set('Authorization', `Bearer ${posAdminToken}`).set('x-owner-authorization', ownerProof)
+      .send({ events: [{ externalId: 'u-mgr-lp', payload: { id: 'u-mgr-lp', fullName: 'Mgr LP', roleId: 'role-manager', isActive: true, pinHash: pinHash('4321') } }] });
+  });
+
+  afterAll(async () => {
+    await prisma.runAsPlatform((tx) => tx.restaurant.deleteMany({ where: { id: restaurantId } }));
+    if (planId) await prisma.runAsPlatform((tx) => tx.plan.deleteMany({ where: { id: planId } }));
+    await prisma.runAsPlatform((tx) => tx.platformUser.deleteMany({ where: { email: adminEmail } }));
+    await app.close();
+  });
+
+  it('rejects a bad context value and requires a device credential', async () => {
+    const posToken = await redeem('POS');
+    const badContext = await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'NOT_A_REAL_CONTEXT' });
+    expect(badContext.status).toBe(400);
+    const noAuth = await request(app.getHttpServer()).post('/api/v1/staff/pin-attempt-failed').send({ context: 'STAFF_LOGIN' });
+    expect(noAuth.status).toBe(401);
+  });
+
+  it('five reported local failures lock the terminal out, exactly like five wrong verify-manager-pin calls would', async () => {
+    const posToken = await redeem('POS');
+    for (let i = 0; i < 4; i++) {
+      const res = await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'STAFF_LOGIN' });
+      expect(res.body.locked).toBe(false);
+    }
+    const fifth = await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'MANAGER_OVERRIDE' });
+    expect(fifth.body).toMatchObject({ locked: true });
+    expect(fifth.body.lockedForMs).toBeGreaterThan(0);
+
+    // The same device's real manager-pin check now also refuses, even with the genuinely correct
+    // PIN -- the two counters are one and the same lockout, not two independent mechanisms.
+    const realCheck = await authed('post', '/api/v1/staff/verify-manager-pin', posToken).send({ pin: '4321' });
+    expect(realCheck.status).toBe(429);
+  });
+
+  it('a device wiped of its local lockout state is still locked out server-side', async () => {
+    // Simulates a terminal whose local KeyValueStore/localStorage lockout counter was cleared
+    // (a fresh browser profile, cleared site data, or a reinstalled local SQLite cache): the
+    // server has no notion of "local state" at all, so there is nothing on this device to wipe.
+    const posToken = await redeem('POS');
+    for (let i = 0; i < 5; i++) await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'STAFF_LOGIN' });
+    // A brand-new device token can't be forged by clearing storage (it would need a fresh,
+    // real activation), so the lockout this device is under cannot be shed that way either.
+    const stillLocked = await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'STAFF_LOGIN' });
+    expect(stillLocked.body.locked).toBe(true);
+  });
+
+  it('records an audit entry for every reported local failure', async () => {
+    const posToken = await redeem('POS');
+    await authed('post', '/api/v1/staff/pin-attempt-failed', posToken).send({ context: 'MANAGER_OVERRIDE' });
+    const entry = await prisma.runAsPlatform((tx) => tx.auditLog.findFirst({
+      where: { restaurantId, action: 'LOCAL_PIN_ATTEMPT_FAILED' },
+      orderBy: { createdAt: 'desc' }
+    }));
+    expect(entry).toBeTruthy();
+    expect((entry!.details as any).context).toBe('MANAGER_OVERRIDE');
+  });
+
+  /**
+   * POS audit follow-up #6: a high-discount override used to reach the audit trail as a bare
+   * "a manager pin was approved", with no record of what it actually unlocked. `auditContext`
+   * carries that description into the same MANAGER_PIN_APPROVED entry; it has no authorization
+   * weight of its own, so a bogus `kind` is simply rejected as a bad request, same as any other
+   * malformed field, and never gets as far as checking the PIN.
+   */
+  it("records what a high-discount override approved (who/when already existed; now also why/how much) in the same audit entry", async () => {
+    const posToken = await redeem('POS');
+    const res = await authed('post', '/api/v1/staff/verify-manager-pin', posToken).send({
+      pin: '4321',
+      auditContext: { kind: 'HIGH_DISCOUNT', orderIdentifier: 'order-lp-1', discountPercent: 60, reason: 'Loyal customer' }
+    });
+    expect(res.status).toBe(201);
+    const entry = await prisma.runAsPlatform((tx) => tx.auditLog.findFirst({
+      where: { restaurantId, action: 'MANAGER_PIN_APPROVED' },
+      orderBy: { createdAt: 'desc' }
+    }));
+    expect(entry).toBeTruthy();
+    const details = entry!.details as any;
+    expect(details.staff).toBe('Mgr LP');
+    expect(details.context).toMatchObject({ kind: 'HIGH_DISCOUNT', orderIdentifier: 'order-lp-1', discountPercent: 60, reason: 'Loyal customer' });
+  });
+
+  it('rejects a bogus auditContext.kind before ever checking the PIN', async () => {
+    const posToken = await redeem('POS');
+    const res = await authed('post', '/api/v1/staff/verify-manager-pin', posToken).send({
+      pin: '4321',
+      auditContext: { kind: 'NOT_A_REAL_KIND' }
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("a kiosk's reported local failures still cannot lock out a staff-operated terminal elsewhere (same carve-out as verify-manager-pin)", async () => {
+    const freshPosToken = await redeem('POS');
+    for (let k = 0; k < 4; k++) {
+      const kioskToken = await redeem('KIOSK');
+      for (let i = 0; i < 5; i++) await authed('post', '/api/v1/staff/pin-attempt-failed', kioskToken).send({ context: 'STAFF_LOGIN' });
+    }
+    const stillWorks = await authed('post', '/api/v1/staff/verify-manager-pin', freshPosToken).send({ pin: '4321' });
+    expect(stillWorks.status).toBe(201);
+  });
+});

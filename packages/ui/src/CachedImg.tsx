@@ -5,8 +5,8 @@ import { ImageCache, resolveMenuImage, menuDishImage } from '@jamanvaar/utils';
  * An <img> that keeps working with no internet: when the picture cannot load it is replaced by the copy
  * saved on this device (see ImageCache). Online behaviour is unchanged.
  */
-export const CachedImg: React.FC<React.ImgHTMLAttributes<HTMLImageElement> & { dishName?: string }> = ({ src, dishName, alt, onError, ...rest }) => {
-  const resolved = resolveMenuImage(menuDishImage(src, dishName ?? alt));
+export const CachedImg: React.FC<React.ImgHTMLAttributes<HTMLImageElement> & { dishName?: string; apiBase?: string }> = ({ src, dishName, apiBase, alt, onError, ...rest }) => {
+  const resolved = resolveMenuImage(menuDishImage(src, dishName ?? alt), { apiBase });
   const currentSource = useRef(resolved);
   currentSource.current = resolved;
   const [local, setLocal] = useState<string | null>(null);

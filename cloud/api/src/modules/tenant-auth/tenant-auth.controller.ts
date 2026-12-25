@@ -43,7 +43,8 @@ import {
   TenantRefreshDto,
   LoginOwnerDto,
   ForgotPasswordOwnerDto,
-  ResetPasswordOwnerDto
+  ResetPasswordOwnerDto,
+  releaseDeviceSchema
 } from './dto/login.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -405,17 +406,22 @@ export class TenantMeController {
    * docs/superpowers/specs/2026-12-22-terminal-login-and-rebinding-design.md): frees this
    * restaurant's own device so any restaurant's activation key can claim it next, without
    * Super Admin. Never another restaurant's device, and never a STAFF/ACCOUNTANT login.
+   *
+   * POS audit follow-up #2: a reason is required, not just the owner/manager credential this
+   * was already gated behind — "why" belongs in the audit trail next to "who" and "when".
    */
   @Patch('me/devices/:id/release')
+  @UsePipes(new ZodValidationPipe(releaseDeviceSchema))
   releaseDevice(
     @Param('id') id: string,
+    @Body() body: ReturnType<typeof releaseDeviceSchema.parse>,
     @CurrentTenantUser() user: User,
     @CurrentTenantDeviceId() requestingDeviceId: string | undefined
   ) {
     if (user.role !== 'OWNER' && user.role !== 'MANAGER') {
       throw new ForbiddenException('Only an owner or manager can release a terminal.');
     }
-    return this.devices.releaseForTenant(user.restaurantId, id, user, requestingDeviceId);
+    return this.devices.releaseForTenant(user.restaurantId, id, user, body.reason, requestingDeviceId);
   }
 }
 

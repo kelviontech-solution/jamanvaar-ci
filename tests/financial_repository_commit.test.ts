@@ -394,6 +394,29 @@ describe('actual POS acknowledged checkout', () => {
     await usePosStore.getState().sendKOTDurably();
     expect(db.orders).toHaveLength(2); expect(db.orders.find(order => order.id === cancelledId)?.orderStatus).toBe('CANCELLED');
   });
+  // A dine-in bill settled via the full Pay screen used to send a kitchen ticket only when the
+  // table already had a running order (i.e. SEND KOT had been pressed at some point before) --
+  // a brand-new table's first-ever settlement, paid straight through with no prior SEND KOT, sent
+  // no ticket at all: the kitchen was never told, even though the bill was fully paid.
+  it('sends a kitchen ticket at settlement for a fresh dine-in table even when SEND KOT was never pressed', async () => {
+    await cashierCart();
+    const table = db.tables[0];
+    table.currentOrderId = undefined; table.status = 'AVAILABLE';
+    usePosStore.setState({ selectedTable: table, orderType: 'DINE_IN', runningOrderId: null });
+    expect(db.kots).toHaveLength(0);
+    const paid = await usePosStore.getState().completePaymentDurably('CASH', 100, 'straight-to-pay-collection');
+    expect(paid).toBeTruthy();
+    expect(db.kots).toHaveLength(1);
+    expect(db.kots[0].orderId).toBe(paid!.id);
+  });
+  // Instant Bill keeps its own separate, deliberate toggle for this -- unaffected by the fix above.
+  it('still skips the kitchen ticket for Instant Bill when its own "send KOT" setting is off', async () => {
+    await cashierCart();
+    db.restaurant = { ...db.restaurant, instantBillConfig: { enabled: true, paymentMethod: 'CASH', autoPrint: true, askConfirmation: false, defaultOrderType: 'TAKEAWAY', sendKotBeforeBill: false, allowedRoles: ['role-cashier'] } } as never;
+    const settled = await usePosStore.getState().executeInstantBill('CASH');
+    expect(settled).toBeTruthy();
+    expect(db.kots).toHaveLength(0);
+  });
   it('replays sent-line cancellation, keeps unsent work and retains cancellation history when the bill is amended', async () => {
     await cashierCart();
     db.menuItems.push({ ...db.menuItems[0], id: 'second-meal', name: 'Second meal', price: 200 }); db.notify(); await storage.flush();

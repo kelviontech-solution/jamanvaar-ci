@@ -11,6 +11,7 @@ import {
   Utensils,
   Settings2,
   Search,
+  Image as ImageIcon,
   X } from 'lucide-react';
 
 /**
@@ -114,7 +115,8 @@ export const PosCatalog: React.FC = () => {
     setSearchQuery,
     customizingItem,
     currentUser,
-    requestManagerOverride
+    requestManagerOverride,
+    setPosMenuCardImages
   } = usePosStore();
 
   const [isMenuManagerOpen, setIsMenuManagerOpen] = useState(false);
@@ -222,6 +224,24 @@ export const PosCatalog: React.FC = () => {
               </button>
             </div>
           )}
+
+          {/* One tap to show/hide dish photos on the grid below, right where the grid lives --
+              no PIN, no settings-page digging (the same flag also lives in Settings → Hardware
+              & Printers → Menu Card Photos, for anyone who prefers it there). */}
+          <button
+            type="button"
+            aria-pressed={!!db.restaurant?.posMenuCardImages}
+            onClick={() => setPosMenuCardImages(!db.restaurant?.posMenuCardImages)}
+            className={`min-h-10 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border ${
+              db.restaurant?.posMenuCardImages
+                ? 'bg-[#FFF4ED] border-[#FDBA74] text-jaman-saffronText'
+                : 'bg-white border-jaman-border hover:border-[#FDBA74] text-jaman-navy hover:text-jaman-saffronText'
+            }`}
+            title="Show or hide dish photos on the grid"
+          >
+            <ImageIcon className="w-4 h-4" aria-hidden="true" />
+            <span>Photos: {db.restaurant?.posMenuCardImages ? 'On' : 'Off'}</span>
+          </button>
 
           <button
             type="button"

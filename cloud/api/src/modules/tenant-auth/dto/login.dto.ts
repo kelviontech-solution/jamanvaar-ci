@@ -60,6 +60,13 @@ export const loginOwnerSchema = z.object({
 });
 export type LoginOwnerDto = z.infer<typeof loginOwnerSchema>;
 
+// POS audit follow-up #2: releasing a terminal is destructive (disconnects it from this
+// restaurant); "why" is required, not optional, same as a refund or a cancelled kitchen item.
+export const releaseDeviceSchema = z.object({
+  reason: z.string().trim().min(3, 'A reason is required to release this terminal').max(500)
+});
+export type ReleaseDeviceDto = z.infer<typeof releaseDeviceSchema>;
+
 export const forgotPasswordOwnerSchema = z.object({
   restaurantCode: z.string().trim().toUpperCase().optional(),
   restaurantId: z.string().uuid().optional()

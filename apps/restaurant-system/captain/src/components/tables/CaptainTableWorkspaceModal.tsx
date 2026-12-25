@@ -2,7 +2,7 @@ import { BranchWaitEstimate } from '@jamanvaar/ui';
 const loadWait = async () => { const r = await deviceFetch('/api/v1/operations/device/wait-estimate'); if(!r.ok) throw new Error('Wait estimate unavailable'); return r.json(); };
 import { ThaliRefills } from './ThaliRefills';
 import { db, CustomerRepository } from '@jamanvaar/database';
-import { deviceFetch } from '../../cloud/cloudClient';
+import { deviceFetch, API_BASE } from '../../cloud/cloudClient';
 const loadOrderActivity = async (id: string): Promise<CanonicalOrderActivity> => {const r=await deviceFetch(`/api/v1/orders/sync/${encodeURIComponent(id)}/activity`);if(!r.ok)throw new Error('Activity unavailable');return r.json();};
 import React, { useState, useMemo, useRef } from 'react';
 import { useEscapeToClose } from '../useEscapeToClose';
@@ -687,6 +687,7 @@ export const CaptainTableWorkspaceModal: React.FC<CaptainTableWorkspaceModalProp
                         <div className="w-full h-14 sm:h-24 rounded-xl bg-slate-100 overflow-hidden relative">
                           <CachedImg
                             src={item.imageUrl || '/assets/menu/common/fallback-dish.svg'}
+                            apiBase={API_BASE}
                             alt={item.name}
                             loading="lazy"
                             className="w-full h-full object-cover"
