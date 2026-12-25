@@ -45,10 +45,16 @@ describe('Cash requires a register shift', () => {
     expect(db.orders.map(o => o.id)).toEqual(ids);
     expect(usePosStore.getState().cart).toEqual(cart);
   });
-  it('takes Instant Bill to shift setup and preserves the order', async () => {
+  it('surfaces a visible reason instead of silently switching tabs, and preserves the order', async () => {
+    // Previously this silently jumped to the Shifts tab with no explanation, which from the
+    // cashier's chair looked exactly like the Instant Bill button doing nothing (see
+    // posStore.ts's executeInstantBill, "stop Instant Bill from failing silently").
     const ids = db.orders.map(o => o.id), cart = usePosStore.getState().cart;
+    const activeTabBefore = usePosStore.getState().activeTab;
     expect(await usePosStore.getState().executeInstantBill('CASH')).toBeNull();
-    expect(usePosStore.getState().activeTab).toBe('SHIFTS');
+    expect(usePosStore.getState().activeTab).toBe(activeTabBefore);
+    expect(usePosStore.getState().isInstantBillConfirmationOpen).toBe(true);
+    expect(usePosStore.getState().instantBillError).toMatch(/cash shift/i);
     expect(db.orders.map(o => o.id)).toEqual(ids);
     expect(usePosStore.getState().cart).toEqual(cart);
   });
