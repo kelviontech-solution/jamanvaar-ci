@@ -35,13 +35,15 @@ async function deployedCode(page, path) {
   }
   const erase = await st('POST', '/api/v1/restaurant/qr/crm/customers/9876543210/erase');
   ok('DPDP erase route is live and needs the owner', erase === 401 || erase === 403, `status ${erase}`);
+  const renew = await st('POST', '/api/v1/staff/session/renew', { sessionToken: 'x' });
+  ok('Staff session renewal is live and needs a signed-in terminal (long shifts keep manager proof)', renew === 401 || renew === 403, `status ${renew}`);
 
   const browser = await chromium.launch();
   const terminals = [
-    ['/pos/', 'POS', ['Log out of this restaurant', 'Connecting this terminal to', 'pos-guest-card', 'LOYALTY_REDEMPTION', '72e5']],
-    ['/kds/', 'KDS', ['Log out of this restaurant', 'Connecting this terminal to', '72e5']],
-    ['/captain/', 'Captain', ['Log out of this restaurant', 'Connecting this terminal to', 'captain-guest-card', '72e5']],
-    ['/kiosk/', 'Kiosk', ['Connecting this terminal to', 'Earning points for']]
+    ['/pos/', 'POS', ['Log out of this restaurant', 'Enter activation key', 'pos-guest-card', 'LOYALTY_REDEMPTION', '72e5', 'staff/session/renew', 'tauri.localhost', 'Logged out on the terminal by the owner or manager']],
+    ['/kds/', 'KDS', ['Log out of this restaurant', 'Enter activation key', '72e5', 'Logged out on the terminal by the owner or manager']],
+    ['/captain/', 'Captain', ['Log out of this restaurant', 'Enter activation key', 'captain-guest-card', '72e5', 'staff/session/renew', 'Logged out on the terminal by the owner or manager']],
+    ['/kiosk/', 'Kiosk', ['Enter activation key', 'Earning points for']]
   ];
   for (const [path, label, needles] of terminals) {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -64,6 +66,7 @@ async function deployedCode(page, path) {
       ok(`${label}: wrong Restaurant ID / password is refused with a message`, refused && (await page.getByTestId('terminal-connecting-to').count()) === 0, msg);
     }
     const source = await code();
+    ok(`${label}: setup screens no longer say "Super Admin Welcome Kit"`, !source.includes('Super Admin Welcome Kit') && !source.includes('our Super Admin team'));
     for (const n of needles) ok(`${label}: live code contains ${n === '72e5' ? 'the 2-hour idle lock (7200000 ms)' : `"${n}"`}`, n === '72e5' ? /72e5|7200000|2\s*\*\s*60\s*\*\s*60\s*\*\s*1e3/.test(source) : source.includes(n));
     ok(`${label}: loads with no page errors`, res.status() === 200 && errors.length === 0, errors[0] ?? '');
     await page.screenshot({ path: `docs/reports/crm-inventory-browser-qa-2026-12-24/evidence/live-${label.toLowerCase()}-first-screen.png` }).catch(() => {});
@@ -79,7 +82,7 @@ async function deployedCode(page, path) {
   await admin.waitForTimeout(2000);
   ok('Restaurant Admin still has its own owner sign-in (unchanged)', (await admin.getByPlaceholder('Enter owner password').count()) === 1);
   const source = await code();
-  for (const n of ['Actual vs theoretical usage', 'House Account', 'Add-ons and sizes', 'Create purchase orders', 'Supplier pack', 'Erase on request'])
+  for (const n of ['Actual vs theoretical usage', 'House Account', 'Add-ons and sizes', 'Create purchase orders', 'Supplier pack', 'Erase on request', 'How much GST do you charge?', 'Do your menu prices already include GST?'])
     ok(`Restaurant Admin live code contains "${n}"`, source.includes(n));
   ok('Restaurant Admin loads with no page errors', res.status() === 200 && errors.length === 0, errors[0] ?? '');
   await browser.close();
