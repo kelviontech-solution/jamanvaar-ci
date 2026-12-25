@@ -148,7 +148,11 @@ export class SystemHealthService implements OnApplicationBootstrap, OnModuleDest
 
   async check() {
     const checks = await this.runChecks();
-    const db = await this.checkDatabase();
+    // checks[0] is checkDatabase()'s own result (see runChecks()'s return order below) -- it
+    // already carries latencyMs at runtime, just not in the narrower HealthCheckResult[] type
+    // this array is typed as. Reading it here instead of calling checkDatabase() a second time
+    // avoids a second SELECT 1 round-trip on every /system-health request for no new information.
+    const db = checks[0] as HealthCheckResult & { latencyMs: number | null };
     return {
       api: 'UP' as const,
       database: db.status === 'OK' ? ('UP' as const) : ('DOWN' as const),

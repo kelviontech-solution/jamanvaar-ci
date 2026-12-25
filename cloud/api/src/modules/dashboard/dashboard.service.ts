@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { healthWhere } from '../../common/device-health';
+import { ReportsService } from '../reports/reports.service';
 
 const PROCESS_START_TIME = Date.now();
 
@@ -73,10 +74,15 @@ export class DashboardService {
         tx.device.count({ where: healthWhere('online') }),
         tx.restaurant.count({ where: { deletedAt: null, createdAt: { gte: startOfMonth } } }),
         tx.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 15 }),
-        // MRR: real sums over actually-active subscriptions × their plan's real price
+        // MRR: same definition ReportsService.getSummary()/getMargins() use (security-audit high
+        // #7) -- ACTIVE + PAST_DUE (a late-paying subscriber is still a subscriber), annual plans
+        // normalized to their monthly equivalent. This used to be ACTIVE-only at flat priceMonthly,
+        // which is exactly the "two different MRR numbers on two different pages" bug that fix
+        // closed everywhere except here -- this page's MRR silently disagreed with Reports' MRR,
+        // and the same wrong number reached the weekly digest email via DashboardService.getSummary().
         tx.subscription.findMany({
-          where: { status: 'ACTIVE' },
-          select: { plan: { select: { priceMonthly: true } } }
+          where: { status: { in: [...ReportsService.MRR_SUBSCRIPTION_STATUSES] } },
+          select: { plan: { select: { priceMonthly: true, priceYearly: true } } }
         }),
         tx.subscription.groupBy({
           by: ['planId'],
@@ -110,7 +116,7 @@ export class DashboardService {
         })
       ]);
 
-      const mrrPaise = activeSubsWithPlan.reduce((sum, s) => sum + s.plan.priceMonthly, 0);
+      const mrrPaise = activeSubsWithPlan.reduce((sum, s) => sum + ReportsService.monthlyEquivalentPaise(s.plan), 0);
       const pendingPaise = pendingInvoicesData.reduce((sum, inv) => sum + inv.totalAmount, 0);
       const offlineDevices = Math.max(0, registeredDevices - onlineDevices);
 

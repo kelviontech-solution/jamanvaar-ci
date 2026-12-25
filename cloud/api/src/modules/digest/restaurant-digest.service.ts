@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../notifications/email.service';
+import { esc } from '../notifications/email-templates';
 
 const COLLECTED_STATUSES = ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED', 'REFUND_PENDING', 'REFUNDED'];
 const CLOSED_STATUSES = ['DRAFT', 'CANCELLED', 'VOID', 'VOIDED'];
@@ -100,7 +101,7 @@ export class RestaurantDigestService {
 
   private renderDigest(restaurantName: string, summary: { orders: number; paidOrders: number; grossPaise: number; refundedOrders: number }): string {
     return `
-      <h2>${restaurantName} — Daily Summary</h2>
+      <h2>${esc(restaurantName)} — Daily Summary</h2>
       <table cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:14px;">
         <tr><td><strong>Orders (last 24h)</strong></td><td>${summary.orders}</td></tr>
         <tr><td><strong>Paid orders</strong></td><td>${summary.paidOrders}</td></tr>

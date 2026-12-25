@@ -48,7 +48,9 @@ export const channelQuoteSchema = z.object({
 export type ChannelQuoteDto = z.infer<typeof channelQuoteSchema>;
 
 export const channelCheckoutSchema = channelQuoteSchema.extend({
-  idempotencyKey: z.string().min(8).max(128),
+  // Code-quality review finding: a required field that whatsapp-channel.service.ts's checkout()
+  // never reads -- dedup is actually done via externalOrderId's derived hash below. Removed as
+  // dead; this only loosens validation (a caller still sending it is unaffected).
   customer: z.object({
     name: z.string().min(1).max(200),
     phone: z.string().min(6).max(20),

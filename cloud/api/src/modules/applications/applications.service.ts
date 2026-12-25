@@ -5,6 +5,8 @@ import { AuditService } from '../audit/audit.service';
 import { ApplicationEntitlementsService } from '../application-entitlements/application-entitlements.service';
 import { PublishReleaseDto } from './dto/application.dto';
 import { validateReleaseArtifacts } from './release-verification';
+import { compareVersions } from '../../common/version';
+import { deviceHealth } from '../../common/device-health';
 
 export interface AppMetadata {
   code: string;
@@ -81,9 +83,6 @@ export const APP_CATALOG: AppMetadata[] = [
     defaultPort: 5173
   }
 ];
-
-import { compareVersions } from '../../common/version';
-import { deviceHealth } from '../../common/device-health';
 
 @Injectable()
 export class ApplicationsService {

@@ -1,11 +1,13 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards, UsePipes } from '@nestjs/common';
 import { Device, PlatformUser } from '@prisma/client';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
 import { CurrentDevice } from '../../common/decorators/current-device.decorator';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
 import { DeviceAuthGuard } from '../../common/guards/device-auth.guard';
 import { DeviceSyncThrottle } from '../../common/throttle';
-import { RecordSyncLogDto, SyncObservabilityService } from './sync-observability.service';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { SyncObservabilityService } from './sync-observability.service';
+import { recordSyncLogSchema } from './dto/record-sync-log.dto';
 import { SyncReconciliationService } from './sync-reconciliation.service';
 
 @Controller('api/v1/platform/telemetry')
@@ -79,7 +81,8 @@ export class SyncObservabilityController {
   @Post('events')
   @DeviceSyncThrottle()
   @UseGuards(DeviceAuthGuard)
-  recordEvent(@Body() dto: RecordSyncLogDto, @CurrentDevice() device: Device) {
+  @UsePipes(new ZodValidationPipe(recordSyncLogSchema))
+  recordEvent(@Body() dto: ReturnType<typeof recordSyncLogSchema.parse>, @CurrentDevice() device: Device) {
     return this.syncObservabilityService.recordSyncLog(device, dto);
   }
 }

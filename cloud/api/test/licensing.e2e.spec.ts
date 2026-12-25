@@ -68,12 +68,12 @@ describe('Offline license certificate issuance (ENT-001 fix)', () => {
   });
 
   it('rejects an unauthenticated request', async () => {
-    const res = await request(app.getHttpServer()).get(`/api/v1/restaurants/${restaurantId}/license-certificate`);
+    const res = await request(app.getHttpServer()).post(`/api/v1/restaurants/${restaurantId}/license-certificate`);
     expect(res.status).toBe(401);
   });
 
   it('returns 404 when the restaurant has no active/trial subscription yet', async () => {
-    const res = await authed('get', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
+    const res = await authed('post', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
     expect(res.status).toBe(404);
   });
 
@@ -97,8 +97,8 @@ describe('Offline license certificate issuance (ENT-001 fix)', () => {
       expiresAt
     });
 
-    const res = await authed('get', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
-    expect(res.status).toBe(200);
+    const res = await authed('post', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
+    expect(res.status).toBe(201);
     expect(res.body.payload).toBeTypeOf('string');
     expect(res.body.signature).toBeTypeOf('string');
 
@@ -120,8 +120,8 @@ describe('Offline license certificate issuance (ENT-001 fix)', () => {
   });
 
   it('rejects a payload tampered after issuance, proving the signature actually constrains the content', async () => {
-    const res = await authed('get', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
-    expect(res.status).toBe(200);
+    const res = await authed('post', `/api/v1/restaurants/${restaurantId}/license-certificate`, platformToken);
+    expect(res.status).toBe(201);
 
     const payload = JSON.parse(b64urlToBuffer(res.body.payload).toString('utf8'));
     payload.tier = 'ENTERPRISE'; // attacker tries to upgrade the tier post-issuance

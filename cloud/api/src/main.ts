@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { redactUrl, requestIdFrom } from './common/request-context';
 import { installBodyParsers } from './common/body-limits';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { applySecurityHeaders } from './common/security-headers';
 import { AppModule } from './app.module';
 import { corsFor, qrOriginsFrom } from './common/cors';
@@ -30,6 +31,10 @@ async function bootstrap() {
   // HTTP Security Headers (SEC-012 fix) — see common/security-headers.ts.
   applySecurityHeaders(app);
   app.use(cookieParser());
+  // Response compression for everything except the SSE stream: compression buffers
+  // output to build its encoded form, which would defeat that route's own
+  // proxy_buffering off / un-chunked real-time delivery and delay events reaching the client.
+  app.use(compression({ filter: (req, res) => res.getHeader('Content-Type')?.toString().includes('text/event-stream') ? false : compression.filter(req, res) }));
 
   // NestJS's default Logger only prints bootstrap events (module init, route
   // mapping) once at startup — it never logs individual requests. Without

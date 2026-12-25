@@ -45,7 +45,13 @@ export class OwnersService {
       tx.user.findMany({
         where: { role: 'OWNER' },
         orderBy: { createdAt: 'desc' },
-        select: { ...OWNER_SELECT, restaurant: { select: { id: true, name: true, status: true } } }
+        select: { ...OWNER_SELECT, restaurant: { select: { id: true, name: true, status: true } } },
+        // Grows one-for-one with restaurant count, platform-wide, with no filter -- a safety
+        // cap, not real pagination (callers still get a plain array, not a page token). Keeps
+        // this from ever becoming an unbounded query as the tenant base grows; real cursor
+        // pagination (and the Super Admin UI change it needs) is a separate, larger task for
+        // whenever the owner count is actually approaching this.
+        take: 2000
       })
     );
     return owners.map((o) => this.effective(o));
@@ -116,8 +122,11 @@ export class OwnersService {
   // blocks the actual support action, which is the real operation here).
   async resetPassword(id: string, newPassword: string, reason: string, actor: PlatformUser) {
     const { updated, existing } = await this.prisma.runAsPlatform(async (tx) => {
-      const existing = await tx.user.findFirst({ where: { id } });
-      if (!existing) throw new NotFoundException('User not found');
+      // Scoped to OWNER like every sibling method above -- without this, "reset an owner's
+      // password" could reset any tenant user's (MANAGER/STAFF/ACCOUNTANT) credential by id,
+      // while the audit action below still says OWNER_PASSWORD_RESET regardless of who it hit.
+      const existing = await tx.user.findFirst({ where: { id, role: 'OWNER' } });
+      if (!existing) throw new NotFoundException('Owner not found');
 
       const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
       const updated = await tx.user.update({

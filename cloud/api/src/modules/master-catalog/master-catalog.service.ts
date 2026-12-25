@@ -89,7 +89,11 @@ export class MasterCatalogService {
         category: { select: { id: true, name: true } },
         _count: { select: { syndications: true } }
       },
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
+      // Platform-wide catalog, unfiltered by default -- a safety cap, not real pagination
+      // (same reasoning as owners.service.ts's `list()`), so it can't become an unbounded
+      // query as the shared catalog grows across every restaurant's cuisine types.
+      take: 2000
     });
   }
 

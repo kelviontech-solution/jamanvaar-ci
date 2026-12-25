@@ -1061,8 +1061,10 @@ export class PaymentsService {
         data: {
           status: newStatus,
           providerPaymentId: razorpayPaymentId,
+          // `fresh` (fetched just above, same transaction, no write in between) already has this
+          // row's current providerResponse -- re-fetching it here was a dead duplicate query.
           providerResponse: payment.order?.source === 'QR'
-            ? { ...((await tx.paymentTransaction.findUniqueOrThrow({ where: { id: payment.id } })).providerResponse as Record<string, unknown> ?? {}), settlement: providerResponse } as Prisma.InputJsonValue
+            ? { ...(fresh.providerResponse as Record<string, unknown> ?? {}), settlement: providerResponse } as Prisma.InputJsonValue
             : providerResponse as Prisma.InputJsonValue,
           failureReason: newStatus === 'SUCCESS' ? null : failureReason,
           paidAt: newStatus === 'SUCCESS' ? new Date() : null
