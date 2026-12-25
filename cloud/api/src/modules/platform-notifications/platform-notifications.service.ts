@@ -281,7 +281,15 @@ export class PlatformNotificationsService {
     // did NOT just see as still-active is, by construction, no longer true: the invoice got
     // paid, the backup later succeeded, the subscription renewed, the terminals came back,
     // the restaurant was unsuspended. Track the active set per type and resolve the rest.
-    const activeKeysByType = new Map<string, Set<string>>();
+    // Pre-seeded with every auto-resolved type, each starting empty -- not just lazily created
+    // by add() below. Without this, a type with zero currently-active instances (every overdue
+    // invoice in the whole system just got paid, say) never gets an entry at all, so the resolve
+    // loop below skips it entirely and leaves its stale notifications stuck unresolved forever,
+    // waiting for some unrelated restaurant to trip the same type again before anything gets
+    // reconsidered.
+    const activeKeysByType = new Map<string, Set<string>>(
+      ['SUBSCRIPTION_EXPIRING', 'BACKUP_FAILED', 'INVOICE_OVERDUE', 'DEVICES_OFFLINE', 'KEYS_EXPIRING', 'SYNC_FAILING', 'RESTAURANT_SUSPENDED'].map((t) => [t, new Set<string>()])
+    );
     const add = async (n: NotifyInput) => {
       if (await this.notify(n)) created[n.type] = (created[n.type] ?? 0) + 1;
       const set = activeKeysByType.get(n.type) ?? new Set<string>();

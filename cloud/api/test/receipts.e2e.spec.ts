@@ -14,6 +14,7 @@ describe('Receipt e-bill delivery', () => {
   let platformToken: string;
   let restaurantId: string;
   let kioskToken: string;
+  let kioskDeviceId: string;
   let posToken: string;
   let kdsToken: string;
   let sendWhatsAppMock: ReturnType<typeof vi.fn>;
@@ -65,6 +66,7 @@ describe('Receipt e-bill delivery', () => {
     const kioskKeyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'KIOSK', expiresAt: new Date(Date.now() + 86400000).toISOString() });
     const kioskRedeemRes = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: kioskKeyRes.body.code, deviceType: 'KIOSK' });
     kioskToken = kioskRedeemRes.body.deviceToken;
+    kioskDeviceId = kioskRedeemRes.body.device.id;
 
     const posKeyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'POS', expiresAt: new Date(Date.now() + 86400000).toISOString() });
     const posRedeemRes = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: posKeyRes.body.code, deviceType: 'POS' });
@@ -515,10 +517,13 @@ describe('Receipt e-bill delivery', () => {
     });
 
     it('security-audit: a self-service KIOSK cannot WhatsApp a bill for an order a DIFFERENT kiosk created', async () => {
-      const device1 = await prisma.runAsTenant(restaurantId, (tx) => tx.device.findFirst({ where: { restaurantId, type: 'KIOSK' } }));
+      // This suite redeems more than one KIOSK device over its lifetime (this test adds a
+      // second), so an unordered findFirst({type: 'KIOSK'}) could non-deterministically return
+      // one that isn't kioskToken's own -- kioskDeviceId (captured straight from its own
+      // redeem response at setup) is the one actually bound to kioskToken.
       const key2 = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'KIOSK', expiresAt: new Date(Date.now() + 86400000).toISOString() });
       const kioskToken2 = (await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key2.body.code, deviceType: 'KIOSK' })).body.deviceToken as string;
-      const owned = await seedCashOrderOwnedBy(device1!.id);
+      const owned = await seedCashOrderOwnedBy(kioskDeviceId);
 
       expect((await send(kioskToken, owned, '9876543210')).status).toBe(201);
       fetchSpy.mockClear();
