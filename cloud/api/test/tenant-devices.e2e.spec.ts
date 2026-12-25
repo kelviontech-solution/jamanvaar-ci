@@ -114,21 +114,78 @@ describe('Tenant device list + release', () => {
   });
 
   it('rejects a release request from a STAFF token', async () => {
-    const res = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, staffToken);
+    const res = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, staffToken).send({ reason: 'Testing staff cannot release' });
     expect(res.status).toBe(403);
   });
 
   it('404s releasing a device id that belongs to a different restaurant', async () => {
-    const res = await as('patch', `/api/v1/tenant/me/devices/${otherRestaurantDeviceId}/release`, own.ownerToken);
+    const res = await as('patch', `/api/v1/tenant/me/devices/${otherRestaurantDeviceId}/release`, own.ownerToken).send({ reason: 'Wrong restaurant test' });
     expect(res.status).toBe(404);
   });
 
-  it("releases this restaurant's own device, then rejects releasing it again", async () => {
-    const first = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken);
+  // POS audit follow-up #2: "why" is required, not just the owner/manager credential this
+  // was already gated behind.
+  it('rejects a release request with no reason, or a reason that is too short', async () => {
+    const noBody = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken);
+    expect(noBody.status).toBe(400);
+    const tooShort = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken).send({ reason: 'hi' });
+    expect(tooShort.status).toBe(400);
+  });
+
+  it("releases this restaurant's own device with a reason, records it on the audit entry, then rejects releasing it again", async () => {
+    const releaseReason = 'Retiring this terminal, replaced with new hardware';
+    const first = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken).send({ reason: releaseReason });
     expect(first.status).toBe(200);
     expect(first.body.status).toBe('REVOKED');
 
-    const second = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken);
+    const entry = await prisma.runAsPlatform((tx) => tx.auditLog.findFirst({
+      where: { restaurantId: own.restaurantId, action: 'DEVICE_RELEASED', details: { path: ['deviceId'], equals: posDeviceId } },
+      orderBy: { createdAt: 'desc' }
+    }));
+    expect(entry).toBeTruthy();
+    expect((entry!.details as any).reason).toBe(releaseReason);
+
+    const second = await as('patch', `/api/v1/tenant/me/devices/${posDeviceId}/release`, own.ownerToken).send({ reason: 'Trying again' });
     expect(second.status).toBe(409);
+  });
+
+  /**
+   * POS audit follow-up #4: DeviceAuthGuard caches a passing verdict for a short window
+   * (DEVICE_AUTH_CACHE_MS, default 2s) so every request doesn't re-query the database. Releasing
+   * a device must clear that cache immediately -- otherwise the device's own already-cached
+   * verdict kept authenticating its OLD token for up to that long after "release" ran, which
+   * is not "stops working now."
+   */
+  it("a released terminal's old device token stops authenticating immediately, not after the auth-cache window lapses", async () => {
+    // The test environment disables DeviceAuthGuard's cache globally (DEVICE_AUTH_CACHE_MS=0,
+    // see test/setup.ts) so other suites always see a fresh DB read -- which would make this
+    // exact regression invisible here, since every request already re-queries regardless of
+    // publishInvalidation. Turn the cache on, for real, to actually exercise it.
+    const previousTtl = process.env.DEVICE_AUTH_CACHE_MS;
+    process.env.DEVICE_AUTH_CACHE_MS = '60000';
+    try {
+      // redeemPosDevice only returns the device id (what the other tests need); this test needs
+      // the real device token too, so it activates a fresh device directly instead.
+      const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId: own.restaurantId, allowedDeviceType: 'POS', expiresAt: inDays(1) });
+      const redeemed = await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS' });
+      const deviceToken = redeemed.body.deviceToken as string;
+      const deviceId = redeemed.body.device.id as string;
+
+      // Warm DeviceAuthGuard's in-process cache for this token with a real, successful call.
+      const warm = await http().get('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`);
+      expect(warm.status).toBe(200);
+
+      const release = await as('patch', `/api/v1/tenant/me/devices/${deviceId}/release`, own.ownerToken).send({ reason: 'Cache-invalidation regression test' });
+      expect(release.status).toBe(200);
+
+      // Immediately, not after any delay: the stale cached verdict must not still be served,
+      // even though the cache's own TTL (60s) has nowhere near lapsed.
+      const afterRelease = await http().get('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`);
+      expect(afterRelease.status).toBe(401);
+      expect(afterRelease.body.code).toBe('DEVICE_REVOKED');
+    } finally {
+      if (previousTtl === undefined) delete process.env.DEVICE_AUTH_CACHE_MS;
+      else process.env.DEVICE_AUTH_CACHE_MS = previousTtl;
+    }
   });
 });

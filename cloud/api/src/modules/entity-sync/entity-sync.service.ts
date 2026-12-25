@@ -104,6 +104,17 @@ export class EntitySyncService {
       // Acquire the entity counter before record locks so every entity writer uses the same lock order.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'entity:' + restaurantId}))`;
       if (entityType === 'COUPON') await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'qr-promotions:' + restaurantId}))`;
+      // One bulk read instead of the one-`findUnique`-per-event this loop used to issue (a real
+      // N+1: a 50-event batch meant 50 sequential round-trips held under the advisory lock above,
+      // so every other device on this restaurant queued up behind it). Kept correct under the same
+      // read-your-writes rule Postgres already gave each per-event query in this transaction: the
+      // map is updated with `saved` only once an iteration's try block fully succeeds (below), so a
+      // later event in the same batch touching the same externalId still sees the prior event's
+      // committed write, and a savepoint rollback (an event that throws) never poisons it with a
+      // write that was undone.
+      const existingByExternalId = new Map(
+        (await tx.syncedEntity.findMany({ where: { restaurantId, entityType, externalId: { in: events.map((e) => e.externalId) } } })).map((row) => [row.externalId, row])
+      );
       for (let evt of events) {
         await tx.$executeRaw`SAVEPOINT entity_event`;
         try {
@@ -159,15 +170,7 @@ export class EntitySyncService {
               if (devices.length !== ids.length) throw new Error('Kiosk overrides must belong to this restaurant and branch');
             }
           }
-          const existing = await tx.syncedEntity.findUnique({
-            where: {
-              restaurantId_entityType_externalId: {
-                restaurantId,
-                entityType,
-                externalId: evt.externalId
-              }
-            }
-          });
+          const existing = existingByExternalId.get(evt.externalId) ?? null;
           const existingBranch = (existing?.payload as { branchId?: string } | null)?.branchId;
           if(entityType==='STAFF_USER'&&deviceBranchId&&existingBranch&&existingBranch!==deviceBranchId)throw new Error('BRANCH_FORBIDDEN: Staff moved to another branch; refresh the staff list');
           if (entityType === 'KIOSK_CONFIGURATION' && evt.payload.stationRegistry === undefined && (existing?.payload as {stationRegistry?:unknown} | null)?.stationRegistry) evt = {...evt,payload:{...evt.payload,stationRegistry:(existing!.payload as unknown as {stationRegistry:unknown}).stationRegistry}};
@@ -256,6 +259,11 @@ export class EntitySyncService {
             await this.audit.log({ actorType: deviceId ? 'TENANT' : 'SYSTEM', actorId: deviceId, restaurantId, action: `SYNC_${entityType}_CHANGED`, category: 'SYNC', details: { entityId: evt.externalId, deviceType: deviceType ?? null, ...change } as never }, tx);
           }
           if (entityType === 'DINING_TABLE') await this.syncQrTableLink(tx, restaurantId, evt, deviceBranchId ?? null);
+          // Only now, after every step above has succeeded without throwing, is this write durable
+          // for the rest of this batch -- update the prefetched map last so a savepoint rollback
+          // (the catch below, for a later throw in this same iteration) can never leave the map
+          // pointing at a write Postgres itself undid.
+          existingByExternalId.set(evt.externalId, saved);
           results.push({ externalId: evt.externalId, status: 'ok', syncVersion: saved.syncVersion });
           changed = true;
         } catch (err: any) {

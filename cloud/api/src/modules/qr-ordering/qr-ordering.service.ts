@@ -223,12 +223,16 @@ export class QrOrderingService {
 
   public async getQrRestaurants(): Promise<RestaurantQrStatusItem[]> {
     const restaurants = await this.prisma.runAsPlatform((tx) => tx.restaurant.findMany({ where: { deletedAt: null }, include: this.include, orderBy: { name: 'asc' } }));
-    const out: RestaurantQrStatusItem[] = [];
-    for (const r of restaurants) {
-      const entitlement = await this.getEntitlementForRestaurant(r.id);
-      out.push(this.toItem(r, entitlement, await this.usageFor(r.id, r.timezone)));
-    }
-    return out;
+    // Each restaurant's entitlement + usage lookup is independent and read-only, so they run
+    // concurrently instead of one at a time (a code-quality review found this sequential --
+    // fine at today's scale, but this backs the Super Admin QR dashboard list/metrics and
+    // would get slow as restaurant count grows).
+    return Promise.all(
+      restaurants.map(async (r) => {
+        const entitlement = await this.getEntitlementForRestaurant(r.id);
+        return this.toItem(r, entitlement, await this.usageFor(r.id, r.timezone));
+      })
+    );
   }
 
   public async getPlatformQrMetrics(): Promise<PlatformQrMetrics> {

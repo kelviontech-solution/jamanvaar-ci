@@ -3,24 +3,10 @@ import { Device, PlatformUser } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeBus } from '../../common/realtime/realtime-bus';
+import { RecordSyncLogDto } from './dto/record-sync-log.dto';
 
 const RESOLUTION_STRATEGIES = ['CLOUD_WINS', 'LOCAL_WINS', 'MANUAL_MERGE'] as const;
 type ResolutionStrategy = (typeof RESOLUTION_STRATEGIES)[number];
-
-/**
- * security-audit MED-14: `restaurantId`/`deviceId` are no longer taken from the
- * request body — the caller must authenticate as a real device (`DeviceAuthGuard`),
- * and both values come from that device's own row instead (see `recordSyncLog`).
- */
-export interface RecordSyncLogDto {
-  branchId?: string;
-  entityType: 'ORDER' | 'MENU' | 'INVENTORY' | 'CUSTOMER';
-  action: 'CREATE' | 'UPDATE' | 'DELETE';
-  status: 'SUCCESS' | 'FAILED' | 'PENDING';
-  latencyMs?: number;
-  payloadSize?: number;
-  errorMessage?: string;
-}
 
 export interface RecordConflictDto {
   restaurantId: string;

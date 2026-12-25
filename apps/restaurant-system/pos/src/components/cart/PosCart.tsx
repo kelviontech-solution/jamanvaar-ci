@@ -55,6 +55,11 @@ export const PosCart: React.FC = () => {
   const { prompt, notify, confirmDialog } = useConfirm();
   const cancellingSentRef = useRef(false);
   const [isCancellingSent, setIsCancellingSent] = useState(false);
+  // Without this, toggling "Instant Bill" (or any other db.restaurant setting this file reads
+  // directly, not through usePosStore) left the button stuck on whatever it was when this
+  // component last rendered for an unrelated reason -- the setting changed, but this screen didn't.
+  const [, setDbTick] = useState(0);
+  React.useEffect(() => db.subscribe(() => setDbTick((n) => n + 1)), []);
 
   // F-kitchen-amendments: a line already in the kitchen (kotSentQty > 0) can't be shrunk or
   // removed by the plain quantity/trash buttons — cancelling it is a distinct action that needs a
@@ -101,6 +106,7 @@ export const PosCart: React.FC = () => {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [kotSentState, setKotSentState] = useState(false);
   const [isSendingKot, setIsSendingKot] = useState(false);
+  const [instantBillSentState, setInstantBillSentState] = useState(false);
   // Ref, not just state: a rapid double-click can fire the second event
   // before React commits the `disabled` attribute from setState, so the
   // guard that actually blocks re-entry has to be a synchronous flag.
@@ -148,6 +154,20 @@ export const PosCart: React.FC = () => {
     }
   };
 
+  // Instant Bill had no feedback at all when it settled (unlike SEND KOT's sound + banner above) --
+  // the cashier could only tell it worked because the cart emptied, easy to miss at a busy counter.
+  // executeInstantBill() never throws: every failure (no cash shift, a printer/order error, a
+  // House Account needing the full Pay screen) opens a dialog of its own with the real reason, so
+  // there's nothing to catch here -- only the success chime is this screen's job.
+  const handleInstantBill = async () => {
+    const settled = await executeInstantBill();
+    if (settled) {
+      sound.play('payment');
+      setInstantBillSentState(true);
+      setTimeout(() => setInstantBillSentState(false), 3000);
+    }
+  };
+
   const hasItems = cart.items.length > 0;
   // Running-order state: only items not yet sent to the kitchen can be sent.
   // BUG-045: nothing warned when an ingredient was out, so the POS happily sold dishes the
@@ -173,6 +193,7 @@ export const PosCart: React.FC = () => {
       ? 'Card'
       : 'Cash';
   const instantBillOn = db.restaurant?.instantBillConfig?.enabled !== false;
+  const showSendKotButton = db.restaurant?.instantBillConfig?.showSendKotButton !== false;
   const quiet = 'h-8 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
 
   return (
@@ -426,6 +447,13 @@ export const PosCart: React.FC = () => {
           </div>
         )}
 
+        {instantBillSentState && (
+          <div role="status" className="p-2 bg-amber-50 border border-amber-300 text-amber-900 text-xs rounded-xl font-bold text-center flex items-center justify-center gap-1.5 jv-page-enter">
+            <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-600" aria-hidden="true" />
+            <span>Instant Bill Settled!</span>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => setIsPaymentOpen(true)}
@@ -441,36 +469,43 @@ export const PosCart: React.FC = () => {
           <ArrowRight className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         </button>
 
-        <div className={`grid gap-2 ${instantBillOn ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <button
-            type="button"
-            onClick={handleSendKot}
-            disabled={!canSendKot}
-            className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors ${
-              canSendKot ? 'bg-jaman-cream hover:bg-[#F1ECE3] text-jaman-navy border border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border border-slate-200 text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            {kotSentState || (hasSentItems && unsentCount === 0)
-              ? <Check className="w-4 h-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              : <Flame className={`w-4 h-4 shrink-0 ${canSendKot ? 'text-jaman-saffronText' : 'text-slate-300'}`} aria-hidden="true" />}
-            <span className="truncate">{kotLabel}</span>
-          </button>
+        {/* Each quick-action button is independently hideable from Settings (Instant Bill → Quick
+            Action Buttons); whichever one(s) remain fill the row evenly, so a counter that only
+            ever uses one of them gets a single, full-width button, not a half-empty row. */}
+        {(showSendKotButton || instantBillOn) && (
+          <div className={`grid gap-2 ${showSendKotButton && instantBillOn ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {showSendKotButton && (
+              <button
+                type="button"
+                onClick={handleSendKot}
+                disabled={!canSendKot}
+                className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors ${
+                  canSendKot ? 'bg-jaman-cream hover:bg-[#F1ECE3] text-jaman-navy border border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border border-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                {kotSentState || (hasSentItems && unsentCount === 0)
+                  ? <Check className="w-4 h-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                  : <Flame className={`w-4 h-4 shrink-0 ${canSendKot ? 'text-jaman-saffronText' : 'text-slate-300'}`} aria-hidden="true" />}
+                <span className="truncate">{kotLabel}</span>
+              </button>
+            )}
 
-          {instantBillOn && (
-            <button
-              type="button"
-              onClick={() => executeInstantBill()}
-              disabled={!hasItems || isInstantBillProcessing}
-              title={`${paymentHint} • ${db.restaurant?.instantBillConfig?.autoPrint !== false ? 'Auto Print' : 'Manual Print'}`}
-              className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 border transition-colors min-w-0 ${
-                hasItems && !isInstantBillProcessing ? 'bg-white hover:bg-amber-50 text-jaman-navy border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <Zap className={`w-4 h-4 shrink-0 ${hasItems && !isInstantBillProcessing ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
-              <span className="truncate">{isInstantBillProcessing ? 'Processing...' : 'Instant Bill'}</span>
-            </button>
-          )}
-        </div>
+            {instantBillOn && (
+              <button
+                type="button"
+                onClick={handleInstantBill}
+                disabled={!hasItems || isInstantBillProcessing}
+                title={`${paymentHint} • ${db.restaurant?.instantBillConfig?.autoPrint !== false ? 'Auto Print' : 'Manual Print'}`}
+                className={`h-10 px-2 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 border transition-colors min-w-0 ${
+                  hasItems && !isInstantBillProcessing ? 'bg-white hover:bg-amber-50 text-jaman-navy border-jaman-border cursor-pointer active:scale-[0.99]' : 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <Zap className={`w-4 h-4 shrink-0 ${hasItems && !isInstantBillProcessing ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
+                <span className="truncate">{isInstantBillProcessing ? 'Processing...' : 'Instant Bill'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Quiet secondary actions */}
         <div className="flex items-center justify-center gap-1">

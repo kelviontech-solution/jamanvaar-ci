@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -65,12 +66,20 @@ export interface BuiltQrMenu extends QrMenu {
 export class QrMenuService {
   private readonly log = new Logger(QrMenuService.name);
 
-  constructor(private readonly publications: MenuPublicationsService, private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly publications: MenuPublicationsService,
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService
+  ) {}
 
   /** Dishes the restaurant has switched off since publishing (sold out by hand, or out of stock), per restaurant, kept for a few seconds. */
   private readonly liveOff = new Map<string, { at: number; ids: Set<string> }>();
   private liveTtlMs(): number {
-    const v = Number(process.env.QR_LIVE_AVAILABILITY_TTL_MS);
+    // Code-quality review finding: every comparable tunable elsewhere (QrAdmission,
+    // OrderSyncAdmission, QrRateLimiter, RazorpayGatewayService) reads ConfigService, not
+    // process.env directly -- this was the one exception, and harder to override in a test
+    // that otherwise mocks ConfigService.
+    const v = Number(this.config.get<string>('QR_LIVE_AVAILABILITY_TTL_MS'));
     return Number.isFinite(v) && v >= 0 ? v : 5_000;
   }
 

@@ -5,6 +5,7 @@ import { db, CustomerRepository } from '@jamanvaar/database';
 import { MenuItem, DiningTable, Order, CustomerAccount, KOTRecord } from '@jamanvaar/types';
 import { formatINR } from '@jamanvaar/utils';
 import { Search, X, Utensils, LayoutGrid, Receipt, Users, Sparkles, Plus, Clock, AlertCircle } from 'lucide-react';
+import { API_BASE } from '../../cloud/cloudClient';
 
 export const GlobalSearchModal: React.FC = () => {
   const {
@@ -327,6 +328,7 @@ export const GlobalSearchModal: React.FC = () => {
                             <div className="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 border border-jaman-border shrink-0">
                               <CachedImg
                                 src={it.imageUrl || '/assets/menu/common/menu-placeholder-v2.svg'}
+                                apiBase={API_BASE}
                                 alt={it.name}
                                 className="w-full h-full object-cover"
                               />

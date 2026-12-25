@@ -47,9 +47,9 @@ export const STAFF_SESSION_RENEW_WHEN_LEFT_MS = 6 * 60 * 60 * 1000;
 
 const alive = (expiresAt: string | undefined) => !!expiresAt && Date.parse(expiresAt) > Date.now();
 
-async function post(fetcher: Fetcher, path: string, pin: string, scope?: RefundApprovalScope): Promise<Record<string, unknown> | null> {
+async function post(fetcher: Fetcher, path: string, pin: string, scope?: RefundApprovalScope, auditContext?: Record<string, unknown>): Promise<Record<string, unknown> | null> {
   try {
-    const res = await fetcher(path, { method: 'POST', body: JSON.stringify({ pin, ...(scope ? { scope } : {}) }) });
+    const res = await fetcher(path, { method: 'POST', body: JSON.stringify({ pin, ...(scope ? { scope } : {}), ...(auditContext ? { auditContext } : {}) }) });
     if (!res.ok) return null;
     return (await res.json()) as Record<string, unknown>;
   } catch {
@@ -90,9 +90,15 @@ export class StaffSession {
     return true;
   }
 
-  /** Called after a manager override PIN is accepted on the terminal: asks the server for the approval to stamp onto that action. */
-  static async approve(pin: string, fetcher: Fetcher, scope?: RefundApprovalScope): Promise<boolean> {
-    const r = await post(fetcher, '/api/v1/staff/verify-manager-pin', pin, scope);
+  /**
+   * Called after a manager override PIN is accepted on the terminal: asks the server for the
+   * approval to stamp onto that action. `auditContext` (POS audit follow-up #6) is purely
+   * descriptive -- it has no say in the approval itself, it only tells the server's audit entry
+   * WHAT was approved (e.g. a high discount's amount/percent/order) when the action isn't a
+   * REFUND, which already carries that detail in its own signed `scope`.
+   */
+  static async approve(pin: string, fetcher: Fetcher, scope?: RefundApprovalScope, auditContext?: Record<string, unknown>): Promise<boolean> {
+    const r = await post(fetcher, '/api/v1/staff/verify-manager-pin', pin, scope, auditContext);
     if (!r || typeof r.approvalToken !== 'string') return false;
     save({ ...load(), approval: { token: r.approvalToken, expiresAt: String(r.approvalExpiresAt), staffName: String(r.staffName ?? ''), scope } });
     return true;
@@ -137,6 +143,25 @@ export class StaffSession {
     const r = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!r || typeof r.sessionToken !== 'string' || load().session?.token !== s.token) return; // signed out or replaced meanwhile
     save({ ...load(), session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: s.staffId, staffName: String(r.staffName ?? s.staffName), roleId: String(r.roleId ?? s.roleId) } });
+  }
+
+  /**
+   * POS audit follow-up #1/#3: a wrong PIN the terminal checked against its own locally-synced
+   * copy -- staff sign-in or a manager override -- used to never tell the server at all, so the
+   * server's own lockout counters only ever moved for a script calling verify-manager-pin/sign-in
+   * directly, never for a human standing at the counter. This reports the failure (never the
+   * guessed PIN itself) so both paths share one lockout. Best effort: offline, or if the request
+   * fails outright, the local-only lockout is still what runs; this never blocks the UI on it.
+   */
+  static async reportFailedAttempt(context: 'STAFF_LOGIN' | 'MANAGER_OVERRIDE', fetcher: Fetcher): Promise<{ locked: boolean; lockedForMs: number } | null> {
+    try {
+      const res = await fetcher('/api/v1/staff/pin-attempt-failed', { method: 'POST', body: JSON.stringify({ context }) });
+      if (!res.ok) return null;
+      const r = (await res.json()) as { locked?: unknown; lockedForMs?: unknown };
+      return { locked: r.locked === true, lockedForMs: typeof r.lockedForMs === 'number' ? r.lockedForMs : 0 };
+    } catch {
+      return null; // offline or unreachable -- the local lockout is the fallback
+    }
   }
 
   static clear(): void {

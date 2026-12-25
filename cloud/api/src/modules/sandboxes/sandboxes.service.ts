@@ -3,12 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-
-export interface CreateSandboxDto {
-  sourceRestaurantId: string;
-  name: string;
-  durationDays?: number;
-}
+import { CreateSandboxDto } from './dto/sandbox.dto';
 
 @Injectable()
 export class SandboxesService {

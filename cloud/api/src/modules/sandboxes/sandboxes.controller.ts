@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, UseGuards, UsePipes } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
 import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
-import { CreateSandboxDto, SandboxesService } from './sandboxes.service';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { SandboxesService } from './sandboxes.service';
+import { createSandboxSchema } from './dto/sandbox.dto';
 
 @Controller('api/v1/platform/sandboxes')
 @UseGuards(PlatformAuthGuard)
@@ -20,7 +22,8 @@ export class SandboxesController {
   }
 
   @Post()
-  create(@Body() dto: CreateSandboxDto, @CurrentPlatformUser() actor: PlatformUser) {
+  @UsePipes(new ZodValidationPipe(createSandboxSchema))
+  create(@Body() dto: ReturnType<typeof createSandboxSchema.parse>, @CurrentPlatformUser() actor: PlatformUser) {
     return this.sandboxesService.create(dto, actor);
   }
 

@@ -20,6 +20,6 @@ export class TenantBranchesController {
   @Get()
   async list(@CurrentTenantUser() user: User,@Req() request:{tenantDeviceId?:string}) {
     const branchId=await this.scope.branchScope(user,undefined,request.tenantDeviceId);
-    return this.branches.list({ restaurantId: user.restaurantId,...(branchId?{branchId}:{}) });
+    return this.branches.listForTenant(user.restaurantId, branchId);
   }
 }

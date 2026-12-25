@@ -49,6 +49,22 @@ export class BranchesService {
     });
   }
 
+  /**
+   * Code-quality review finding: `TenantBranchesController` called the shared `list()` above,
+   * which always runs under `runAsPlatform` -- correct for the Super Admin console's cross-
+   * restaurant queries, but it meant a tenant-session request relied solely on the app-level
+   * `restaurantId` filter, not RLS, unlike every other tenant-session query in this codebase
+   * (see entity-sync.service.ts's own B2-029 comment: "Explicit filter here is defense in depth
+   * on top of RLS"). Not exploitable today (restaurantId comes from the authenticated session,
+   * never user input) -- this restores that same defense-in-depth layer for this one path
+   * without touching `list()` or its Super Admin callers.
+   */
+  async listForTenant(restaurantId: string, branchId?: string | null) {
+    const where = { restaurantId, ...(branchId ? { id: branchId } : {}) };
+    const include = { restaurant: { select: { id: true, name: true } }, _count: { select: { devices: true, users: true } } };
+    return this.prisma.runAsTenant(restaurantId, (tx) => tx.branch.findMany({ where, orderBy: { createdAt: 'asc' }, include }));
+  }
+
   /** One call for many branches (was one request per branch from the browser). Already-correct ones are skipped. */
   async bulkSetStatus(ids: string[], status: 'ACTIVE' | 'INACTIVE', actor: PlatformUser) {
     return this.prisma.runAsPlatform(async (tx) => {

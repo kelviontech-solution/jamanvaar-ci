@@ -44,7 +44,7 @@ export class NotificationGatewayService {
     const phoneNumberId = this.config.get<string>('WHATSAPP_PHONE_NUMBER_ID');
     const version = this.config.get<string>('WHATSAPP_API_VERSION') ?? 'v21.0';
     const res = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
-      method: 'POST',
+      method: 'POST', signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${this.config.get<string>('WHATSAPP_CLOUD_API_TOKEN')}`,
         'Content-Type': 'application/json'
@@ -84,7 +84,7 @@ export class NotificationGatewayService {
       recipient[`VAR${i + 1}`] = value;
     });
     const res = await fetch('https://api.msg91.com/api/v5/flow/', {
-      method: 'POST',
+      method: 'POST', signal: AbortSignal.timeout(10000),
       headers: { authkey: this.config.get<string>('MSG91_AUTH_KEY')!, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         flow_id: this.config.get<string>('MSG91_SMS_FLOW_ID'),

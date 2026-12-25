@@ -12,7 +12,7 @@ import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/busi
 import { DeviceGate, EndpointResolver, CloudApiError, parseJsonResponse, createDeviceCloudClient, getDevicePublicKeyJwk, signDeviceRequest } from '@jamanvaar/sync';
 import { MenuRepository, PrinterRepository, InventoryRepository, RestaurantIdentityRepository, TenantIsolation } from '@jamanvaar/database';
 
-const API_BASE = import.meta.env.VITE_CLOUD_API_BASE_URL ?? 'http://localhost:4000';
+export const API_BASE = import.meta.env.VITE_CLOUD_API_BASE_URL ?? 'http://localhost:4000';
 // Operational traffic goes to the restaurant's Branch Core when one is configured and reachable; the cloud otherwise.
 EndpointResolver.setTransport((url, init) => DeviceGate.gatedFetch(url, init));
 EndpointResolver.configure({ cloudBase: API_BASE, coreUrl: import.meta.env.VITE_BRANCH_CORE_URL });
@@ -111,12 +111,13 @@ export async function posOwnerLogin(
  * can claim it next. `accessToken` is the one `posOwnerLogin` just returned; it is used for this one
  * follow-up call and never persisted.
  */
-export async function releasePosTerminal(accessToken: string): Promise<void> {
+export async function releasePosTerminal(accessToken: string, reason: string): Promise<void> {
   const deviceId = localStorage.getItem(DEVICE_ID_KEY);
   if (!deviceId) throw new CloudApiError('This terminal is not activated', 400);
   const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant/me/devices/${deviceId}/release`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ reason })
   });
   const data = await parseJsonResponse(res);
   if (!res.ok) throw new CloudApiError(data?.message ?? `Could not release this terminal (${res.status})`, res.status);

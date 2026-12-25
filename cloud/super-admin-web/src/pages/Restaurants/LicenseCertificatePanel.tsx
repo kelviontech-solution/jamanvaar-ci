@@ -24,7 +24,7 @@ export function LicenseCertificatePanel({ restaurantId }: { restaurantId: string
     setBusy(true);
     setError(null);
     try {
-      const result = await api.get<IssuedCertificateResponse>(`/api/v1/restaurants/${restaurantId}/license-certificate`);
+      const result = await api.post<IssuedCertificateResponse>(`/api/v1/restaurants/${restaurantId}/license-certificate`);
       setCertificate(`${result.payload}.${result.signature}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not generate a certificate for this restaurant.');

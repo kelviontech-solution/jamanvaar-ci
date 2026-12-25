@@ -6,7 +6,7 @@
  * what to paste rather than a magic link.
  */
 
-const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function restaurantIdRecoveryEmail(rows: Array<{name: string; restaurantCode: string | null}>) {
   return { subject: 'Your JAMANVAAR Restaurant IDs', html: `<h2>Your JAMANVAAR restaurants</h2><p>Someone requested the Restaurant IDs linked to this owner email. Use these IDs on the official JAMANVAAR sign-in page. No password or activation key is included.</p><ul>${rows.map(row => `<li>${esc(row.name)}: <strong>${esc(row.restaurantCode || 'Contact your platform administrator for the legacy Restaurant ID')}</strong></li>`).join('')}</ul><p>If you did not request this email, you can ignore it. Your account was not changed.</p>` };
@@ -124,13 +124,13 @@ export function platformTeamInviteEmail(params: {
     subject: 'You have been invited to the JAMANVAAR Platform Control Center',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
-        <h2 style="color: #0b253a;">Welcome to the team, ${params.inviteeName}</h2>
-        <p>You've been invited to the JAMANVAAR Platform Control Center as <strong>${params.role.replace(/_/g, ' ')}</strong>.</p>
+        <h2 style="color: #0b253a;">Welcome to the team, ${esc(params.inviteeName)}</h2>
+        <p>You've been invited to the JAMANVAAR Platform Control Center as <strong>${esc(params.role.replace(/_/g, ' '))}</strong>.</p>
         <p style="text-align: center; margin: 24px 0;">
           <a href="${params.activationUrl}" style="background: #E66817; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Activate Your Account</a>
         </p>
         <p style="color: #7a8b9e; font-size: 12px;">Or open this link: <a href="${params.activationUrl}">${params.activationUrl}</a></p>
-        <p style="color: #7a8b9e; font-size: 13px;">Login email: <strong>${params.email}</strong>. This invitation link expires on ${expiry}. If it expires, ask a Platform Owner to resend it.</p>
+        <p style="color: #7a8b9e; font-size: 13px;">Login email: <strong>${esc(params.email)}</strong>. This invitation link expires on ${expiry}. If it expires, ask a Platform Owner to resend it.</p>
       </div>
     `
   };
@@ -148,12 +148,12 @@ export function resendInviteEmail(params: {
     subject: `Your new JAMANVAAR activation code for ${params.restaurantName}`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
-        <h2 style="color: #0b253a;">Here's a fresh invitation, ${params.ownerName}</h2>
-        <p>Your previous invitation for <strong>${params.restaurantName}</strong> has been replaced with a new one — the old link/token no longer works.</p>
+        <h2 style="color: #0b253a;">Here's a fresh invitation, ${esc(params.ownerName)}</h2>
+        <p>Your previous invitation for <strong>${esc(params.restaurantName)}</strong> has been replaced with a new one — the old link/token no longer works.</p>
         <ol>
           <li>Open the Restaurant Admin app for your restaurant.</li>
           <li>Choose &ldquo;Restaurant Owner? Sign in with your JAMANVAAR Cloud account&rdquo; on the login screen, then &ldquo;First time? Set your password&rdquo;.</li>
-          <li>Use this login email: <strong>${params.email}</strong></li>
+          <li>Use this login email: <strong>${esc(params.email)}</strong></li>
           <li>Use this invitation token: <strong style="font-family: monospace; font-size: 16px;">${params.activationToken}</strong></li>
         </ol>
         <p style="color: #7a8b9e; font-size: 13px;">This invitation token expires on ${expiry}.</p>
@@ -199,7 +199,7 @@ export function recoveryEmailOtpEmail(params: { fullName: string; otp: string; m
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
         <h2 style="color: #0b253a;">Verify this recovery email</h2>
-        <p>Hi ${params.fullName}, use this code to confirm this mailbox as the recovery address for your JAMANVAAR account:</p>
+        <p>Hi ${esc(params.fullName)}, use this code to confirm this mailbox as the recovery address for your JAMANVAAR account:</p>
         <p style="text-align: center; margin: 24px 0;">
           <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; background: #FFF4ED; border: 1px solid #FDBA74; border-radius: 10px; padding: 12px 20px; display: inline-block;">${params.otp}</span>
         </p>
@@ -215,7 +215,7 @@ export function platformLoginOtpEmail(params: { fullName: string; otp: string; m
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #0b253a;">
         <h2 style="color: #0b253a;">Confirm it's you</h2>
-        <p>Hi ${params.fullName}, someone is signing in to JAMANVAAR Platform Control with your account. Enter this code to continue:</p>
+        <p>Hi ${esc(params.fullName)}, someone is signing in to JAMANVAAR Platform Control with your account. Enter this code to continue:</p>
         <p style="text-align: center; margin: 24px 0;">
           <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; background: #FFF4ED; border: 1px solid #FDBA74; border-radius: 10px; padding: 12px 20px; display: inline-block;">${params.otp}</span>
         </p>

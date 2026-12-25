@@ -7,9 +7,16 @@ import { SETTING_DEFAULTS, SETTING_SCHEMAS } from './setting-schemas';
 import { WelcomeDesignsService } from './welcome-designs.service';
 import { WelcomePolicy, WELCOME_POLICY_KEY } from './welcome-policy';
 
+// Code-quality review finding: 3 of SETTING_SCHEMAS' keys (branding/defaults/maintenance) were
+// missing here, so a fresh/partially-seeded environment (or a manually deleted row) would 404 on
+// first save instead of falling back to its default. Values match prisma/seed.ts's own category/
+// description text for these same keys, kept in sync by hand since neither file imports the other.
 const SETTING_CATEGORY: Record<string, { category: string; description: string }> = {
   'platform.kioskWelcome': { category: 'CATALOG', description: 'Kiosk welcome design access and restaurant limits' },
+  'platform.branding': { category: 'BRANDING', description: 'Platform name, company branding, and primary support contact' },
   'platform.billing': { category: 'BILLING', description: 'Seller details printed on invoices and receipts' },
+  'platform.defaults': { category: 'DEFAULTS', description: 'Default trial period and device quotas for new onboardings' },
+  'platform.maintenance': { category: 'SYSTEM', description: 'Global maintenance mode and operational status banner' },
   'platform.announcement': { category: 'SYSTEM', description: 'Targeted announcement shown on POS, Kiosk, and Restaurant Admin only' }
 };
 

@@ -481,6 +481,13 @@ export class InvoicesService {
 
   async recordPayment(invoiceId: string, dto: RecordPaymentDto, actorId: string) {
     return this.prisma.runAsPlatform(async (tx) => {
+      // Serializes concurrent payment attempts on the same invoice (a double-click, or a client
+      // retry after a timeout) before either reads `payments` below. Without this, two concurrent
+      // calls both read the same pre-payment snapshot, both compute the same totalPaid/isFullyPaid,
+      // and both insert a COMPLETED payment -- so totalPaid can exceed invoice.totalAmount and
+      // SUBSCRIPTION_RENEWED/PAYMENT_RECORDED audit entries get duplicated. Same lock key as
+      // processTenantPayment below, since both methods touch the same invoice's payment total.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invoice-payment:' + invoiceId}))`;
       const invoice = await tx.invoice.findUnique({
         where: { id: invoiceId },
         include: { payments: true, subscription: true }
@@ -491,6 +498,15 @@ export class InvoicesService {
         throw new BadRequestException('Invoice is already marked as PAID');
       }
 
+      // Same cap as processTenantPayment's security-audit CRIT-02 fix: never record more than
+      // what is actually still owed, even for a trusted platform-admin caller.
+      const previousPaid = invoice.payments.reduce((sum, p) => sum + p.amount, 0);
+      const remainingBalance = Math.max(0, invoice.totalAmount - previousPaid);
+      if (remainingBalance <= 0) {
+        throw new BadRequestException('Invoice has no outstanding balance');
+      }
+      const paymentAmount = Math.min(dto.amount, remainingBalance);
+
       // Generate statutory receipt number
       const receiptNumber = await this.generateReceiptNumber(tx);
 
@@ -498,7 +514,7 @@ export class InvoicesService {
         data: {
           invoiceId,
           restaurantId: invoice.restaurantId,
-          amount: dto.amount,
+          amount: paymentAmount,
           method: dto.method,
           referenceNumber: dto.referenceNumber,
           receiptNumber,
@@ -509,8 +525,7 @@ export class InvoicesService {
       });
 
       // Calculate new total paid
-      const previousPaid = invoice.payments.reduce((sum, p) => sum + p.amount, 0);
-      const totalPaid = previousPaid + dto.amount;
+      const totalPaid = previousPaid + paymentAmount;
       const isFullyPaid = totalPaid >= invoice.totalAmount;
       const newStatus = isFullyPaid ? 'PAID' : invoice.status;
 
@@ -563,7 +578,7 @@ export class InvoicesService {
           restaurantId: invoice.restaurantId,
           action: 'PAYMENT_RECORDED',
           category: 'BILLING',
-          details: { invoiceId, paymentId: payment.id, receiptNumber, amount: dto.amount, method: dto.method, isFullyPaid }
+          details: { invoiceId, paymentId: payment.id, receiptNumber, amount: paymentAmount, method: dto.method, isFullyPaid }
         },
         tx
       );
@@ -940,6 +955,10 @@ export class InvoicesService {
 
   async processTenantPayment(restaurantId: string, invoiceId: string, dto: TenantPaymentDto, userId: string) {
     return this.prisma.runAsPlatform(async (tx) => {
+      // Same race this invoice's `recordPayment` above locks against: a double-click or retry
+      // of "Pay Now" from the Restaurant Admin console, racing itself or a platform-side
+      // recordPayment call, both reading the same pre-payment `alreadyPaid` snapshot below.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invoice-payment:' + invoiceId}))`;
       const invoice = await tx.invoice.findFirst({
         where: { id: invoiceId, restaurantId },
         include: { payments: true, subscription: true }

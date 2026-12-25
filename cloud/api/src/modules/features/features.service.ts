@@ -23,6 +23,29 @@ export class FeaturesService {
     }
   }
 
+  // Code-quality review finding: only existence was checked, never a cycle -- a feature could be
+  // set to (transitively) depend on itself with no error, silently corrupting anything that later
+  // walks this graph (entitlement resolution, dependency display). Platform-admin-only input, so
+  // low exploitability, but a real correctness gap worth closing while editing this file for the
+  // dependency check right above it.
+  private async assertNoCycle(tx: TxClient, id: string, dependsOnFeatureIds: string[]) {
+    if (dependsOnFeatureIds.includes(id)) {
+      throw new BadRequestException('A feature cannot depend on itself');
+    }
+    const visited = new Set<string>();
+    const queue = [...dependsOnFeatureIds];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (current === id) {
+        throw new ConflictException('This dependency would create a circular dependency chain');
+      }
+      if (visited.has(current)) continue;
+      visited.add(current);
+      const feature = await tx.feature.findUnique({ where: { id: current }, select: { dependsOnFeatureIds: true } });
+      if (feature) queue.push(...feature.dependsOnFeatureIds);
+    }
+  }
+
   async create(dto: CreateFeatureDto) {
     return this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.feature.findUnique({ where: { code: dto.code } });
@@ -46,7 +69,10 @@ export class FeaturesService {
     return this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.feature.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Feature not found');
-      if (dto.dependsOnFeatureIds) await this.assertDependenciesExist(tx, dto.dependsOnFeatureIds);
+      if (dto.dependsOnFeatureIds) {
+        await this.assertDependenciesExist(tx, dto.dependsOnFeatureIds);
+        await this.assertNoCycle(tx, id, dto.dependsOnFeatureIds);
+      }
       return tx.feature.update({ where: { id }, data: dto });
     });
   }

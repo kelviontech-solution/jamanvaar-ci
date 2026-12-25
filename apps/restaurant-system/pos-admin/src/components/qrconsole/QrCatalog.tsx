@@ -4,7 +4,7 @@ import { useQrUnsavedChanges } from './useQrUnsavedChanges';
 import { useEffect, useRef, useState } from 'react';
 import { CachedImg } from '@jamanvaar/ui';
 import { previewMenuCsv, MENU_CSV_SAMPLE, type MenuCsvPreview } from '@jamanvaar/business';
-import { pushEntitySync, qrApi } from '../../cloud/cloudClient';
+import { pushEntitySync, qrApi, API_BASE } from '../../cloud/cloudClient';
 import { QrAdminApi, type QrMenuStatus } from '../../cloud/qrAdminClient';
 import { QrMenuPublication } from './QrMenuPublication';
 import { downloadMenuFile } from '../menu/menuFileDownload';
@@ -658,7 +658,7 @@ export function QrCatalog({ view = 'EDIT' }: { view?: 'EDIT' | 'LIVE' }) {
                 </label>
                 {draft.imageUrl && (
                   <>
-                    <CachedImg src={draft.imageUrl} dishName={draft.name} alt="Dish photo preview" className="qr-menu-photo" />
+                    <CachedImg src={draft.imageUrl} apiBase={API_BASE} dishName={draft.name} alt="Dish photo preview" className="qr-menu-photo" />
                     <button type="button" onClick={() => setDraft({ ...draft, imageUrl: '' })}>
                       Remove photo
                     </button>
@@ -854,7 +854,7 @@ export function QrCatalog({ view = 'EDIT' }: { view?: 'EDIT' | 'LIVE' }) {
             <div className="qr-catalog-grid">
               {filtered.slice(currentPage * 24, (currentPage + 1) * 24).map((i) => (
                 <article className="qr-dish-card" key={i.id}>
-                  <CachedImg src={i.imageUrl} dishName={i.name} alt={i.name} loading="lazy" />
+                  <CachedImg src={i.imageUrl} apiBase={API_BASE} dishName={i.name} alt={i.name} loading="lazy" />
                   <div>
                     <h3>{i.name}</h3>
                     <p>{categories.find((c) => c.id === i.categoryId)?.name || 'Uncategorised'}</p>
