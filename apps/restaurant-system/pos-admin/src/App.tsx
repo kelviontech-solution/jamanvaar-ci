@@ -45,6 +45,7 @@ import {
   Modal,
   NotificationDrawerModal,
   NotificationToastContainer,
+  ScreenErrorBoundary,
   UrgentGuestAlertModal,
   useAiAccess
 } from '@jamanvaar/ui';
@@ -841,6 +842,7 @@ export default function PosAdminApp() {
           {!branchScopeReady || (activeAdminBranch === 'all' && !['DASHBOARD', 'QR_ORDERING', 'REPORTS', 'AUDIT'].includes(activeTab)) ? <main className="flex-1 p-6"><div className="bg-white border border-jaman-border rounded-2xl p-6 max-w-xl"><h2 className="font-extrabold text-xl">{branchScopeReady ? 'Choose a branch to continue' : 'Verifying your workspace…'}</h2><p className="text-slate-500 mt-2">{branchScopeReady ? "Orders, tables, staff and devices belong to one branch at a time — pick one below." : 'Use the Workspace selector above to manage that branch’s orders, tables, staff and devices.'}</p>{branchScopeReady && <div className="mt-4 -mx-2"><AdminBranchWorkspace onReady={() => setBranchScopeReady(true)} /></div>}</div></main> :
           <main key={activeTab} className={`jv-page-enter flex-1 ${activeTab === 'QR_ORDERING' ? 'overflow-hidden' : 'overflow-y-auto jv-page p-3 sm:p-6 pb-24 sm:pb-24'} bg-jaman-cream min-h-0 min-w-0`}>
             <SettingsScopeNotice page={activeTab} onNavigate={page=>setActiveTab(page as PosAdminTab)}/>
+            <ScreenErrorBoundary resetKey={activeTab}>
             {/* TAB 1: DASHBOARD */}
             {activeTab === 'OPERATIONS_HUB' && branchScopeReady && <OperationsConsole branchId={activeAdminBranch}/>}
             {/* U04: shown above the dashboard in both apps now — Restaurant Admin used to render
@@ -1238,6 +1240,7 @@ export default function PosAdminApp() {
             )}
 
             {activeTab === 'DOWNLOADS' && <AppDownloadsModule />}
+            </ScreenErrorBoundary>
           </main>}
         </div>
 

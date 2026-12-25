@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Cart, CartItem, CustomerAccount, DiningTable, DraftCartSession, InstantBillConfig, KOTRecord, ManagerOverrideAction, MenuItem, Order, OrderType, PaymentMethod, SelectedModifier, User, PaymentSplit } from '@jamanvaar/types';
+import { Cart, CartItem, CustomerAccount, DiningTable, DraftCartSession, InstantBillConfig, KOTRecord, ManagerOverrideAction, MenuItem, Order, OrderType, PaymentMethod, PrintAutomationConfig, SelectedModifier, User, PaymentSplit } from '@jamanvaar/types';
 import { CustomerRepository, AuditRepository, db, HeldOrderRepository, KOTRepository, OrderRepository, ReceiptRepository, StaffRepository, InventoryRepository, ShiftRepository, TableRepository, financialRequestFingerprint } from '@jamanvaar/database';
 import { getTerminalId } from '@jamanvaar/database';
 import { PosPrinterService } from '../services/printerService';
@@ -10,6 +10,37 @@ import { deviceFetch as posDeviceFetch } from '../cloud/cloudClient';
 import { SessionPersistence, AuthStatus, calculateCart, resolveModifierGroups, defaultModifierSelection, selectionToModifiers, missingRequiredGroups, clampItemQuantity, validateModifiers, priceSavedUnpaidOrder } from '@jamanvaar/business';
 import { generateUUID } from '@jamanvaar/utils';
 import { outstandingBillAmount } from '@jamanvaar/utils';
+
+export const DEFAULT_INSTANT_BILL_CONFIG: InstantBillConfig = {
+  enabled: true,
+  paymentMethod: 'CASH',
+  autoPrint: true,
+  askConfirmation: false,
+  defaultOrderType: 'TAKEAWAY',
+  sendKotBeforeBill: false,
+  allowedRoles: ['role-super-admin', 'role-manager', 'role-cashier']
+};
+
+/**
+ * `db.restaurant.instantBillConfig || DEFAULT_INSTANT_BILL_CONFIG` only applies the defaults when the
+ * saved config is entirely missing -- a restaurant whose config was saved before a field existed (e.g.
+ * `autoPrint`, added after `enabled`/`paymentMethod`) keeps that one real, saved object with the new
+ * field simply absent, which reads as `undefined` (falsy) forever rather than its intended default.
+ * This merges field-by-field instead, so every reader sees the same, fully-defaulted config.
+ */
+export function resolveInstantBillConfig(restaurant: { instantBillConfig?: Partial<InstantBillConfig> | null } | null | undefined): InstantBillConfig {
+  return { ...DEFAULT_INSTANT_BILL_CONFIG, ...(restaurant?.instantBillConfig || {}) };
+}
+
+export const DEFAULT_PRINT_AUTOMATION_CONFIG: PrintAutomationConfig = {
+  autoPrintReceipt: true,
+  autoPrintKot: true
+};
+
+/** Same field-by-field merge as `resolveInstantBillConfig`, and for the same reason. */
+export function resolvePrintAutomationConfig(restaurant: { printAutomationConfig?: Partial<PrintAutomationConfig> | null } | null | undefined): PrintAutomationConfig {
+  return { ...DEFAULT_PRINT_AUTOMATION_CONFIG, ...(restaurant?.printAutomationConfig || {}) };
+}
 
 export type PosTab =
   | 'MENU'
@@ -243,8 +274,13 @@ interface PosState {
   isInstantBillProcessing: boolean;
   isInstantBillConfirmationOpen: boolean;
   setIsInstantBillConfirmationOpen: (open: boolean) => void;
+  /** Why the last Instant Bill attempt didn't go through (no open cash shift, a printer/order
+   *  error, ...) — previously this just silently switched tabs or logged to the console, so a
+   *  cashier tapping Instant Bill and having nothing visibly happen looked like a frozen button. */
+  instantBillError: string | null;
   executeInstantBill: (overridePaymentMethod?: PaymentMethod) => Promise<Order | null>;
   updateInstantBillConfig: (config: Partial<InstantBillConfig>) => void;
+  updatePrintAutomationConfig: (config: Partial<PrintAutomationConfig>) => void;
 
   requestManagerOverride: (
     action: ManagerOverrideAction,
@@ -1509,7 +1545,9 @@ export const usePosStore = create<PosState>((set, get) => {
       try { await db.acknowledgeFinancialMutation(committed.operationId); }
       catch { console.warn('Kitchen submission saved; local acknowledgement needs recovery.'); }
       if (committed.outcome === 'COMMITTED') {
-        for (const kot of kots) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Saved ticket needs a print retry.'));
+        if (resolvePrintAutomationConfig(db.restaurant).autoPrintKot) {
+          for (const kot of kots) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Saved ticket needs a print retry.'));
+        }
         try { lanMeshSync.broadcast('ORDER_CREATED', order); lanMeshSync.broadcast('KOT_CREATED', kots); }
         catch { console.warn('Saved ticket is waiting for live notification.'); }
       }
@@ -1524,9 +1562,11 @@ export const usePosStore = create<PosState>((set, get) => {
       if (!prepared) return null;
       const { order, kots, linkedCart, linkedItems } = prepared;
       // 3. Dispatch Print Jobs to Print Queue for each KOT Station
-      kots.forEach((kot) => {
-        PosPrinterService.printKOT(kot);
-      });
+      if (resolvePrintAutomationConfig(db.restaurant).autoPrintKot) {
+        kots.forEach((kot) => {
+          PosPrinterService.printKOT(kot);
+        });
+      }
 
       // Real-time broadcast to Captain, Admin and KDS
       lanMeshSync.broadcast('ORDER_CREATED', order);
@@ -1644,11 +1684,18 @@ export const usePosStore = create<PosState>((set, get) => {
       const saved = OrderRepository.getOrderById(committed.result.orderId);
       if (!saved) throw new Error('Checkout was saved but its receipt needs recovery. Do not collect payment again.');
       if (committed.outcome === 'COMMITTED') {
-        for (const id of committed.result.kotIds) {
-          const kot = db.kots.find(ticket => ticket.id === id);
-          if (kot) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Kitchen ticket saved; print dispatch needs a retry.'));
+        const printAutomation = resolvePrintAutomationConfig(db.restaurant);
+        if (printAutomation.autoPrintKot) {
+          for (const id of committed.result.kotIds) {
+            const kot = db.kots.find(ticket => ticket.id === id);
+            if (kot) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Kitchen ticket saved; print dispatch needs a retry.'));
+          }
         }
-        if (options?.autoPrint !== false) void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
+        // `options?.autoPrint` is an explicit per-call override (Instant Bill passes its own
+        // setting here); only fall back to the global "Auto-Print Receipt" setting when the
+        // caller didn't say either way.
+        const shouldAutoPrintReceipt = options?.autoPrint !== undefined ? options.autoPrint : printAutomation.autoPrintReceipt;
+        if (shouldAutoPrintReceipt) void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
           ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
         }).catch(() => ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, 'FAILED', 'Print dispatch failed; reprint from the saved receipt.'));
         try {
@@ -1769,9 +1816,11 @@ export const usePosStore = create<PosState>((set, get) => {
         });
 
         // Add real print job to Hardware Print Queue; reconcile the receipt record with its real outcome.
-        void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
-          ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-        });
+        if (resolvePrintAutomationConfig(db.restaurant).autoPrintReceipt) {
+          void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
+            ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
+          });
+        }
 
         // If Cash payment, trigger cash drawer kick pulse
         if (method === 'CASH' || method === 'SPLIT') {
@@ -2147,20 +2196,23 @@ export const usePosStore = create<PosState>((set, get) => {
 
     isInstantBillProcessing: false,
     isInstantBillConfirmationOpen: false,
-    setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open }),
+    instantBillError: null,
+    setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open, ...(open ? {} : { instantBillError: null }) }),
 
     updateInstantBillConfig: (config: Partial<InstantBillConfig>) => {
       if (!db.restaurant) return;
       db.restaurant.instantBillConfig = {
-        ...(db.restaurant.instantBillConfig || {
-          enabled: true,
-          paymentMethod: 'CASH',
-          autoPrint: true,
-          askConfirmation: false,
-          defaultOrderType: 'TAKEAWAY',
-          sendKotBeforeBill: false,
-          allowedRoles: ['role-super-admin', 'role-manager', 'role-cashier']
-        }),
+        ...resolveInstantBillConfig(db.restaurant),
+        ...config
+      };
+      db.notify();
+      lanMeshSync.broadcast('RESTAURANT_CONFIG_UPDATED', db.restaurant);
+    },
+
+    updatePrintAutomationConfig: (config: Partial<PrintAutomationConfig>) => {
+      if (!db.restaurant) return;
+      db.restaurant.printAutomationConfig = {
+        ...resolvePrintAutomationConfig(db.restaurant),
         ...config
       };
       db.notify();
@@ -2172,15 +2224,7 @@ export const usePosStore = create<PosState>((set, get) => {
       CustomerRepository.validateOrderRedemption({ loyaltyRedemption: state.cart.loyaltyRedemption, customerPhone: state.selectedCustomer?.phone || state.deliveryDetails.phone, discountAmount: state.cart.discountAmount });
       if (state.cart.items.length === 0 || state.isInstantBillProcessing) return null;
 
-      const cfg: InstantBillConfig = db.restaurant?.instantBillConfig || {
-        enabled: true,
-        paymentMethod: 'CASH',
-        autoPrint: true,
-        askConfirmation: false,
-        defaultOrderType: 'TAKEAWAY',
-        sendKotBeforeBill: false,
-        allowedRoles: ['role-super-admin', 'role-manager', 'role-cashier']
-      };
+      const cfg: InstantBillConfig = resolveInstantBillConfig(db.restaurant);
 
       const rawMethod = overridePaymentMethod || cfg.paymentMethod || 'CASH';
       // B2-062: the Instant Bill settings screen stores the literal string 'HOUSE_ACCOUNT' as
@@ -2190,7 +2234,14 @@ export const usePosStore = create<PosState>((set, get) => {
       // the full payment modal does, instead of saving an untyped, unrecognized string on the order.
       const isHouseAccount = (rawMethod as string) === 'HOUSE_ACCOUNT';
       const method: PaymentMethod = isHouseAccount ? 'CREDIT' : rawMethod;
-      if (state.cart.totalPayable > 0 && (method === 'CASH' || method === 'CASH_AT_COUNTER') && !ShiftRepository.getActiveShift()) { set({activeTab: 'SHIFTS', isInstantBillConfirmationOpen: false}); return null; }
+      // Previously switched to the Shifts tab with no explanation at all — closing whichever modal
+      // was open (or, with no modal in the way, just changing tabs under the cashier's feet) looked
+      // exactly like the Instant Bill button doing nothing. Now surfaces a real, visible reason,
+      // the same way the full Payment modal already does for this same check.
+      if (state.cart.totalPayable > 0 && (method === 'CASH' || method === 'CASH_AT_COUNTER') && !ShiftRepository.getActiveShift()) {
+        set({ instantBillError: 'No cash shift is open on this terminal. Open one in Shift & Cash before billing a cash sale.', isInstantBillConfirmationOpen: true });
+        return null;
+      }
 
       // B2-062: House Account defers real payment to a customer's own ledger. Instant Bill is a
       // single-tap, no-review checkout — settling a House Account sale through it with no
@@ -2205,11 +2256,11 @@ export const usePosStore = create<PosState>((set, get) => {
 
       // If confirmation required and no override was passed from modal
       if (cfg.askConfirmation && !overridePaymentMethod) {
-        set({ isInstantBillConfirmationOpen: true });
+        set({ isInstantBillConfirmationOpen: true, instantBillError: null });
         return null;
       }
 
-      set({ isInstantBillProcessing: true });
+      set({ isInstantBillProcessing: true, instantBillError: null });
 
       try {
         if (db.supportsFinancialCommands()) {
@@ -2256,36 +2307,7 @@ export const usePosStore = create<PosState>((set, get) => {
           source_type: 'POS'
         });
 
-        // 2. If sendKotBeforeBill is enabled, create KOT & dispatch to kitchen
-        if (cfg.sendKotBeforeBill) {
-          const kotItems = linked.map((ci, idx) => ({
-            id: `koti-${Date.now()}-${idx}`,
-            menuItemId: ci.menuItemId,
-            name: ci.item.name,
-            quantity: Math.max(0, ci.quantity - (ci.kotSentQty ?? 0)),
-            modifiers: ci.selectedModifiers,
-            specialInstructions: ci.specialInstructions,
-            kitchenStation: ci.item.kitchenStation || 'Main Kitchen',
-            status: 'PREPARING' as const,
-            orderItemId: ci.orderItemId
-          })).filter(it => it.quantity > 0);
-          for (const item of order.items) if (kotItems.some(k => k.orderItemId === item.id)) item.sentAt = new Date().toISOString();
-
-          const kots = KOTRepository.generateKOT({
-            orderId: order.id,
-            orderNumber: order.orderNumber,
-            tokenNumber: order.tokenNumber,
-            tableNumber: state.selectedTable?.tableNumber,
-            orderType: resolvedOrderType,
-            items: kotItems,
-            cashierName: state.currentUser?.fullName || 'Cashier'
-          });
-
-          kots.forEach((kot) => PosPrinterService.printKOT(kot));
-          lanMeshSync.broadcast('KOT_CREATED', kots);
-        }
-
-        // 3. Settle order atomically — a real random reference, not a
+        // 2. Settle order atomically — a real random reference, not a
         // clock-derived value, since this is persisted for reconciliation.
         const transactionId = `IB-${generateUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
         const settled = OrderRepository.settleOrder(
@@ -2321,6 +2343,37 @@ export const usePosStore = create<PosState>((set, get) => {
             });
           }
 
+          // 5. If sendKotBeforeBill is enabled, the kitchen still needs its own ticket -- printed
+          // right after the bill (not before it): the counter hands the guest their receipt first,
+          // then the same dishes go to the kitchen a moment later.
+          if (cfg.sendKotBeforeBill) {
+            const kotItems = linked.map((ci, idx) => ({
+              id: `koti-${Date.now()}-${idx}`,
+              menuItemId: ci.menuItemId,
+              name: ci.item.name,
+              quantity: Math.max(0, ci.quantity - (ci.kotSentQty ?? 0)),
+              modifiers: ci.selectedModifiers,
+              specialInstructions: ci.specialInstructions,
+              kitchenStation: ci.item.kitchenStation || 'Main Kitchen',
+              status: 'PREPARING' as const,
+              orderItemId: ci.orderItemId
+            })).filter(it => it.quantity > 0);
+            for (const item of settled.items) if (kotItems.some(k => k.orderItemId === item.id)) item.sentAt = new Date().toISOString();
+
+            const kots = KOTRepository.generateKOT({
+              orderId: settled.id,
+              orderNumber: settled.orderNumber,
+              tokenNumber: settled.tokenNumber,
+              tableNumber: state.selectedTable?.tableNumber,
+              orderType: resolvedOrderType,
+              items: kotItems,
+              cashierName: state.currentUser?.fullName || 'Cashier'
+            });
+
+            kots.forEach((kot) => PosPrinterService.printKOT(kot));
+            lanMeshSync.broadcast('KOT_CREATED', kots);
+          }
+
           // If Cash, open cash drawer
           if (method === 'CASH') {
             get().openCashDrawer();
@@ -2354,7 +2407,12 @@ export const usePosStore = create<PosState>((set, get) => {
           return settled;
         }
       } catch (err) {
+        // This used to only log to the console — invisible to the cashier, who just saw the
+        // button appear to do nothing. Surfaced the same way as every other failure above: the
+        // confirmation dialog opens (even when askConfirmation is off, so the single-tap
+        // quick-bill path shows it too) with the real reason, not a silent "nothing happened".
         console.error('Instant bill error:', err);
+        set({ instantBillError: err instanceof Error ? err.message : 'Could not complete Instant Bill. Please try again.', isInstantBillConfirmationOpen: true });
       } finally {
         set({ isInstantBillProcessing: false });
       }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DisplayPreferences } from '@jamanvaar/ui';
-import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
+import { usePosStore, isManagerOrAboveRole, resolveInstantBillConfig, resolvePrintAutomationConfig } from '../../store/posStore';
 import { db, PrintQueueRepository, LicenseRepository } from '@jamanvaar/database';
 import { applyLicenseCertificate } from '@jamanvaar/business';
 import { PlanTier, PrinterRole } from '@jamanvaar/types';
@@ -24,7 +24,8 @@ export const PosSettingsView: React.FC = () => {
     posTerminalId,
     setIsPrintQueueOpen,
     currentUser,
-    updateInstantBillConfig
+    updateInstantBillConfig,
+    updatePrintAutomationConfig
   } = usePosStore();
 
   const [activeSettingsTab, setActiveSettingsTab] = useState<'HARDWARE' | 'REPORTS' | 'INSTANT_BILL' | 'DATABASE' | 'LICENSE'>('HARDWARE');
@@ -37,20 +38,12 @@ export const PosSettingsView: React.FC = () => {
   }, [activeSettingsTab]);
   const [instantBillFeedback, setInstantBillFeedback] = useState('');
 
-  const instantBillCfg = db.restaurant?.instantBillConfig || {
-    enabled: true,
-    paymentMethod: 'CASH',
-    autoPrint: true,
-    askConfirmation: false,
-    defaultOrderType: 'TAKEAWAY',
-    sendKotBeforeBill: false,
-    allowedRoles: ['role-super-admin', 'role-manager', 'role-cashier']
-  };
-
-  // Printing & Hardware State
-  const [autoPrintReceipt, setAutoPrintReceipt] = useState(true);
-  const [autoPrintKot, setAutoPrintKot] = useState(true);
-  const [autoPrintCustomerReceipt, setAutoPrintCustomerReceipt] = useState(false);
+  const instantBillCfg = resolveInstantBillConfig(db.restaurant);
+  // These two used to be local useState -- they looked like they worked (the switch visibly moved),
+  // but nothing ever read them outside this one render, so no other screen, and not even a reopened
+  // Settings page, ever saw the change, and actual printing ignored them completely.
+  const printAutomationCfg = resolvePrintAutomationConfig(db.restaurant);
+  const { autoPrintReceipt, autoPrintKot } = printAutomationCfg;
   const [defaultPaperSize, setDefaultPaperSize] = useState<'80mm' | '58mm'>('80mm');
   const [testPrintFeedback, setTestPrintFeedback] = useState('');
   const [syncFeedback, setSyncFeedback] = useState('');
@@ -145,6 +138,39 @@ export const PosSettingsView: React.FC = () => {
     db.configuredPrinters.forEach((p) => (p.isDefault = p.id === printerId));
     db.notify();
     setTestPrintFeedback(`"${pr.name}" set as the default printer for anything not otherwise assigned.`);
+    setTimeout(() => setTestPrintFeedback(''), 3500);
+  };
+
+  /**
+   * Two printers connected, one for Bill and one for Kitchen (KOT): the per-printer role dropdown
+   * below (RECEIPT / KITCHEN / TANDOOR / BAR / DESSERT / REPORT / GENERAL) covers every case,
+   * including a third station printer, but asking someone to pick the right one of 7 options
+   * twice is exactly what was confusing here. These two calls always force a clean split between
+   * exactly two printers: picking one for a job hands the other job to the one left over.
+   */
+  const handleAssignBillPrinter = (printerId: string) => {
+    const printers = db.configuredPrinters;
+    const chosen = printers.find((p) => p.id === printerId);
+    const other = printers.find((p) => p.id !== printerId);
+    if (!chosen || !other) return;
+    chosen.role = 'RECEIPT';
+    other.role = 'KITCHEN';
+    printers.forEach((p) => (p.isDefault = p.id === chosen.id));
+    db.notify();
+    setTestPrintFeedback(`"${chosen.name}" prints bills; "${other.name}" prints kitchen tickets.`);
+    setTimeout(() => setTestPrintFeedback(''), 3500);
+  };
+
+  const handleAssignKitchenPrinter = (printerId: string) => {
+    const printers = db.configuredPrinters;
+    const chosen = printers.find((p) => p.id === printerId);
+    const other = printers.find((p) => p.id !== printerId);
+    if (!chosen || !other) return;
+    chosen.role = 'KITCHEN';
+    other.role = 'RECEIPT';
+    printers.forEach((p) => (p.isDefault = p.id === other.id));
+    db.notify();
+    setTestPrintFeedback(`"${chosen.name}" prints kitchen tickets; "${other.name}" prints bills.`);
     setTimeout(() => setTestPrintFeedback(''), 3500);
   };
 
@@ -546,31 +572,60 @@ ESC/POS Command Engine Verified OK
             </div>
 
             <div className="space-y-3.5 text-xs">
-              {/* Enable Instant Bill Toggle */}
-              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <div>
-                  <strong className="text-jaman-navy block">Enable Instant Bill Shortcut</strong>
-                  <span className="text-[11px] text-slate-500">
-                    Bypasses payment allocation overview and settles immediately
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Enable Instant Bill" aria-pressed={!!instantBillCfg.enabled} onClick={() => {
-                    updateInstantBillConfig({ enabled: !instantBillCfg.enabled });
-                    setInstantBillFeedback(`Instant Bill ${!instantBillCfg.enabled ? 'Enabled' : 'Disabled'}`);
-                    setTimeout(() => setInstantBillFeedback(''), 3000);
-                  }}
-                  className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                    instantBillCfg.enabled ? 'bg-emerald-500' : 'bg-slate-300'
-                  }`}
-                >
-                  <div
-                    className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                      instantBillCfg.enabled ? 'translate-x-5' : 'translate-x-0'
+              {/* Quick Action Buttons: SEND KOT and Instant Bill are independently hideable, so a
+                  counter that only uses one of them shows one full-width button, not a cramped
+                  half-empty row (see PosCart.tsx — whichever stay visible auto-resize to fill it). */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <strong className="text-jaman-navy block">Quick Action Buttons (below PAY)</strong>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-600">Show SEND KOT button</span>
+                  <button
+                    type="button"
+                    aria-label="Show Send KOT button" aria-pressed={instantBillCfg.showSendKotButton !== false} onClick={() => {
+                      const next = instantBillCfg.showSendKotButton === false;
+                      updateInstantBillConfig({ showSendKotButton: next });
+                      setInstantBillFeedback(`Send KOT button ${next ? 'shown' : 'hidden'}`);
+                      setTimeout(() => setInstantBillFeedback(''), 3000);
+                    }}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                      instantBillCfg.showSendKotButton !== false ? 'bg-emerald-500' : 'bg-slate-300'
                     }`}
-                  />
-                </button>
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        instantBillCfg.showSendKotButton !== false ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] text-slate-600 block">Show Instant Bill button</span>
+                    <span className="text-[10px] text-slate-400">Bypasses payment allocation overview and settles immediately</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Enable Instant Bill" aria-pressed={!!instantBillCfg.enabled} onClick={() => {
+                      updateInstantBillConfig({ enabled: !instantBillCfg.enabled });
+                      setInstantBillFeedback(`Instant Bill ${!instantBillCfg.enabled ? 'Enabled' : 'Disabled'}`);
+                      setTimeout(() => setInstantBillFeedback(''), 3000);
+                    }}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                      instantBillCfg.enabled ? 'bg-emerald-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        instantBillCfg.enabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                {instantBillCfg.enabled === false && instantBillCfg.showSendKotButton === false && (
+                  <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                    Both are off — only PAY will show below the order. Turn at least one back on to use SEND KOT or Instant Bill.
+                  </p>
+                )}
               </div>
 
               {/* Default Payment Channel */}
@@ -783,7 +838,11 @@ ESC/POS Command Engine Verified OK
                   role="switch"
                   aria-label="Auto-print receipt on settlement"
                   aria-checked={autoPrintReceipt}
-                  onClick={() => setAutoPrintReceipt(!autoPrintReceipt)}
+                  onClick={() => {
+                    updatePrintAutomationConfig({ autoPrintReceipt: !autoPrintReceipt });
+                    setTestPrintFeedback(`Auto-Print Receipt ${!autoPrintReceipt ? 'Enabled' : 'Disabled'}`);
+                    setTimeout(() => setTestPrintFeedback(''), 3000);
+                  }}
                   className={`w-11 h-6 rounded-full p-1 transition-colors ${
                     autoPrintReceipt ? 'bg-jaman-saffron' : 'bg-slate-300'
                   }`}
@@ -808,7 +867,11 @@ ESC/POS Command Engine Verified OK
                   role="switch"
                   aria-label="Auto-print KOT on order dispatch"
                   aria-checked={autoPrintKot}
-                  onClick={() => setAutoPrintKot(!autoPrintKot)}
+                  onClick={() => {
+                    updatePrintAutomationConfig({ autoPrintKot: !autoPrintKot });
+                    setTestPrintFeedback(`Auto-Print KOT ${!autoPrintKot ? 'Enabled' : 'Disabled'}`);
+                    setTimeout(() => setTestPrintFeedback(''), 3000);
+                  }}
                   className={`w-11 h-6 rounded-full p-1 transition-colors ${
                     autoPrintKot ? 'bg-jaman-saffron' : 'bg-slate-300'
                   }`}
@@ -915,6 +978,46 @@ ESC/POS Command Engine Verified OK
                   >
                     <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${both ? 'translate-x-5' : 'translate-x-0'}`} />
                   </button>
+                </div>
+              );
+            })()}
+
+            {/* Two-printer setup: one clear choice -- which printer does Bill, which does Kitchen --
+                instead of the 7-option role dropdown below (kept for a 3rd/station printer or
+                anything more specific). Picking one for a job always hands the other job to
+                whichever printer is left. */}
+            {db.configuredPrinters.length === 2 && (() => {
+              const printers = db.configuredPrinters;
+              const billPrinter = printers.find((p) => p.role === 'RECEIPT')
+                || printers.find((p) => p.role === 'GENERAL' || p.isDefault)
+                || printers[0];
+              const kotPrinter = printers.find((p) => p.id !== billPrinter.id) || printers[1];
+              return (
+                <div className="p-3 bg-jaman-cream rounded-xl border border-jaman-border space-y-2.5">
+                  <div className="font-bold text-xs text-jaman-navy">Two printers connected — pick which does what</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Bill printer</span>
+                      <select
+                        value={billPrinter.id}
+                        onChange={(e) => handleAssignBillPrinter(e.target.value)}
+                        className="w-full bg-white border border-jaman-border rounded-xl px-2 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-jaman-saffron"
+                      >
+                        {printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Kitchen (KOT) printer</span>
+                      <select
+                        value={kotPrinter.id}
+                        onChange={(e) => handleAssignKitchenPrinter(e.target.value)}
+                        className="w-full bg-white border border-jaman-border rounded-xl px-2 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-jaman-saffron"
+                      >
+                        {printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="text-[10px] text-slate-500">Bills always go to the Bill printer; kitchen tickets always go to the Kitchen (KOT) printer. For a Tandoor/Bar/Dessert station printer, use the role picker for each printer below instead.</div>
                 </div>
               );
             })()}

@@ -41,6 +41,18 @@ export interface InstantBillConfig {
   defaultOrderType: OrderType;
   sendKotBeforeBill: boolean;
   allowedRoles?: string[];
+  /** Independent of `enabled` (which hides the Instant Bill button): hides SEND KOT instead, so a
+   *  counter that only ever instant-bills (or only ever sends to kitchen) shows one quick-action
+   *  button, not two, and that one button fills the row. Undefined/missing means shown (existing
+   *  installs with no saved value keep today's behaviour). */
+  showSendKotButton?: boolean;
+}
+
+export interface PrintAutomationConfig {
+  /** Automatically queue the customer's thermal receipt the instant a (non-Instant-Bill) payment settles. */
+  autoPrintReceipt: boolean;
+  /** Automatically send the kitchen ticket to its station printer the instant an order is dispatched (SEND KOT). */
+  autoPrintKot: boolean;
 }
 
 export interface Restaurant {
@@ -75,6 +87,7 @@ export interface Restaurant {
   ownerName?: string;
   managerName?: string;
   instantBillConfig?: InstantBillConfig;
+  printAutomationConfig?: PrintAutomationConfig;
   discountConfig?: DiscountConfig;
   // Per-restaurant opt-out for the JAMAN AI floating assistant widget in
   // POS/Captain/Restaurant Admin — layered on top of the platform-wide
