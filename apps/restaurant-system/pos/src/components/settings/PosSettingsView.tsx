@@ -332,7 +332,12 @@ ESC/POS Command Engine Verified OK
               role="switch"
               aria-checked={!!db.restaurant?.posMenuCardImages}
               aria-label="Show dish photos on the counter grid"
-              onClick={() => setPosMenuCardImages(!db.restaurant?.posMenuCardImages)}
+              onClick={() => {
+                const next = !db.restaurant?.posMenuCardImages;
+                setPosMenuCardImages(next);
+                setTestPrintFeedback(`Dish photos ${next ? 'shown' : 'hidden'} on the counter grid`);
+                setTimeout(() => setTestPrintFeedback(''), 3000);
+              }}
               className={`relative w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
                 db.restaurant?.posMenuCardImages ? 'bg-emerald-500' : 'bg-slate-300'
               }`}

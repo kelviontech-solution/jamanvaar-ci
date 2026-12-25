@@ -120,6 +120,12 @@ export const PosCatalog: React.FC = () => {
   } = usePosStore();
 
   const [isMenuManagerOpen, setIsMenuManagerOpen] = useState(false);
+  // Neither this screen nor PosProductCard subscribed to db changes, so toggling "Photos: On/Off"
+  // (here or in Settings) flipped db.restaurant.posMenuCardImages but never re-rendered anything
+  // that reads it -- the button's own label looked stuck, and the dish photos themselves never
+  // actually appeared or disappeared.
+  const [, setDbTick] = useState(0);
+  React.useEffect(() => db.subscribe(() => setDbTick((n) => n + 1)), []);
 
   // Categories are chosen in the sidebar (PosSidebar), not here; this hook is shared so both agree
   // on the same grouping and dish counts.
