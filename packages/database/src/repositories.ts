@@ -530,7 +530,12 @@ export class OrderRepository {
     for (const o of db.orders) {
       if (o.businessDayId !== dayId) continue;
       if (beforeReset.has(o.id)) continue;
-      if (resetAtMs !== null && new Date(o.createdAt).getTime() < resetAtMs) continue;
+      // <=, not <: this is only reached when the precise boundary marker above is unavailable
+      // (no durable KeyValueStore backend attached, as in a plain unit-test environment), and
+      // millisecond-resolution timestamps cannot tell an order and a reset in the same
+      // millisecond apart -- on a fast enough machine both land on the same tick, so treating
+      // them as strictly "not before" the reset would wrongly keep counting pre-reset orders.
+      if (resetAtMs !== null && new Date(o.createdAt).getTime() <= resetAtMs) continue;
       const t = String(o.tokenNumber ?? '');
       if (!t.startsWith(tag)) continue;
       const rest = t.slice(tag.length);
