@@ -10,7 +10,11 @@ keystore="$(mktemp)"
 trap 'rm -f -- "$keystore"' EXIT
 printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
 chmod 600 "$keystore"
-mapfile -t apks < <(find "$root/app/build/outputs/apk" -path '*/release/*' -name '*.apk' ! -name '*signed.apk' ! -name '*aligned.apk')
+# Excludes an already-processed "-signed.apk"/"-aligned.apk" from a prior run of this script in
+# the same tree. Anchored with the hyphen deliberately -- an unanchored '*signed.apk' also matches
+# Tauri's own unsigned build output ("...-unsigned.apk" ends in the substring "signed.apk"),
+# filtering out the one real file this script exists to find and sign.
+mapfile -t apks < <(find "$root/app/build/outputs/apk" -path '*/release/*' -name '*.apk' ! -name '*-signed.apk' ! -name '*-aligned.apk')
 [[ ${#apks[@]} -eq 1 ]] || { echo 'Expected exactly one arm64 release APK' >&2; exit 1; }
 mkdir -p "$root/verified-release"
 "$tools/zipalign" -f -p 4 "${apks[0]}" "$root/verified-release/aligned.apk"
