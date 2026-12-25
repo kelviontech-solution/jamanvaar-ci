@@ -72,7 +72,12 @@ describe('Notifications: auto-resolve and snooze', () => {
   it('once the invoice is paid, the next scan resolves the notification and it drops out of the default view', async () => {
     await prisma.runAsPlatform((tx) => tx.invoice.update({ where: { id: invoiceId }, data: { status: 'PAID', paidAt: new Date() } as never }));
     const scanRes = await runScan();
-    expect(scanRes.body.results.find((r: { name: string }) => r.name === 'notifications').result.resolved).toBeGreaterThanOrEqual(1);
+    // scan() resolves every type's GLOBAL active set in the whole shared test DB, not just this
+    // restaurant's -- a concurrently-running spec file's own job-run call can legitimately win
+    // the race and resolve this invoice's notification microseconds earlier, leaving nothing left
+    // for *this* call to count. What actually matters (checked next, non-racily, by identity) is
+    // that the notification itself ends up resolved -- not which scan() call gets the credit.
+    expect(scanRes.body.results.find((r: { name: string }) => r.name === 'notifications').ok).toBe(true);
 
     const defaultView = await list();
     expect(defaultView.body.items.some((n: { type: string }) => n.type === 'INVOICE_OVERDUE')).toBe(false);
