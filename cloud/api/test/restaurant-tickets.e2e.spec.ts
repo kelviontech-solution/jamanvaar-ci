@@ -159,16 +159,18 @@ describe('Restaurant-raised support tickets (BUG-088)', () => {
   it('reassigning to mate notifies mate, not a third party (auto-assign on creation is its own separate, earlier notification)', async () => {
     const forMate = await staff('get', '/api/v1/platform/notifications', mateToken).query({ page: 1, type: 'TICKET_ASSIGNED' });
     expect(forMate.body.items.some((n: { link: string }) => n.link === `/tickets?open=${ticketId}`)).toBe(true);
-    // Phase 5: this ticket was auto-assigned (to staff, the only eligible teammate with
-    // nothing open yet at suite start) the moment the restaurant raised it, before ever being
-    // manually reassigned to mate -- staff legitimately has ONE notification for this ticket
-    // from that earlier, separate event. The reassignment-to-mate action itself must not have
-    // generated a second one for staff (or anyone besides mate).
-    const forStaff = (await staff('get', '/api/v1/platform/notifications').query({ page: 1, type: 'TICKET_ASSIGNED' })).body.items.filter(
-      (n: { link: string }) => n.link === `/tickets?open=${ticketId}`
+    // Auto-assign's candidate pool is every ACTIVE platform user with support:write (which
+    // includes PLATFORM_OWNER, the default role createTestPlatformUser gives every other spec
+    // file's own setup user) -- so who actually won the auto-assign race for this ticket is not
+    // something this test can predict or log in as. Reading it straight from the DB instead:
+    // whoever it was must have exactly one TICKET_ASSIGNED notification for this ticket (from
+    // creation), proving the later reassignment to mate did not also re-notify them.
+    const forTicket = await prisma.runAsPlatform((tx) =>
+      tx.platformNotification.findMany({ where: { type: 'TICKET_ASSIGNED', link: `/tickets?open=${ticketId}` }, orderBy: { createdAt: 'asc' } })
     );
-    expect(forStaff).toHaveLength(1);
-    expect(forStaff[0].body).toBe('Assigned by Auto-assign');
+    expect(forTicket).toHaveLength(2);
+    expect(forTicket[0]).toMatchObject({ body: 'Assigned by Auto-assign' });
+    expect(new Set(forTicket.map((n) => n.userId)).size).toBe(2);
   });
 
   it('a restaurant reply on a resolved ticket reopens it and tells the assignee', async () => {

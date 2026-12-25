@@ -1,8 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
+
+// The third test below exercises the real per-address public-auth limit, so (like owner-login and
+// restaurant-lookup's own specs) it opts out of the relaxed test-wide value test/setup.ts sets.
+vi.hoisted(() => { process.env.PUBLIC_AUTH_RPM = '20'; });
 
 /**
  * Found in the live Captain test: with four terminals of one restaurant running, POS came back with
