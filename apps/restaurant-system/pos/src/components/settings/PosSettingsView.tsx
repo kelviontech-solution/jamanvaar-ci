@@ -636,7 +636,7 @@ ESC/POS Command Engine Verified OK
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-[11px] text-slate-600 block">Show Instant Bill button</span>
-                    <span className="text-[10px] text-slate-400">Bypasses payment allocation overview and settles immediately</span>
+                    <span className="text-[10px] text-slate-500">Bypasses payment allocation overview and settles immediately</span>
                   </div>
                   <button
                     type="button"
