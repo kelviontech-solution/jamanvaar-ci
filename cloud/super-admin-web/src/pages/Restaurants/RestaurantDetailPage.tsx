@@ -336,6 +336,7 @@ export function RestaurantDetailPage() {
   const [verifyingBackupId, setVerifyingBackupId] = useState<string | null>(null);
   const [restoringBackupId, setRestoringBackupId] = useState<string | null>(null);
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
 
   // Menu tab state (BUG-014/015)
   const [menu, setMenu] = useState<{ categories: Array<{ externalId: string; payload: any }>; items: Array<{ externalId: string; payload: any }>; selfUploadEnabled: boolean } | null>(null);
@@ -785,6 +786,29 @@ export function RestaurantDetailPage() {
       showToast(err instanceof ApiError ? err.message : 'Failed to generate restore preview');
     } finally {
       setRestoringBackupId(null);
+    }
+  }
+
+  /** A full, readable PDF of this restaurant's whole data snapshot -- every customer, order, staff
+   *  account and menu record, not just counts. Same endpoint the fleet-wide Backups page already uses. */
+  async function handleDownloadPdf(backupId: string) {
+    if (!id) return;
+    setDownloadingPdfId(backupId);
+    try {
+      const file = await api.download(`/api/v1/restaurants/${id}/backups/${backupId}/pdf`);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file.blob);
+      link.download = file.filename ?? `backup-${backupId.slice(0, 8)}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
+      }, 200);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Failed to generate the PDF report');
+    } finally {
+      setDownloadingPdfId(null);
     }
   }
 
@@ -2410,7 +2434,9 @@ export function RestaurantDetailPage() {
               <div>
                 <span>Multi-Tenant Cloud Backup Snapshots {backupsError ? '' : `(${backups?.length ?? 0})`}</span>
                 <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--jv-text-muted)' }}>
-                  Isolated point-in-time database snapshots with cryptographic SHA-256 verification.
+                  Isolated point-in-time database snapshots with cryptographic SHA-256 verification. A Daily
+                  and a Weekly snapshot are taken automatically for every active restaurant (kept 30 and 90
+                  days) — download any one as a full, readable PDF (customers/CRM, orders, staff, menu) below.
                 </p>
               </div>
               {!backupsError && (
@@ -2443,6 +2469,7 @@ export function RestaurantDetailPage() {
                   <tr>
                     <th>Created At</th>
                     <th>Method</th>
+                    <th>Cadence</th>
                     <th>Size</th>
                     <th>Status</th>
                     <th>Integrity Verification</th>
@@ -2453,6 +2480,7 @@ export function RestaurantDetailPage() {
                   {backups.map((b) => {
                     const isVerifying = verifyingBackupId === b.id;
                     const isRestoring = restoringBackupId === b.id;
+                    const isDownloadingPdf = downloadingPdfId === b.id;
                     return (
                       <tr key={b.id}>
                         <td>
@@ -2460,6 +2488,7 @@ export function RestaurantDetailPage() {
                           <div className="mono muted" style={{ fontSize: 11 }}>{b.id}</div>
                         </td>
                         <td><Badge tone="neutral">{b.method}</Badge></td>
+                        <td>{b.cadence ? <Badge tone={b.cadence === 'WEEKLY' ? 'warning' : 'neutral'}>{b.cadence}</Badge> : <span className="muted">—</span>}</td>
                         <td>{(b.sizeBytes / 1024).toFixed(1)} KB</td>
                         <td>
                           <Badge tone={b.status === 'COMPLETED' ? 'success' : 'error'}>
@@ -2492,6 +2521,22 @@ export function RestaurantDetailPage() {
                             >
                               <RefreshCw className="w-3.5 h-3.5 mr-1" />
                               <span>{isRestoring ? 'Previewing…' : 'Staging Preview'}</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleDownloadPdf(b.id)}
+                              disabled={isDownloadingPdf || b.status !== 'COMPLETED' || b.verificationStatus === 'CORRUPT' || !canWriteOps}
+                              title={
+                                !canWriteOps
+                                  ? "Downloading this report requires write access — it contains the restaurant's full data (staff, customers, orders)."
+                                  : b.verificationStatus === 'CORRUPT'
+                                  ? "This snapshot's stored file is missing or damaged and cannot be rendered — trigger a fresh snapshot instead."
+                                  : isDownloadingPdf ? 'Generating PDF…' : 'Download as a readable PDF report'
+                              }
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-1" />
+                              <span>{isDownloadingPdf ? 'Generating…' : 'PDF'}</span>
                             </Button>
                           </div>
                         </td>

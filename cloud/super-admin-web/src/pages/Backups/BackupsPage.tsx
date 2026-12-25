@@ -39,6 +39,7 @@ interface BackupItem {
   deviceId: string | null;
   deviceType: string;
   method: 'MANUAL' | 'AUTOMATIC';
+  cadence?: 'DAILY' | 'WEEKLY' | null;
   status: 'COMPLETED' | 'FAILED';
   sizeBytes: number;
   errorMessage: string | null;
@@ -127,7 +128,7 @@ export function BackupsPage() {
   useEffect(() => {
     api.get<{ jobs: typeof jobsStatus }>('/api/v1/platform/jobs').then((r) => setJobsStatus(r.jobs)).catch(() => setJobsStatus(null));
   }, []);
-  const backupJobs = jobsStatus?.filter((j) => j.name.startsWith('backup') || j.name === 'scheduled-backups') ?? [];
+  const backupJobs = jobsStatus?.filter((j) => j.name.startsWith('backup') || j.name === 'scheduled-backups' || j.name === 'scheduled-weekly-backups') ?? [];
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -491,7 +492,7 @@ export function BackupsPage() {
                       <td>
                         <div className="source-cell">
                           <Badge tone="neutral">{b.deviceType}</Badge>
-                          <span className="text-secondary text-xs">{b.method}</span>
+                          <span className="text-secondary text-xs">{b.method}{b.cadence ? ` · ${b.cadence}` : ''}</span>
                         </div>
                       </td>
                       <td className="font-mono text-sm">{formatBytes(b.sizeBytes)}</td>

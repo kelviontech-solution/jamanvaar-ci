@@ -950,24 +950,34 @@ enum BackupStatus {
   FAILED
 }
 
+/// Which automatic cadence produced this snapshot (null for a MANUAL one): DAILY is the existing
+/// "no completed backup in the last 24h" sweep; WEEKLY is a second, independent sweep with a
+/// longer retention, so a restaurant always has at least one full archive going back further than
+/// the daily rolling window.
+enum BackupCadence {
+  DAILY
+  WEEKLY
+}
+
 model Backup {
-  id                 String       @id @default(uuid())
+  id                 String        @id @default(uuid())
   restaurantId       String
-  restaurant         Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurant         Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   deviceId           String?
-  device             Device?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
-  method             BackupMethod @default(MANUAL)
-  status             BackupStatus @default(COMPLETED)
+  device             Device?       @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  method             BackupMethod  @default(MANUAL)
+  cadence            BackupCadence?
+  status             BackupStatus  @default(COMPLETED)
   sizeBytes          Int
   storageKey         String // object key within the configured bucket
   checksumSha256     String
   errorMessage       String?
-  verificationStatus String?      @default("UNVERIFIED") // UNVERIFIED, VERIFIED, CORRUPT
+  verificationStatus String?       @default("UNVERIFIED") // UNVERIFIED, VERIFIED, CORRUPT
   verifiedAt         DateTime?
-  retentionDays      Int          @default(30)
+  retentionDays      Int           @default(30)
   /// BUG-074: true when the stored object is AES-256-GCM encrypted (see BackupStorageService).
-  encrypted          Boolean      @default(false)
-  createdAt          DateTime     @default(now())
+  encrypted          Boolean       @default(false)
+  createdAt          DateTime      @default(now())
 
   restoreJobs BackupRestoreJob[]
 

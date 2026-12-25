@@ -368,6 +368,7 @@ export interface Backup {
   restaurantName?: string;
   restaurantCity?: string | null;
   method: 'MANUAL' | 'AUTOMATIC';
+  cadence?: 'DAILY' | 'WEEKLY' | null;
   status: 'COMPLETED' | 'FAILED';
   sizeBytes: number;
   verificationStatus?: 'UNVERIFIED' | 'VERIFIED' | 'CORRUPT';
