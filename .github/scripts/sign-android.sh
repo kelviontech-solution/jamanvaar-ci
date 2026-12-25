@@ -20,9 +20,14 @@ mkdir -p "$root/verified-release"
 "$tools/zipalign" -f -p 4 "${apks[0]}" "$root/verified-release/aligned.apk"
 "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out "$root/verified-release/jamanvaar-release.apk" "$root/verified-release/aligned.apk"
 verification="$("$tools/apksigner" verify --verbose --print-certs "$root/verified-release/jamanvaar-release.apk")"
-fingerprint="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+# The "Signer #N" prefix on this line is apksigner-version-dependent (newer build-tools print
+# "V3.0 Signer:" instead) -- matching on the stable "certificate SHA-256 digest:" suffix alone,
+# whatever precedes it, so a build-tools upgrade can't silently turn this into an empty string
+# that always fails the comparison below regardless of whether the real certificate is correct.
+fingerprint="$(printf '%s\n' "$verification" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
 expected="$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-[[ "$fingerprint" == "$expected" ]] || { echo "Unexpected Android signing certificate. Got: $fingerprint Expected: $expected Full verify output: $verification" >&2; exit 1; }
+[[ -n "$fingerprint" ]] || { echo "Could not extract a certificate digest from apksigner's verify output: $verification" >&2; exit 1; }
+[[ "$fingerprint" == "$expected" ]] || { echo "Unexpected Android signing certificate. Got: $fingerprint Expected: $expected" >&2; exit 1; }
 if "$tools/aapt" dump badging "$root/verified-release/jamanvaar-release.apk" | grep -q 'application-debuggable'; then echo 'Debuggable APK rejected' >&2; exit 1; fi
 node .github/scripts/verify-android-identity.mjs "$root/verified-release/jamanvaar-release.apk" "$root" "$tools/aapt"
 rm -f -- "$root/verified-release/aligned.apk"
