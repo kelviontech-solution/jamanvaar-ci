@@ -28,7 +28,7 @@ function pushNow(): void {
 }
 import { deviceFetch as captainDeviceFetch } from '../cloud/cloudClient';
 import { alertWaiter, isMyTable } from '../alerts';
-import { SessionPersistence, AuthStatus, priceOrderLines, priceSavedUnpaidOrder, resolveModifierGroups, dishNeedsChoiceBeforeAdd, clampItemQuantity, validateModifiers } from '@jamanvaar/business';
+import { SessionPersistence, AuthStatus, type PersistedSession, priceOrderLines, priceSavedUnpaidOrder, resolveModifierGroups, dishNeedsChoiceBeforeAdd, clampItemQuantity, validateModifiers } from '@jamanvaar/business';
 
 export type Course = 'COURSE_1' | 'COURSE_2' | 'COURSE_3';
 export const COURSES: ReadonlyArray<{ id: Course; label: string; short: string }> = [
@@ -254,6 +254,8 @@ interface CaptainState {
   /** The owner/manager password escape hatch: signs that person into the terminal directly, no local PIN involved. */
   loginAsOwnerOrManager: (fullName: string, role: 'OWNER' | 'MANAGER') => void;
   logout: () => boolean;
+  /** Signs the saved staff member back in once the local database has loaded (the store is created before it has). */
+  restoreSession: () => void;
   handover: (pin: string, note: string) => Promise<boolean>;
   setActiveTab: (tab: 'TABLES' | 'ORDERS' | 'FOOD_READY' | 'KOTS' | 'MESSAGES' | 'CUSTOMERS' | 'SHIFT' | 'REQUESTS') => void;
   setTableWorkspaceTab: (tab: 'ORDER' | 'CART' | 'KOTS' | 'CUSTOMER' | 'BILL') => void;
@@ -468,12 +470,23 @@ function prepareCaptainTickets(state: Pick<CaptainState, 'cartItems' | 'selected
     return { order, generatedKots, lineIdOf, tableNumber, unFiredItems };
 }
 
+/**
+ * Who a saved session names, if they may still use this tablet (BUG-106): a real staff member who still exists and is
+ * active, or the owner/manager who signed in with the restaurant ID and password. SessionPersistence.load() has already
+ * refused a session older than its limits, so after 2 hours unused this returns nothing and the PIN is asked.
+ */
+function restoredCaptainFrom(session: PersistedSession | null): CaptainProfile | null {
+  if (!session) return null;
+  const user = db.users.find((u) => u.id === session.userId && u.isActive !== false);
+  if (user) return profileFromUser(user);
+  if (!session.userId.startsWith('cloud-session-')) return null;
+  const at = new Date().toISOString();
+  return profileFromUser({ id: session.userId, restaurantId: session.restaurantId, username: session.fullName, fullName: session.fullName, email: '', roleId: session.roleId, isActive: true, createdAt: at, updatedAt: at });
+}
+
 export const useCaptainStore = create<CaptainState>((set, get) => {
-  // Restore persisted captain session on store init
-  const savedSession = SessionPersistence.load('captain');
-  // A reload keeps the same real staff member signed in (BUG-106) — as long as that person still exists and is active.
-  const savedUser = savedSession ? db.users.find((u) => u.id === savedSession.userId && u.isActive !== false) : undefined;
-  const restoredCaptain = savedUser ? profileFromUser(savedUser) : null;
+  // Restore persisted captain session on store init (the local database may not have loaded yet: see restoreSession).
+  const restoredCaptain = restoredCaptainFrom(SessionPersistence.load('captain'));
   const initialAuthStatus: AuthStatus = restoredCaptain ? 'AUTHENTICATED' : 'UNAUTHENTICATED';
 
   return {
@@ -623,6 +636,12 @@ export const useCaptainStore = create<CaptainState>((set, get) => {
     AuditRepository.log({action:'CAPTAIN_HANDOVER',category:'AUTH',username:incoming.name,details:`${incoming.name} accepted ${assigned.length} table(s) from ${outgoing.name}. ${note.trim().slice(0,500)}`});
     ServiceMessages.enqueue({kind:'MESSAGE',recipient:'MANAGER',senderName:incoming.name,presetText:`Floor handover accepted: ${outgoing.name} → ${incoming.name}`,customNote:`Tables: ${assigned.map(t => t.tableNumber).join(', ') || 'none'}. ${note.trim().slice(0,500)}`});
     captainDb.notify(); get().refreshState();pushNow();return true;
+  },
+
+  restoreSession: () => {
+    if (get().isLoggedIn) return;
+    const restored = restoredCaptainFrom(SessionPersistence.load('captain'));
+    if (restored) set({ currentCaptain: restored, authStatus: 'AUTHENTICATED', isLoggedIn: true });
   },
 
   logout: () => {

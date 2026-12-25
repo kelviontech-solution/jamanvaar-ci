@@ -70,6 +70,25 @@ function readStorage(key: string): string | null {
   }
 }
 
+/**
+ * True inside the installed app (Windows exe, Android APK). Tauri serves the app from its own origin
+ * (http://tauri.localhost or tauri://localhost), a different site from the cloud API, so the httpOnly
+ * SameSite=Lax device cookie is never stored or sent there. A token kept only in memory was therefore lost
+ * on every close and reopen: the cloud answered INVALID_DEVICE_CREDENTIAL and the terminal asked for the
+ * owner ID, password and a new activation key each time. The installed app keeps the token on the device,
+ * as KDS, Captain and Kiosk already do; its CSP allows only its own bundled scripts.
+ */
+export function isInstalledAppShell(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    if ('__TAURI_INTERNALS__' in window) return true;
+    const { protocol, hostname } = window.location;
+    return protocol === 'tauri:' || hostname === 'tauri.localhost';
+  } catch {
+    return false;
+  }
+}
+
 export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
   const { apiBase, appVersion, onBeforeHeartbeat } = options;
   const RESTAURANT_ID_KEY = `${options.keyPrefix}_restaurant_id`;
@@ -115,6 +134,11 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
   async function primeDeviceToken(): Promise<void> {
     if (deviceTokenMemory !== null) return;
     const legacy = readStorage(DEVICE_TOKEN_KEY);
+    if (legacy && isInstalledAppShell()) {
+      // The installed app has no working cookie (see isInstalledAppShell), so the stored token is its only credential.
+      deviceTokenMemory = legacy;
+      return;
+    }
     if (legacy) {
       try {
         const res = await EndpointResolver.fetch('/api/v1/devices/me/migrate-token-cookie', {
@@ -162,9 +186,17 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
      * token to localStorage (POS audit Phase 1 #3) -- the cloud already set the equivalent
      * httpOnly cookie in the same response, so this tab keeps working this session and a
      * later reload authenticates via that cookie. `null` clears it (resetTerminal()).
+     * The installed app (exe/APK) also keeps it on the device, because the cookie does not work there.
      */
     setDeviceTokenInMemory(token: string | null): void {
       deviceTokenMemory = token;
+      if (!isInstalledAppShell()) return;
+      try {
+        if (token) localStorage.setItem(DEVICE_TOKEN_KEY, token);
+        else localStorage.removeItem(DEVICE_TOKEN_KEY);
+      } catch {
+        /* storage unavailable: this session still works from memory */
+      }
     },
 
     /**
