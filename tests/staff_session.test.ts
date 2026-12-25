@@ -1,16 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { StaffSession } from '@jamanvaar/sync';
+import { StaffSession, STAFF_SESSION_RENEW_WHEN_LEFT_MS } from '@jamanvaar/sync';
 
-const store: Record<string, string> = {};
-(globalThis as { sessionStorage?: unknown }).sessionStorage = {
-  getItem: (k: string) => store[k] ?? null,
-  setItem: (k: string, v: string) => { store[k] = v; },
-  removeItem: (k: string) => { delete store[k]; }
+const memory = () => {
+  const store: Record<string, string> = {};
+  return { store, getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 };
-const ok = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 201 })) as unknown as (p: string, i?: RequestInit) => Promise<Response>;
-const denied = (async () => new Response('{}', { status: 403 })) as unknown as (p: string, i?: RequestInit) => Promise<Response>;
-const offline = (async () => { throw new Error('offline'); }) as unknown as (p: string, i?: RequestInit) => Promise<Response>;
-const future = () => new Date(Date.now() + 3600_000).toISOString();
+const local = memory();
+const session = memory();
+(globalThis as { localStorage?: unknown }).localStorage = local;
+(globalThis as { sessionStorage?: unknown }).sessionStorage = session;
+type Fetcher = (p: string, i?: RequestInit) => Promise<Response>;
+const ok = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 201 })) as unknown as Fetcher;
+const denied = (async () => new Response('{}', { status: 403 })) as unknown as Fetcher;
+const offline = (async () => { throw new Error('offline'); }) as unknown as Fetcher;
+const future = (ms = 3600_000) => new Date(Date.now() + ms).toISOString();
+const KEY = 'jamanvaar_staff_session';
 
 describe('per-staff sign-in proof held by the terminal', () => {
   beforeEach(() => StaffSession.clear());
@@ -41,5 +45,82 @@ describe('per-staff sign-in proof held by the terminal', () => {
     expect(await StaffSession.approve('9', ok({ approvalToken: 'appr', approvalExpiresAt: future(), staffName: 'M' }))).toBe(true);
     expect(StaffSession.approvalToken()).toBe('appr');
     expect(StaffSession.sessionToken()).toBe('sess');
+  });
+});
+
+/** Closing the app used to lose the proof (sessionStorage), and a manager's cancel or refund then failed to sync (2026-12-25). */
+describe('the proof survives closing and reopening the app, and stays with the right person', () => {
+  beforeEach(() => StaffSession.clear());
+
+  it('is kept in the device storage that survives a restart, not the per-window one', async () => {
+    await StaffSession.signIn('1', ok({ sessionToken: 'kept', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'role-manager' }));
+    expect(JSON.parse(local.store[KEY]).session.token).toBe('kept');
+    expect(session.store[KEY]).toBeUndefined();
+  });
+
+  it('a proof held before this change (in the per-window storage) is still read', () => {
+    delete local.store[KEY];
+    session.store[KEY] = JSON.stringify({ session: { token: 'older', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'r' } });
+    expect(StaffSession.sessionToken()).toBe('older');
+    delete session.store[KEY];
+  });
+
+  it('keepOnlyFor drops a proof that names someone other than the person restored on screen, or when nobody is', async () => {
+    await StaffSession.signIn('1', ok({ sessionToken: 'u1-proof', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    StaffSession.keepOnlyFor('u1');
+    expect(StaffSession.sessionToken()).toBe('u1-proof');
+    StaffSession.keepOnlyFor('u2');
+    expect(StaffSession.sessionToken()).toBeUndefined();
+    await StaffSession.signIn('1', ok({ sessionToken: 'u1-proof', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    StaffSession.keepOnlyFor(null);
+    expect(StaffSession.sessionToken()).toBeUndefined();
+  });
+});
+
+describe('a long shift never runs out of proof (12-hour sessions are renewed while in use)', () => {
+  beforeEach(() => StaffSession.clear());
+  const calls: { path: string; body: unknown }[] = [];
+  const recording = (status: number, body: unknown): Fetcher => (async (path: string, init?: RequestInit) => {
+    calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) });
+    return new Response(JSON.stringify(body), { status });
+  }) as unknown as Fetcher;
+
+  it('does nothing while plenty of time is left', async () => {
+    calls.length = 0;
+    await StaffSession.signIn('1', ok({ sessionToken: 'fresh', expiresAt: future(STAFF_SESSION_RENEW_WHEN_LEFT_MS + 3600_000), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    await StaffSession.renewIfDue(recording(201, {}));
+    expect(calls).toEqual([]);
+    expect(StaffSession.sessionToken()).toBe('fresh');
+  });
+
+  it('swaps it for a fresh one once less than the renewal margin is left', async () => {
+    calls.length = 0;
+    await StaffSession.signIn('1', ok({ sessionToken: 'ageing', expiresAt: future(3600_000), staffId: 'u1', staffName: 'A', roleId: 'role-manager' }));
+    await StaffSession.renewIfDue(recording(201, { sessionToken: 'renewed', expiresAt: future(12 * 3600_000), staffId: 'u1', staffName: 'A', roleId: 'role-manager' }));
+    expect(calls).toEqual([{ path: '/api/v1/staff/session/renew', body: { sessionToken: 'ageing' } }]);
+    expect(StaffSession.sessionToken()).toBe('renewed');
+    expect(StaffSession.staffId()).toBe('u1');
+  });
+
+  it('drops it when the server refuses (the person was deactivated or changed role)', async () => {
+    await StaffSession.signIn('1', ok({ sessionToken: 'ageing', expiresAt: future(3600_000), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    await StaffSession.renewIfDue(denied);
+    expect(StaffSession.sessionToken()).toBeUndefined();
+  });
+
+  it('keeps the current one offline or on a server without renewal, and keeps the manager approval either way', async () => {
+    await StaffSession.signIn('1', ok({ sessionToken: 'ageing', expiresAt: future(3600_000), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    await StaffSession.approve('9', ok({ approvalToken: 'appr', approvalExpiresAt: future(), staffName: 'M' }));
+    await StaffSession.renewIfDue(offline);
+    await StaffSession.renewIfDue((async () => new Response('{}', { status: 404 })) as unknown as Fetcher);
+    expect(StaffSession.sessionToken()).toBe('ageing');
+    expect(StaffSession.approvalToken()).toBe('appr');
+  });
+
+  it('never revives an expired proof', async () => {
+    calls.length = 0;
+    await StaffSession.signIn('1', ok({ sessionToken: 'gone', expiresAt: new Date(Date.now() - 1000).toISOString(), staffId: 'u1', staffName: 'A', roleId: 'r' }));
+    await StaffSession.renewIfDue(recording(201, { sessionToken: 'x', expiresAt: future() }));
+    expect(calls).toEqual([]);
   });
 });

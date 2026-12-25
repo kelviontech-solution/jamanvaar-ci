@@ -639,9 +639,9 @@ export const useCaptainStore = create<CaptainState>((set, get) => {
   },
 
   restoreSession: () => {
-    if (get().isLoggedIn) return;
-    const restored = restoredCaptainFrom(SessionPersistence.load('captain'));
-    if (restored) set({ currentCaptain: restored, authStatus: 'AUTHENTICATED', isLoggedIn: true });
+    const restored = get().isLoggedIn ? get().currentCaptain : restoredCaptainFrom(SessionPersistence.load('captain'));
+    StaffSession.keepOnlyFor(restored?.id); // the server proof must name the person signed in on screen, or nobody
+    if (restored && !get().isLoggedIn) set({ currentCaptain: restored, authStatus: 'AUTHENTICATED', isLoggedIn: true });
   },
 
   logout: () => {

@@ -94,12 +94,16 @@ export async function checkTerminalOwner(input: {
 }
 
 /** Releases this terminal from its restaurant on the server (owner-authorised). The caller then clears its local pairing. */
-export async function releaseTerminalOnServer(input: { apiBase: string; deviceId: string; accessToken: string }): Promise<void> {
+/** Recorded with who and when in the release audit entry; the server requires a reason for every release. */
+export const TERMINAL_LOGOUT_REASON = 'Logged out on the terminal by the owner or manager';
+
+export async function releaseTerminalOnServer(input: { apiBase: string; deviceId: string; accessToken: string; reason?: string }): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${input.apiBase}/api/v1/tenant/me/devices/${encodeURIComponent(input.deviceId)}/release`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${input.accessToken}` }
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${input.accessToken}` },
+      body: JSON.stringify({ reason: input.reason ?? TERMINAL_LOGOUT_REASON })
     });
   } catch {
     throw new TerminalOwnerAuthError('Could not reach JAMANVAAR. Check this device\u2019s internet connection and try again.');

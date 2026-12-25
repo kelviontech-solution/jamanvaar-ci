@@ -202,6 +202,24 @@ describe('security hardening (kiosk authority, manager PIN, admin-code redemptio
       expect(row.status).toBe('PENDING');
     });
 
+    it('a valid staff session is renewed without the PIN; a forged one, another terminal, or a deactivated person is refused', async () => {
+      const renew = (token: string, deviceToken = posToken) => authed('post', '/api/v1/staff/session/renew', deviceToken).send({ sessionToken: token });
+      await authed('post', '/api/v1/entity-sync/STAFF_USER', posAdminToken).send({ events: [{ externalId: 'u-renew', payload: { id: 'u-renew', fullName: 'Renew Mgr', roleId: 'role-manager', isActive: true, pinHash: pinHash('5555') } }] });
+      const first = (await signIn('5555')).body.sessionToken as string;
+      const renewed = await renew(first);
+      expect(renewed.status).toBe(201);
+      expect(renewed.body).toMatchObject({ staffId: 'u-renew', staffName: 'Renew Mgr', roleId: 'role-manager' });
+      expect(renewed.body.sessionToken).not.toBe(first);
+      // The renewed session is a real one: it lets that manager cancel an order.
+      await pushOrder(evt('sec-renew', 'PENDING'));
+      const cancel = await pushOrder(evt('sec-renew', 'CANCELLED', { staffSession: renewed.body.sessionToken }));
+      expect(cancel.body.results[0].status).toBe('ok');
+      expect((await renew(first.slice(0, -3) + 'abc')).status).toBe(403);
+      expect((await renew(renewed.body.sessionToken, posAdminToken)).status).toBe(403); // issued to another terminal
+      await authed('post', '/api/v1/entity-sync/STAFF_USER', posAdminToken).send({ events: [{ externalId: 'u-renew', payload: { id: 'u-renew', fullName: 'Renew Mgr', roleId: 'role-manager', isActive: false, pinHash: pinHash('5555'), updatedAt: new Date(Date.now() + 1000).toISOString() } }] });
+      expect((await renew(renewed.body.sessionToken)).status).toBe(403);
+    });
+
     it('a manager who has since been deactivated no longer counts', async () => {
       const managerSession = (await signIn('4321')).body.sessionToken as string;
       await pushOrder(evt('sec-o3', 'PENDING'));

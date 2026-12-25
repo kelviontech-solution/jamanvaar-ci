@@ -51,6 +51,21 @@ describe('2-hour idle lock for staff terminals', () => {
     saveWithIdle('admin', TERMINAL_IDLE_LOCK_MS + 60_000);
     expect(SessionPersistence.load('admin')).not.toBeNull();
   });
+  it('a terminal in constant use is never asked for the PIN on a clock: no 24-hour limit on POS, KDS and Captain', () => {
+    const signedInAgo = (app: 'pos' | 'kds' | 'captain' | 'admin', ms: number) => {
+      saveWithIdle(app, 5 * 60_000); // last tap 5 minutes ago
+      const key = Object.keys(localStorage).find((k) => k.includes(`session:${app}:`))!;
+      const s = JSON.parse(localStorage.getItem(key)!);
+      s.expiresAt = Date.now() - ms; // the old fixed end, long passed
+      localStorage.setItem(key, JSON.stringify(s));
+    };
+    for (const app of ['pos', 'kds', 'captain'] as const) {
+      signedInAgo(app, 6 * 60 * 60_000);
+      expect(SessionPersistence.load(app)?.fullName).toBe('Ravi');
+    }
+    signedInAgo('admin', 60_000); // Restaurant Admin keeps its own limit
+    expect(SessionPersistence.load('admin')).toBeNull();
+  });
   it('locks a running screen once it has been idle long enough, and activity keeps it open', async () => {
     saveWithIdle('pos', 0);
     const onIdle = vi.fn();
@@ -60,6 +75,24 @@ describe('2-hour idle lock for staff terminals', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(onIdle).toHaveBeenCalled();
     stop();
+  });
+  it('locks an open screen whose idle session was already removed by a read (KDS shows the chef name), but never one that had none', async () => {
+    saveWithIdle('kds', 0);
+    const onIdle = vi.fn();
+    const stop = startTerminalIdleLock('kds', onIdle, { checkEveryMs: 40 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(onIdle).not.toHaveBeenCalled();
+    saveWithIdle('kds', TERMINAL_IDLE_LOCK_MS + 60_000);
+    expect(SessionPersistence.load('kds')).toBeNull(); // the read removes it
+    await new Promise((r) => setTimeout(r, 100));
+    expect(onIdle).toHaveBeenCalled();
+    stop();
+    localStorage.clear(); // a device that could not store a session at all is not locked over and over
+    const never = vi.fn();
+    const stop2 = startTerminalIdleLock('kds', never, { checkEveryMs: 40 });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(never).not.toHaveBeenCalled();
+    stop2();
   });
 });
 
@@ -109,6 +142,7 @@ describe('terminal sign-in screens', () => {
     expect(onLoggedOut).not.toHaveBeenCalled();
     await fill(); // this restaurant's owner: released
     expect(fetchMock.mock.calls[2][0]).toBe('http://api/api/v1/tenant/me/devices/dev-1/release');
+    expect(JSON.parse(String((fetchMock.mock.calls[2][1] as RequestInit).body)).reason.length).toBeGreaterThanOrEqual(3); // the server requires a reason
     expect(onLoggedOut).toHaveBeenCalled();
   });
 });

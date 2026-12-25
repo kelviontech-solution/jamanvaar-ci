@@ -103,8 +103,9 @@ export const SessionPersistence = {
       const session = JSON.parse(raw) as PersistedSession;
       // Guard: must belong to this app
       if (session.appType !== app) return null;
-      // Guard: must not be expired
-      if (Date.now() > session.expiresAt) {
+      // Guard: must not be expired. Staff terminals have no fixed end: only the 2-hour idle rule below asks for the PIN
+      // again, so a counter in constant use is not interrupted once a day (the owner's choice, 2026-12-25).
+      if (!IDLE_LOCKED_APPS.has(app) && Date.now() > session.expiresAt) {
         SessionPersistence.clear(app);
         return null;
       }
@@ -174,10 +175,17 @@ export function startTerminalIdleLock(app: JamanAppType, onIdle: () => void, opt
     lastTouch = now;
     SessionPersistence.touch(app);
   };
+  // A screen that reads its own session (KDS shows the chef's name) runs SessionPersistence.load(), which deletes a session
+  // idle for too long: a session that was there and is now gone is the same as idle, or an open screen never locked.
+  let seenSession = false;
   const check = () => {
     try {
       const raw = localStorage.getItem(storageKey(app));
-      if (!raw) return;
+      if (!raw) {
+        if (seenSession) onIdle();
+        return;
+      }
+      seenSession = true;
       const session = JSON.parse(raw) as { lastActiveAt?: number };
       if (idleFor(session, Date.now()) > idleMs) onIdle();
     } catch {

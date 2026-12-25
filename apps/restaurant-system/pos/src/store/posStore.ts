@@ -604,6 +604,20 @@ function preparePosTickets(state: PosState) {
       return { order, kots, linkedCart, linkedItems };
 }
 
+/**
+ * Who a saved session names, if they may still use this counter: a staff member who still exists and is active, or the
+ * owner/manager who signed in with the restaurant ID and password (a session of its own, not a staff record).
+ * SessionPersistence.load() has already refused a session unused for more than 2 hours.
+ */
+function restoredPosUser(session: { userId: string; fullName: string; roleId: string; restaurantId: string } | null): User | null {
+  if (!session) return null;
+  const user = (db.users as (User & { pinCode?: string })[]).find((u) => u.id === session.userId && u.isActive);
+  if (user) return user;
+  if (!session.userId.startsWith('cloud-session-')) return null;
+  const at = new Date().toISOString();
+  return { id: session.userId, restaurantId: session.restaurantId, username: session.fullName, fullName: session.fullName, email: '', roleId: session.roleId, isActive: true, createdAt: at, updatedAt: at };
+}
+
 export const usePosStore = create<PosState>((set, get) => {
   // Check for auto-saved crash recovery draft on store initialization
   const initialDraft = PosRecoveryService.loadDraft();
@@ -614,9 +628,7 @@ export const usePosStore = create<PosState>((set, get) => {
   // very first render will already have the correct state.
   // ──────────────────────────────────────────────────────
   const savedSession = SessionPersistence.load('pos');
-  const restoredUser = savedSession
-    ? (db.users as (User & { pinCode?: string })[]).find((u) => u.id === savedSession.userId && u.isActive)
-    : null;
+  const restoredUser = restoredPosUser(savedSession);
   const initialAuthStatus: AuthStatus = restoredUser ? 'AUTHENTICATED' : 'UNAUTHENTICATED';
 
   return {
@@ -690,12 +702,12 @@ export const usePosStore = create<PosState>((set, get) => {
       // It exists as an explicit hook for components that want to trigger a re-check.
       const session = SessionPersistence.load('pos');
       if (!session) {
+        StaffSession.keepOnlyFor(null); // nobody is signed in on screen, so no server proof of anybody either
         set({ authStatus: 'UNAUTHENTICATED', isAuthenticated: false, currentUser: null });
         return;
       }
-      const user = (db.users as (User & { pinCode?: string })[]).find(
-        (u) => u.id === session.userId && u.isActive
-      );
+      const user = restoredPosUser(session);
+      StaffSession.keepOnlyFor(user?.id); // runs after the local database has loaded (App.tsx), unlike the store's first check
       if (user) {
         set({
           currentUser: user,

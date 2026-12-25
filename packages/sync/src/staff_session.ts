@@ -14,9 +14,16 @@ interface Held {
 
 type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
 
+/**
+ * Kept with the terminal's other sign-in state, so it survives closing and reopening the app. It used to live in sessionStorage,
+ * which a closed app loses: the staff member was still signed in on screen (SessionPersistence, 2-hour idle rule), but the server
+ * had no proof of who they were, and a manager's cancel, refund, big discount or credit then failed to sync (STAFF_UNVERIFIED).
+ * Logging out, the 2-hour idle lock and a failed sign-in all clear it.
+ */
 function load(): Held {
   try {
-    return JSON.parse(globalThis.sessionStorage?.getItem(KEY) ?? '{}') as Held;
+    const raw = globalThis.localStorage?.getItem(KEY) ?? globalThis.sessionStorage?.getItem(KEY); // sessionStorage: held before this change
+    return JSON.parse(raw ?? '{}') as Held;
   } catch {
     return {};
   }
@@ -24,11 +31,19 @@ function load(): Held {
 
 function save(h: Held): void {
   try {
-    globalThis.sessionStorage?.setItem(KEY, JSON.stringify(h));
+    if (globalThis.localStorage) {
+      globalThis.localStorage.setItem(KEY, JSON.stringify(h));
+      globalThis.sessionStorage?.removeItem(KEY);
+    } else {
+      globalThis.sessionStorage?.setItem(KEY, JSON.stringify(h)); // no durable storage here: this session only
+    }
   } catch {
     /* storage unavailable: the proof lives only until reload */
   }
 }
+
+/** Renew a session once it has less than this left (sessions last 12 hours), so a long shift never runs out. */
+export const STAFF_SESSION_RENEW_WHEN_LEFT_MS = 6 * 60 * 60 * 1000;
 
 const alive = (expiresAt: string | undefined) => !!expiresAt && Date.parse(expiresAt) > Date.now();
 
@@ -81,6 +96,47 @@ export class StaffSession {
     if (!r || typeof r.approvalToken !== 'string') return false;
     save({ ...load(), approval: { token: r.approvalToken, expiresAt: String(r.approvalExpiresAt), staffName: String(r.staffName ?? ''), scope } });
     return true;
+  }
+
+  /** Who the held session names, or undefined. */
+  static staffId(): string | undefined {
+    const s = load().session;
+    return s && alive(s.expiresAt) ? s.staffId : undefined;
+  }
+
+  /**
+   * Called when a terminal restores its signed-in staff member at startup: keeps the server proof only if it names that same
+   * person (or clears it when nobody is restored), so a proof can never outlive, or belong to someone other than, the person
+   * signed in on screen.
+   */
+  static keepOnlyFor(staffId: string | null | undefined): void {
+    const s = load().session;
+    if (s && s.staffId !== staffId) this.clear();
+  }
+
+  /**
+   * While the terminal is in use, swaps the held session for a fresh one before it runs out (the server checks the person is
+   * still active in the same role). Best effort: offline, or a server without this endpoint, keeps the current one; a refusal
+   * (the person was deactivated or changed role) drops it, exactly as an expired one would be.
+   */
+  static async renewIfDue(fetcher: Fetcher, now = Date.now()): Promise<void> {
+    const held = load();
+    const s = held.session;
+    if (!s || !alive(s.expiresAt) || Date.parse(s.expiresAt) - now > STAFF_SESSION_RENEW_WHEN_LEFT_MS) return;
+    let res: Response;
+    try {
+      res = await fetcher('/api/v1/staff/session/renew', { method: 'POST', body: JSON.stringify({ sessionToken: s.token }) });
+    } catch {
+      return; // offline: try again on the next heartbeat
+    }
+    if (res.status === 403) {
+      if (load().session?.token === s.token) save({ ...load(), session: undefined });
+      return;
+    }
+    if (!res.ok) return;
+    const r = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!r || typeof r.sessionToken !== 'string' || load().session?.token !== s.token) return; // signed out or replaced meanwhile
+    save({ ...load(), session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: s.staffId, staffName: String(r.staffName ?? s.staffName), roleId: String(r.roleId ?? s.roleId) } });
   }
 
   static clear(): void {

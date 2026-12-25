@@ -8,6 +8,7 @@ import { CurrentDevice } from '../../common/decorators/current-device.decorator'
 import { StaffApprovalService } from './staff-approval.service';
 
 const verifySchema = z.object({ pin: z.string().regex(/^\d{4,8}$/) }).strict();
+const renewSchema = z.object({ sessionToken: z.string().min(1).max(1200) }).strict();
 const approvalSchema = verifySchema.extend({ scope: z.object({ action: z.literal('REFUND'), paymentId: z.string().uuid(), amountPaise: z.number().int().positive(), idempotencyKey: z.string().min(8).max(128) }).strict().optional() });
 
 @DeviceSyncThrottle()
@@ -28,5 +29,12 @@ export class StaffApprovalController {
   @UsePipes(new ZodValidationPipe(verifySchema))
   signIn(@Body() body: z.infer<typeof verifySchema>, @CurrentDevice() device: Device) {
     return this.approval.signIn(device, body.pin);
+  }
+
+  /** Swaps a still-valid staff session for a fresh one while the terminal is in use, so a long shift never loses it. */
+  @Post('session/renew')
+  @UsePipes(new ZodValidationPipe(renewSchema))
+  renew(@Body() body: z.infer<typeof renewSchema>, @CurrentDevice() device: Device) {
+    return this.approval.renewSession(device, body.sessionToken);
   }
 }

@@ -46,6 +46,24 @@ async function newKey(token, deviceType) {
   return body.code;
 }
 const sessionKey = (app) => `jamanvaar:session:${app}:v1`;
+const DEVICE_TOKEN_KEY = { pos: 'jamanvaar_pos_device_token', captain: 'jamanvaar_captain_device_token' };
+const HOUR = 60 * 60 * 1000;
+/** Changes the saved staff session in the running app (as if time had passed). */
+const shiftSession = (page, app, patch) => page.evaluate(({ key, patch }) => {
+  const s = JSON.parse(localStorage.getItem(key));
+  for (const [k, ago] of Object.entries(patch)) s[k] = Date.now() - ago;
+  localStorage.setItem(key, JSON.stringify(s));
+}, { key: sessionKey(app), patch });
+/** The server's proof of who is signed in, as the app holds it, checked against the real server (POS and Captain hold one). */
+async function serverAcceptsStaffProof(page, t) {
+  const held = await page.evaluate((k) => ({ staff: localStorage.getItem('jamanvaar_staff_session'), device: localStorage.getItem(k) }), DEVICE_TOKEN_KEY[t.app]);
+  const proof = held.staff && JSON.parse(held.staff).session;
+  if (!proof?.token) throw Error('the app holds no server proof of who is signed in');
+  const res = await fetch(`${API}/api/v1/staff/session/renew`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${held.device}` }, body: JSON.stringify({ sessionToken: proof.token }) });
+  const body = await res.json().catch(() => ({}));
+  if (res.status !== 201) throw Error(`server refused the held proof (${res.status}): ${JSON.stringify(body).slice(0, 200)}`);
+  return body.staffName;
+}
 const pinPadShown = async (p, t) => {
   if (t.app === 'pos') return p.getByRole('button', { name: 'UNLOCK TERMINAL', exact: true }).isVisible().catch(() => false);
   return p.getByPlaceholder('• • • •').isVisible().catch(() => false);
@@ -137,18 +155,49 @@ async function terminalReopen(t, token) {
         if (t.role) q.expect(await pinPadShown(inst.page, t)).toBe(false);
       });
       await step(`${T}: closed and reopened (${round}): the cloud still accepts this terminal`, () => cloudAccepts(inst));
+      if (DEVICE_TOKEN_KEY[t.app]) {
+        await step(`${T}: closed and reopened (${round}): the server still accepts its proof of who is signed in (manager actions keep syncing)`, async () => {
+          q.expect(await serverAcceptsStaffProof(inst.page, t)).toBe(`QA ${t.role}`);
+        });
+      }
       await q.snap(inst.page, `${t.app}-2-reopened-${round}`);
       await inst.close();
     }
 
     if (t.role) {
-      // Pretend the app was last used 2 hours and 1 minute ago, then close it.
+      // In constant use for a whole day: signed in 30 hours ago (past the old 24-hour end), last tap 5 minutes ago.
       await inst.open();
-      await inst.page.evaluate((key) => {
-        const s = JSON.parse(localStorage.getItem(key));
-        s.lastActiveAt = Date.now() - (2 * 60 + 1) * 60 * 1000;
-        localStorage.setItem(key, JSON.stringify(s));
-      }, sessionKey(t.app));
+      await shiftSession(inst.page, t.app, { expiresAt: 6 * HOUR, lastActiveAt: 5 * 60 * 1000 });
+      await inst.close();
+      await inst.open();
+      await step(`${T}: in use all day (signed in 30 hours ago, last tap 5 minutes ago): reopened with no PIN`, async () => {
+        await stillSetUp(inst);
+        q.expect(await pinPadShown(inst.page, t)).toBe(false);
+      });
+      // While the app stays open: nearly 2 hours since the last tap, then someone taps -- it must not lock.
+      await inst.page.waitForTimeout(35_000); // taps are recorded at most every 30 seconds
+      await shiftSession(inst.page, t.app, { lastActiveAt: 2 * HOUR - 20_000 });
+      await inst.page.keyboard.press('Shift');
+      await inst.page.waitForTimeout(80_000); // the open app checks once a minute
+      await step(`${T}: a tap just before the 2 hours are up keeps the open screen unlocked (no PIN every 2 hours)`, async () => {
+        q.expect(await pinPadShown(inst.page, t)).toBe(false);
+      });
+      // Same, but nobody taps: the open screen locks by itself once 2 hours pass.
+      await shiftSession(inst.page, t.app, { lastActiveAt: 2 * HOUR - 20_000 });
+      await step(`${T}: with no tap for 2 hours the open screen asks for the PIN by itself`, async () => {
+        try { await q.expect.poll(() => pinPadShown(inst.page, t), { timeout: 150_000, intervals: [2000] }).toBe(true); } // checked once a minute
+        finally { await q.snap(inst.page, `${t.app}-3-idle-while-open`); }
+        await stillSetUp(inst);
+      });
+      await q.snap(inst.page, `${t.app}-3-locked-while-open`);
+      await step(`${T}: a manager's PIN unlocks it too`, async () => {
+        q.expect(await pinPadShown(inst.page, t)).toBe(true);
+        await login(inst.page, t.app, 'Manager');
+        await inst.page.waitForTimeout(1500);
+        q.expect(await pinPadShown(inst.page, t)).toBe(false);
+      });
+      // Pretend the app was last used 2 hours and 1 minute ago, then close it.
+      await shiftSession(inst.page, t.app, { lastActiveAt: (2 * 60 + 1) * 60 * 1000 });
       await inst.close();
       await inst.open();
       await step(`${T}: reopened after more than 2 hours: only the staff PIN, no owner sign-in or key`, async () => {

@@ -245,6 +245,7 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
     async reportHeartbeat(): Promise<void> {
       if (!isActivated()) return;
       if (deviceTokenMemory === null) void primeDeviceToken(); // retried every heartbeat until it lands
+      void StaffSession.renewIfDue(deviceFetch); // a long shift never loses the server's proof of who is signed in
       const deviceToken = getDeviceToken();
       const restaurantId = localStorage.getItem(RESTAURANT_ID_KEY);
       const deviceId = localStorage.getItem(DEVICE_ID_KEY);

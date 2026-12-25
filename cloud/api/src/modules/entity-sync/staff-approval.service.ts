@@ -90,6 +90,28 @@ export class StaffApprovalService {
     return { staffId: staff.id, staffName: staff.fullName, roleId: staff.roleId, sessionToken: t.token, expiresAt: t.expiresAt };
   }
 
+  /**
+   * Keeps a signed-in staff member's proof alive while the terminal is in use, without asking the PIN again. A session lasts
+   * SESSION_TTL_MS (12 hours); a counter in use longer than that, or reopened within the owner's 2-hour idle window, used to
+   * lose it, and every manager action it then synced (cancel, refund, big discount, credit) was refused as STAFF_UNVERIFIED.
+   * The terminal sends the session it holds: it must be genuine, issued to this terminal, still valid, and name someone who is
+   * still active with the same role and allowed on this kind of terminal. The terminal itself drops the session after 2 hours
+   * of nobody using it, so this never keeps an unattended terminal signed in.
+   */
+  async renewSession(device: Device, sessionToken: string): Promise<{ staffId: string; staffName: string; roleId: string; sessionToken: string; expiresAt: string }> {
+    const claims = this.sessions.verify(sessionToken, device.restaurantId, device.id, 'session');
+    const refuse = (): never => { throw new ForbiddenException({ code: 'STAFF_SESSION_NOT_RENEWABLE', message: 'Sign in with the staff PIN again.' }); };
+    if (!claims) return refuse();
+    const rid = device.restaurantId;
+    const row = await this.prisma.runAsTenant(rid, (tx) => tx.syncedEntity.findFirst({ where: { restaurantId: rid, entityType: 'STAFF_USER', externalId: claims.sid }, select: { payload: true } }));
+    const p = row?.payload as { branchId?: unknown; deleted?: unknown; isActive?: unknown; roleId?: unknown; fullName?: unknown } | null | undefined;
+    if (!p || p.deleted === true || p.isActive === false || p.roleId !== claims.role || !roleMaySignInOn(claims.role, device.type)) return refuse();
+    if (device.branchId && p.branchId && p.branchId !== device.branchId) return refuse();
+    const name = typeof p.fullName === 'string' ? p.fullName : claims.name;
+    const t = this.sessions.issue('session', { restaurantId: rid, deviceId: device.id, staffId: claims.sid, role: claims.role, name });
+    return { staffId: claims.sid, staffName: name, roleId: claims.role, sessionToken: t.token, expiresAt: t.expiresAt };
+  }
+
   private matches(pin: string, restaurantId: string, stored: string): boolean {
     if (!stored.startsWith('pinv2:')) return false;
     const [saltHex, hashHex] = stored.slice('pinv2:'.length).split(':');
