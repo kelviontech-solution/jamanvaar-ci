@@ -88,15 +88,15 @@ describe('Receipts print only the restaurant\'s real details (BUG-028)', () => {
  * the demo footer "Thank you for dining at JAMANVAAR!" appeared on every restaurant's receipts.
  */
 describe('Receipt wording and numbers (BUG-123/124/125)', () => {
-  const source = readFileSync(join(__dirname, '../packages/ui/src/ThermalReceiptView.tsx'), 'utf8');
+  const source = readFileSync(join(__dirname, '../packages/utils/src/receipt_layout.ts'), 'utf8');
 
   it('tax lines always show two decimals and fall back to a proper CGST/SGST split of the tax', () => {
-    expect(source).not.toMatch(/₹\{order\.cgstAmount \?\? 0\}/);
-    expect(source).not.toMatch(/₹\{order\.sgstAmount \?\? 0\}/);
-    expect(source).toMatch(/cgstAmount \?\? splitTax\(order\.taxAmount \|\| 0\)\.cgst\)\.toFixed\(2\)/);
+    expect(source).toMatch(/cgstAmount \?\? splitTax\(order\.taxAmount \|\| 0\)\.cgst/);
+    expect(source).toMatch(/Rs\.\$\{cgst\.toFixed\(2\)\}/);
+    expect(source).toMatch(/Rs\.\$\{sgst\.toFixed\(2\)\}/);
   });
 
-  it('the terminal line is left out when the order arrived from the cloud rather than being rung up here', () => {
-    expect(source).toMatch(/kioskId !== 'CLOUD-SYNC'/);
+  it('no terminal line is printed, so a cloud order never shows its internal id', () => {
+    expect(source).not.toMatch(/kioskId/);
   });
 });

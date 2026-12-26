@@ -1729,19 +1729,20 @@ export const usePosStore = create<PosState>((set, get) => {
       if (!saved) throw new Error('Checkout was saved but its receipt needs recovery. Do not collect payment again.');
       if (committed.outcome === 'COMMITTED') {
         const printAutomation = resolvePrintAutomationConfig(db.restaurant);
-        if (printAutomation.autoPrintKot) {
-          for (const id of committed.result.kotIds) {
-            const kot = db.kots.find(ticket => ticket.id === id);
-            if (kot) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Kitchen ticket saved; print dispatch needs a retry.'));
-          }
-        }
         // `options?.autoPrint` is an explicit per-call override (Instant Bill passes its own
         // setting here); only fall back to the global "Auto-Print Receipt" setting when the
         // caller didn't say either way.
         const shouldAutoPrintReceipt = options?.autoPrint !== undefined ? options.autoPrint : printAutomation.autoPrintReceipt;
+        const kotsToPrint = printAutomation.autoPrintKot
+          ? committed.result.kotIds.flatMap(id => db.kots.filter(ticket => ticket.id === id))
+          : [];
+        // With both on, the bill and kitchen tickets come out as one strip, bill first.
+        if (!shouldAutoPrintReceipt) {
+          for (const kot of kotsToPrint) void Promise.resolve().then(() => PosPrinterService.printKOT(kot)).catch(() => console.warn('Kitchen ticket saved; print dispatch needs a retry.'));
+        }
         if (shouldAutoPrintReceipt) {
           set({ lastPrintError: null });
-          void Promise.resolve().then(() => PosPrinterService.printOrderReceipt(saved, '80mm')).then(job => {
+          void Promise.resolve().then(() => PosPrinterService.printBillWithKOTs(saved, kotsToPrint)).then(job => {
             ReceiptRepository.updateRecordStatus(committed.result.receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
             if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
           }).catch(() => {
@@ -1869,7 +1870,7 @@ export const usePosStore = create<PosState>((set, get) => {
         // Add real print job to Hardware Print Queue; reconcile the receipt record with its real outcome.
         if (resolvePrintAutomationConfig(db.restaurant).autoPrintReceipt) {
           set({ lastPrintError: null });
-          void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
+          void PosPrinterService.printOrderReceipt(settled).then((job) => {
             ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
             if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
           }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
@@ -2398,17 +2399,10 @@ export const usePosStore = create<PosState>((set, get) => {
             createdAt: new Date().toISOString()
           });
 
-          if (cfg.autoPrint) {
-            set({ lastPrintError: null });
-            void PosPrinterService.printOrderReceipt(settled, '80mm').then((job) => {
-              ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
-              if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
-            }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
-          }
-
           // 5. If sendKotBeforeBill is enabled, the kitchen still needs its own ticket -- printed
           // right after the bill (not before it): the counter hands the guest their receipt first,
           // then the same dishes go to the kitchen a moment later.
+          let billKots: ReturnType<typeof KOTRepository.generateKOT> = [];
           if (cfg.sendKotBeforeBill) {
             const kotItems = linked.map((ci, idx) => ({
               id: `koti-${Date.now()}-${idx}`,
@@ -2433,8 +2427,18 @@ export const usePosStore = create<PosState>((set, get) => {
               cashierName: state.currentUser?.fullName || 'Cashier'
             });
 
-            kots.forEach((kot) => PosPrinterService.printKOT(kot));
+            billKots = kots;
             lanMeshSync.broadcast('KOT_CREATED', kots);
+          }
+
+          if (cfg.autoPrint) {
+            set({ lastPrintError: null });
+            void PosPrinterService.printBillWithKOTs(settled, billKots).then((job) => {
+              ReceiptRepository.updateRecordStatus(receiptRecordId, job.status === 'PRINTED' ? 'SENT' : 'FAILED', job.status !== 'PRINTED' ? job.lastError : undefined);
+              if (job.status !== 'PRINTED') set({ lastPrintError: job.lastError || job.errorMessage || 'The printer did not accept the bill. Check it is on, has paper, and is connected.' });
+            }).catch(() => set({ lastPrintError: 'Print dispatch failed. Use Reprint from the receipt screen.' }));
+          } else {
+            billKots.forEach((kot) => void PosPrinterService.printKOT(kot));
           }
 
           // If Cash, open cash drawer

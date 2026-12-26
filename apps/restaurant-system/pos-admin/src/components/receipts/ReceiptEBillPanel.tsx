@@ -360,7 +360,8 @@ export const ReceiptEBillPanel: React.FC<{ showToast: (msg: string) => void; onG
               )}
               <ThermalReceiptView
                 order={db.orders[0] ?? SAMPLE_RECEIPT_ORDER}
-                config={config}
+                config={{ ...ReceiptRepository.getConfig(), ...config }}
+                paperSize={config.paperSize}
                 onPrint={async () => {
                   const res = await PrinterService.printTestSlip();
                   showToast(res.message);

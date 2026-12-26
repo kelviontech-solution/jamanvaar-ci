@@ -1,8 +1,7 @@
 import { db, PrintQueueRepository, ReceiptRepository, AuditRepository, PrinterRepository } from '@jamanvaar/database';
 import { detectPrinters, describeDiscovered, isAlreadyConfigured, sendRawToPrinter, type DetectionResult, type DiscoveredPrinter } from '@jamanvaar/api';
 import { Order, KOTRecord, PrintJob, ReceiptPaperSize, PrinterDevice, PrinterRole } from '@jamanvaar/types';
-import { receiptPaymentSummary, paymentLabelFor } from '@jamanvaar/ui';
-import { billKind, wrapReceiptText, stripControlCharsForPrint, buildUpiPaymentUri, escPosQrBitmapBytes } from '@jamanvaar/utils';
+import { stripControlCharsForPrint, escPosQrBitmapBytes, buildReceiptLayout, receiptLayoutToText, receiptLayoutToEscPos, loadLogoRaster, receiptColumns } from '@jamanvaar/utils';
 
 export class PosPrinterService {
   /**
@@ -85,103 +84,23 @@ export class PosPrinterService {
     return this.getPrinterForRole('KITCHEN');
   }
 
-  /**
-   * Format ESC/POS plain text thermal receipt
-   */
+  /** The bill as plain text: the same lines the printer and the preview draw. */
   public static generateReceiptText(order: Order, paperSize: ReceiptPaperSize = '80mm'): string {
+    return receiptLayoutToText(buildReceiptLayout(order, ReceiptRepository.getConfig(), paperSize));
+  }
+
+  /** The bytes for a bill, logo included. */
+  private static async receiptBytes(order: Order, paperSize: ReceiptPaperSize): Promise<Uint8Array> {
     const config = ReceiptRepository.getConfig();
-    const width = paperSize === '80mm' ? 42 : 32;
-    const divider = '-'.repeat(width);
-    const doubleDivider = '='.repeat(width);
-
-    const pad = (left: string, right: string, totalWidth: number = width) => {
-      const space = Math.max(1, totalWidth - left.length - right.length);
-      return left + ' '.repeat(space) + right;
-    };
-
-    const center = (text: string, totalWidth: number = width) => {
-      const padLen = Math.max(0, Math.floor((totalWidth - text.length) / 2));
-      return ' '.repeat(padLen) + text;
-    };
-
-    // BUG-028: only the restaurant's real details are printed. No hardcoded brand/tagline
-    // lines, and a missing GSTIN says so instead of a placeholder being printed on a tax invoice.
-    const taxable = Math.max(0, (order.subtotal || 0) - (order.discountAmount || 0));
-    const halfRate = (amount: number | undefined): string => {
-      if (!taxable || !amount) return '0';
-      const pct = Math.round(((amount / taxable) * 100) * 100) / 100;
-      return String(pct);
-    };
-    const bill = billKind({ gstin: config.gstin, taxAmount: order.taxAmount, compositionScheme: config.compositionScheme });
-    const lines: string[] = [
-      ...(bill.declaration ? [center(bill.title), ...wrapReceiptText(bill.declaration, width).map((l) => center(l)), divider] : []),
-      center(config.restaurantName.toUpperCase()),
-      config.address ? center(config.address) : '',
-      config.phone ? center(`Phone: ${config.phone}`) : '',
-      center(config.gstin ? `GSTIN: ${config.gstin}` : 'GSTIN: Not registered'),
-      config.fssaiNumber ? center(`FSSAI Lic: ${config.fssaiNumber}`) : '',
-      doubleDivider,
-      pad(`INVOICE: ${order.orderNumber}`, `TOKEN: #${order.tokenNumber}`),
-      pad(`DATE: ${new Date(order.createdAt).toLocaleDateString('en-IN')}`, `TIME: ${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`),
-      pad(`CASHIER: ${order.cashierName || 'Unassigned'}`, order.tableNumber ? `TABLE: ${order.tableNumber}` : `TYPE: ${order.orderType.replace(/_/g, ' ')}`),
-      // A table number used to push the order type off the line entirely, so a dine-in bill
-      // never said "DINE-IN" anywhere on it -- the only receipt that showed a type at all was
-      // one with no table (takeaway/delivery). Now every receipt says its type.
-      order.tableNumber ? center(`TYPE: ${order.orderType.replace(/_/g, ' ')}`) : '',
-      order.customerName ? pad(`GUEST: ${order.customerName}`, order.customerPhone || '') : '',
-      divider,
-      pad('ITEM', 'QTY   AMT'),
-      divider
-    ].filter(Boolean);
-
-    order.items.forEach((it) => {
-      lines.push(pad(it.name, `${it.quantity} x ₹${it.unitPrice}`));
-      if (it.modifiers && it.modifiers.length > 0) {
-        it.modifiers.forEach((m) => {
-          lines.push(`  + ${m.optionName} (${m.priceDelta > 0 ? `+₹${m.priceDelta}` : 'Free'})`);
-        });
-      }
-    });
-
-    lines.push(divider);
-    lines.push(pad('Subtotal:', `₹${order.subtotal}`));
-    if (order.discountAmount > 0) {
-      lines.push(pad('Discount:', `-₹${order.discountAmount}`));
-    }
-    if (order.loyaltyPointsRedeemed) {
-      lines.push(pad('Loyalty points used:', String(order.loyaltyPointsRedeemed)));
-      if (order.loyaltyRedemption) lines.push(order.loyaltyRedemption.name.slice(0, width));
-    }
-    if (order.loyaltyPointsEarned !== undefined) lines.push(pad('Loyalty points earned:', String(order.loyaltyPointsEarned)));
-    if (order.taxAmount > 0) {
-      lines.push(pad(`CGST (${halfRate(order.cgstAmount)}%):`, `₹${order.cgstAmount || 0}`));
-      lines.push(pad(`SGST (${halfRate(order.sgstAmount)}%):`, `₹${order.sgstAmount || 0}`));
-    }
-    if (order.roundOffAmount !== 0) {
-      lines.push(pad('Round Off:', `${order.roundOffAmount > 0 ? '+' : ''}₹${order.roundOffAmount}`));
-    }
-    lines.push(doubleDivider);
-    lines.push(pad('GRAND TOTAL:', `₹${order.totalAmount}`));
-    lines.push(doubleDivider);
-    const payment = receiptPaymentSummary(order);
-    lines.push(payment.label);
-    lines.push(pad('Payment Method:', paymentLabelFor(order.paymentMethod)));
-    lines.push(pad('Amount collected:', payment.collected.toFixed(2)));
-    lines.push(pad('Balance due:', payment.outstanding.toFixed(2)));
-    lines.push(divider);
-    lines.push(center(config.thankYouMessage));
-    lines.push(center(config.footerMessage));
-    // Only a registered restaurant that charged GST issues a tax invoice.
-    lines.push(center({ BILL: '*** End of Bill ***', 'TAX INVOICE': '*** End of Tax Invoice ***', 'BILL OF SUPPLY': '*** End of Bill of Supply ***' }[bill.title]));
-
-    return lines.join('\n');
+    const blocks = buildReceiptLayout(order, config, paperSize);
+    const logo = config.logoUrl ? await loadLogoRaster(config.logoUrl, paperSize === '58mm' ? 240 : 320) : null;
+    return receiptLayoutToEscPos(blocks, paperSize, logo);
   }
 
   /**
    * Format ESC/POS plain text KOT Kitchen Ticket
    */
-  public static generateKOTText(kot: KOTRecord): string {
-    const width = 40;
+  public static generateKOTText(kot: KOTRecord, width: number = 48): string {
     const divider = '-'.repeat(width);
     const doubleDivider = '='.repeat(width);
 
@@ -292,21 +211,6 @@ export class PosPrinterService {
     return fullPayload;
   }
 
-  /** Takeaway and Delivery bills get the reverse-ink "PARCEL" banner; Dine-In (and everything else) does not. */
-  private static isParcelOrder(order: Order): boolean {
-    return order.orderType === 'TAKEAWAY' || order.orderType === 'DELIVERY';
-  }
-
-  /** The UPI payment URI for this order's exact total, or undefined when no UPI QR is configured. */
-  private static upiQrPayloadFor(amount: number): string | undefined {
-    const config = ReceiptRepository.getConfig();
-    if (!config.showUpiQrOnReceipt || !config.upiId) return undefined;
-    return buildUpiPaymentUri({
-      vpa: config.upiId,
-      payeeName: config.upiPayeeName || config.restaurantName || 'Restaurant',
-      amount
-    });
-  }
 
   /**
    * Sends already-formatted text to a real NETWORK_LAN printer over raw TCP
@@ -344,13 +248,14 @@ export class PosPrinterService {
    * driver exists yet) or NETWORK_LAN outside the desktop app — used to "simulate success"
    * and is now a real, explained failure instead.
    */
-  private static async dispatchAndFinalize(job: PrintJob, printer: PrinterDevice, payload: string, qrPayload?: string, parcelBanner?: boolean): Promise<PrintJob> {
+  private static async dispatchAndFinalize(job: PrintJob, printer: PrinterDevice, payload: string, qrPayload?: string, parcelBanner?: boolean, bytes?: Uint8Array): Promise<PrintJob> {
     const stored = db.printJobs.find((j) => j.id === job.id);
     if (stored) stored.attempts += 1;
     try {
       // Real transports for network, USB / Windows printers and serial, in the desktop app; only the
       // developer simulator sends nothing.
-      await this.dispatchToPrinter(printer, payload, qrPayload, parcelBanner);
+      if (bytes) await sendRawToPrinter(printer, bytes);
+      else await this.dispatchToPrinter(printer, payload, qrPayload, parcelBanner);
       return PrintQueueRepository.updateJobStatus(job.id, 'PRINTED') || job;
     } catch (err: any) {
       return PrintQueueRepository.updateJobStatus(job.id, 'FAILED', err?.message || 'Printer communication failed') || job;
@@ -369,45 +274,30 @@ export class PosPrinterService {
         { orderId: order.id, orderNumber: order.orderNumber, tokenNumber: order.tokenNumber }
       );
     }
-    const effectivePaperSize = paperSize || printer.paperSize || '80mm';
-    const payload = this.generateReceiptText(order, effectivePaperSize);
-    const qrPayload = this.upiQrPayloadFor(order.totalAmount);
+    const effectivePaperSize = paperSize || printer.paperSize || ReceiptRepository.getConfig().paperSize || '80mm';
+    const job = this.queueReceiptJob(order, printer, effectivePaperSize);
+    return this.dispatchAndFinalize(job, printer, job.rawPayload || '', undefined, false, await this.receiptBytes(order, effectivePaperSize));
+  }
 
+  private static queueReceiptJob(order: Order, printer: PrinterDevice, paperSize: ReceiptPaperSize): PrintJob {
     printer.lastPrintAt = new Date().toISOString();
     db.notify();
-
-    const job = PrintQueueRepository.addJob({
-      type: effectivePaperSize === '80mm' ? 'RECEIPT_80MM' : 'RECEIPT_58MM',
+    return PrintQueueRepository.addJob({
+      type: paperSize === '58mm' ? 'RECEIPT_58MM' : 'RECEIPT_80MM',
       printerId: printer.id,
       printerName: printer.name,
       orderId: order.id,
       orderNumber: order.orderNumber,
       tokenNumber: order.tokenNumber,
-      rawPayload: payload,
-      qrPayload,
-      paperSize: effectivePaperSize
+      rawPayload: this.generateReceiptText(order, paperSize),
+      paperSize
     });
-
-    return this.dispatchAndFinalize(job, printer, payload, qrPayload, this.isParcelOrder(order));
   }
 
-  /**
-   * Dispatch KOT Print Job to Station Printer
-   */
-  public static async printKOT(kot: KOTRecord): Promise<PrintJob> {
-    const printer = this.getPrinterForStation(kot.station);
-    const payload = this.generateKOTText(kot);
-    if (!printer) {
-      return this.noPrinterJob('KOT_TICKET', payload, {
-        orderId: kot.orderId, orderNumber: kot.orderNumber, tokenNumber: kot.tokenNumber,
-        kotId: kot.id, kotNumber: kot.kotNumber, targetStation: kot.station
-      });
-    }
-
+  private static queueKotJob(kot: KOTRecord, printer: PrinterDevice): PrintJob {
     printer.lastPrintAt = new Date().toISOString();
     db.notify();
-
-    const job = PrintQueueRepository.addJob({
+    return PrintQueueRepository.addJob({
       type: 'KOT_TICKET',
       printerId: printer.id,
       printerName: printer.name,
@@ -417,11 +307,48 @@ export class PosPrinterService {
       tokenNumber: kot.tokenNumber,
       kotId: kot.id,
       kotNumber: kot.kotNumber,
-      rawPayload: payload,
+      rawPayload: this.generateKOTText(kot, receiptColumns(printer.paperSize || '80mm')),
       paperSize: printer.paperSize || '80mm'
     });
+  }
 
-    return this.dispatchAndFinalize(job, printer, payload);
+  /**
+   * Bill and kitchen tickets as one strip: the bill, a partial cut, then each ticket, so the slips stay joined
+   * until someone tears them apart. A ticket routed to a different physical printer is printed there on its own.
+   */
+  public static async printBillWithKOTs(order: Order, kots: KOTRecord[], paperSize?: ReceiptPaperSize): Promise<PrintJob> {
+    const printer = this.getPrinterForRole('RECEIPT');
+    const here = printer ? kots.filter((kot) => this.getPrinterForStation(kot.station)?.id === printer.id) : [];
+    for (const kot of kots) if (!here.includes(kot)) void this.printKOT(kot);
+    if (!printer || here.length === 0) return this.printOrderReceipt(order, paperSize);
+
+    const effectivePaperSize = paperSize || printer.paperSize || ReceiptRepository.getConfig().paperSize || '80mm';
+    const bill = this.queueReceiptJob(order, printer, effectivePaperSize);
+    const tickets = here.map((kot) => this.queueKotJob(kot, printer));
+    const parts = [await this.receiptBytes(order, effectivePaperSize), ...tickets.map((t) => this.wrapEscPos(t.rawPayload || ''))];
+    const strip = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    parts.reduce((offset, p) => (strip.set(p, offset), offset + p.length), 0);
+
+    const result = await this.dispatchAndFinalize(bill, printer, bill.rawPayload || '', undefined, false, strip);
+    for (const ticket of tickets) {
+      PrintQueueRepository.updateJobStatus(ticket.id, result.status === 'PRINTED' ? 'PRINTED' : 'FAILED', result.status === 'PRINTED' ? undefined : result.lastError);
+    }
+    return result;
+  }
+
+  /**
+   * Dispatch KOT Print Job to Station Printer
+   */
+  public static async printKOT(kot: KOTRecord): Promise<PrintJob> {
+    const printer = this.getPrinterForStation(kot.station);
+    if (!printer) {
+      return this.noPrinterJob('KOT_TICKET', this.generateKOTText(kot), {
+        orderId: kot.orderId, orderNumber: kot.orderNumber, tokenNumber: kot.tokenNumber,
+        kotId: kot.id, kotNumber: kot.kotNumber, targetStation: kot.station
+      });
+    }
+    const job = this.queueKotJob(kot, printer);
+    return this.dispatchAndFinalize(job, printer, job.rawPayload || '');
   }
 
   /**
@@ -438,7 +365,10 @@ export class PosPrinterService {
       return PrintQueueRepository.updateJobStatus(queued.id, 'FAILED', 'No printer is configured. Add one in Restaurant Admin → Printers.') || queued;
     }
     const sourceOrder = queued.orderId ? db.orders.find((o) => o.id === queued.orderId) : undefined;
-    return this.dispatchAndFinalize(queued, printer, queued.rawPayload || queued.formattedText || '', queued.qrPayload, sourceOrder ? this.isParcelOrder(sourceOrder) : false);
+    const bytes = sourceOrder && queued.type?.startsWith('RECEIPT')
+      ? await this.receiptBytes(sourceOrder, queued.type === 'RECEIPT_58MM' ? '58mm' : printer.paperSize || '80mm')
+      : undefined;
+    return this.dispatchAndFinalize(queued, printer, queued.rawPayload || queued.formattedText || '', queued.qrPayload, false, bytes);
   }
 
   /**
@@ -451,24 +381,10 @@ export class PosPrinterService {
         orderId: order.id, orderNumber: order.orderNumber, tokenNumber: order.tokenNumber
       });
     }
-    const effectivePaperSize = printer.paperSize || '80mm';
-    const payload = this.generateReceiptText(order, effectivePaperSize);
-    const qrPayload = this.upiQrPayloadFor(order.totalAmount);
-
-    let job = PrintQueueRepository.addJob({
-      type: effectivePaperSize === '80mm' ? 'RECEIPT_80MM' : 'RECEIPT_58MM',
-      printerId: printer.id,
-      printerName: printer.name,
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      tokenNumber: order.tokenNumber,
-      rawPayload: payload,
-      qrPayload,
-      paperSize: effectivePaperSize
-    });
-
+    const effectivePaperSize = printer.paperSize || ReceiptRepository.getConfig().paperSize || '80mm';
+    let job = this.queueReceiptJob(order, printer, effectivePaperSize);
     job.isReprint = true;
-    job = { ...(await this.dispatchAndFinalize(job, printer, payload, qrPayload, this.isParcelOrder(order))), isReprint: true };
+    job = { ...(await this.dispatchAndFinalize(job, printer, job.rawPayload || '', undefined, false, await this.receiptBytes(order, effectivePaperSize))), isReprint: true };
 
     AuditRepository.log({
       action: 'RECEIPT_REPRINT',
