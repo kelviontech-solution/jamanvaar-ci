@@ -19,8 +19,9 @@ Commands marked **PowerShell** run on your PC. Commands marked **server** run af
 | Daily database | Server, `~/backups/db/daily` | Everything | 3:10 am | 30 days |
 | Server settings | Server, `~/backups/db/daily` (`config-...`) | `.env` with every password, web server and Docker settings | 3:10 am | 30 days |
 | Laptop copies | `C:\Users\Mihir Darji\JAMANVAAR-offsite-backups` | Whatever you copied | When you copy | Until you delete |
-| One restaurant | Server, shown in Super Admin | That restaurant's orders, menu, tables, settings | Hourly, daily, weekly, monthly | 48 hours, 30 days, 90 days, 1 year |
-| POS and Restaurant Admin computers | On each computer, with copies sent to the server | That computer's own data | Every 5 or 15 minutes after a change, and at shift and day close | About 2 days |
+| One restaurant | Server, shown in Super Admin | That restaurant's orders, menu, tables, settings | Daily after 3 am, weekly, monthly | 30 days, 90 days, 1 year |
+| POS and Restaurant Admin, local copy | On that computer | Everything that computer holds | Every hour, at day close, and before an app update | 48 hours. Day close: 7 days. Before update: 30 days |
+| POS and Restaurant Admin, server copy | Server | That computer's own data | Once every 24 hours, or when asked from Super Admin | 2 days. The newest is kept |
 
 Restaurant backups do **not** contain logins, billing, customer points or stock balances. Only the database backups contain everything.
 
@@ -45,6 +46,23 @@ ssh om "tail -5 ~/backups/db/backup.log"
 ```
 
 You want a recent line that says `OK`. The times in the log are UTC: add 5 hours 30 minutes. `off-site: NO` means no cloud copy.
+
+A local copy lives inside the app on that computer. If the computer dies or its browser data is cleared, the local copy goes too. To keep one elsewhere, open the backup panel on the POS or Restaurant Admin, choose **Export a local recovery file**, set a passphrase and download it. The file opens only with that passphrase, not with the server key.
+
+Sales and orders are sent to the server continuously while the computer is online. These copies are extra.
+
+## Backup emails
+
+Platform Owners and Super Admins get:
+
+| Email | When |
+| --- | --- |
+| Daily backup report, one line for each restaurant | Once a day after 8 am |
+| Backups need attention | At the next check for a critical problem. Warnings are grouped, at most hourly |
+| Backup recovery confirmed | When a problem clears |
+| Platform database job failed | When the hourly or daily database backup fails |
+
+A successful backup sends nothing.
 
 ## The key
 
@@ -278,6 +296,7 @@ If the server is lost today, everything after your last laptop copy is gone. To 
 1. Create a Cloudflare account, open R2, create a private bucket.
 2. Create an API token with Object Read & Write for that bucket only.
 3. On the server, run `nano ~/kiosk/.env` and fill the existing lines `BACKUP_S3_ENDPOINT` (`https://ACCOUNT_ID.r2.cloudflarestorage.com`), `BACKUP_S3_REGION` (`auto`), `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`.
-4. **Do not restart yet.** Follow "Switch to a cloud bucket" in [backup-recovery-operations.md](./backup-recovery-operations.md), or old backups will show as missing.
+4. Add `BACKUP_KEEP_LOCAL_MIRROR=true` to keep a second copy of new restaurant backups on the server's disk.
+5. **Do not restart yet.** Follow "Switch to a cloud bucket" in [backup-recovery-operations.md](./backup-recovery-operations.md), or old backups will show as missing.
 
 Cloudflare may ask for a payment card. Check the current free allowance and prices before you agree.
