@@ -29,6 +29,7 @@ import {
   Logger,
   NotFoundException,
   NotImplementedException,
+  OnApplicationBootstrap,
   ServiceUnavailableException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -54,7 +55,7 @@ const COMPLETE_RECOVERY_ENTITY_TYPES = new Set([
 ]);
 
 @Injectable()
-export class BackupsService {
+export class BackupsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(BackupsService.name);
 
   constructor(
@@ -64,6 +65,23 @@ export class BackupsService {
     private readonly config: ConfigService,
     private readonly realtime: RealtimeBus
   ) {}
+
+  /** ZIP exports hold readable reports and are normally removed after 15 minutes by a timer, which a crash or restart cancels. */
+  async onApplicationBootstrap() {
+    await this.removeOrphanExports().catch((err) => this.logger.warn(`Could not clear old ZIP exports: ${err instanceof Error ? err.message : err}`));
+  }
+
+  async removeOrphanExports(dir = tmpdir(), olderThanMs = 60 * 60000) {
+    let removed = 0;
+    for (const name of await fs.readdir(dir)) {
+      if (!/^jamanvaar-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.zip$/.test(name)) continue;
+      const file = join(dir, name);
+      if (Date.now() - (await fs.stat(file)).mtimeMs < olderThanMs) continue;
+      await fs.unlink(file);
+      removed++;
+    }
+    return removed;
+  }
 
   /** Some storage always works now (the server's disk when there is no S3 bucket), so this is always true. */
   get storageConfigured(): boolean {

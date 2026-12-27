@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Scheduled jobs create daily, weekly, monthly and hourly copies and restore-test them",
+    "ok": true,
+    "note": "restore tests {\"checked\":0,\"failed\":0}, alert email job {\"sent\":false,\"reason\":\"nothing new\"}",
+    "ms": 999
+  },
+  {
+    "name": "Super Admin: sign in with one-time code",
+    "ok": true,
+    "ms": 3390
+  },
+  {
+    "name": "Super Admin: recovery dashboard counts and storage status",
+    "ok": true,
+    "note": "Stored on this server's own disk. Set the BACKUP_S3_* variables for off-site copies.",
+    "ms": 542
+  },
+  {
+    "name": "Super Admin: verify and restore-test a snapshot from the page",
+    "ok": true,
+    "ms": 4636
+  },
+  {
+    "name": "Super Admin: bulk export finishes with a manifest",
+    "ok": true,
+    "note": "2/2 restaurants",
+    "ms": 261
+  },
+  {
+    "name": "Restaurant Admin: backup page shows device, daily, weekly and monthly copies",
+    "ok": true,
+    "ms": 681
+  },
+  {
+    "name": "Restaurant Admin: warns honestly while copies are only on the server",
+    "ok": true,
+    "ms": 11
+  },
+  {
+    "name": "Restaurant Admin: \"Back up this device\" uploads a new verified copy",
+    "ok": true,
+    "ms": 515
+  },
+  {
+    "name": "Restaurant Admin: \"Save extra copy\" appears in history, and the type filter works",
+    "ok": true,
+    "ms": 786
+  }
+]

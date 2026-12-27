@@ -9,7 +9,7 @@ const qrOrigin = process.env.JAMANVAAR_QA_QR_ORIGIN || 'http://localhost:5190';
 if (qrPayments) { state.simulatedGateway = true; process.env.QR_PAYMENT_CHECKOUT_MODE = process.env.JAMANVAAR_QA_QR_STANDARD === '1' ? 'STANDARD' : 'HOSTED'; }
 // Prisma eagerly reads .env at import time. Load it BEFORE sanitizing environment values.
 require('@prisma/client');
-Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: state.databaseUrl, JWT_ACCESS_SECRET: state.jwtSecret, PAYMENT_CREDENTIAL_ENCRYPTION_KEY: state.encryptionKey, PORT: String(state.port), SMTP_HOST: '', BACKUP_SCHEDULE: 'off', BACKUP_LOCAL_DIR: path.join(dir, 'backups'), QR_ORDER_BASE_URL: qrOrigin });
+Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: state.databaseUrl, JWT_ACCESS_SECRET: state.jwtSecret, PAYMENT_CREDENTIAL_ENCRYPTION_KEY: state.encryptionKey, PORT: String(state.port), SMTP_HOST: '', BACKUP_SCHEDULE: process.env.JAMANVAAR_QA_BACKUP_SCHEDULE || 'off', BACKUP_LOCAL_DIR: path.join(dir, 'backups'), QR_ORDER_BASE_URL: qrOrigin });
 for (const key of Object.keys(process.env)) if (/RAZORPAY|SMTP_|AWS_|WHATSAPP|JAMANVAAR_SERVICE_SECRET|BACKUP_S3/.test(key)) delete process.env[key];
 const nativeFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {

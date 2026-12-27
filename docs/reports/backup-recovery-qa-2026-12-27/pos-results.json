@@ -1,0 +1,69 @@
+[
+  {
+    "name": "POS: a new counter PC activates and backs itself up without anyone asking",
+    "ok": true,
+    "note": "complete SQLite copy, encrypted, verified",
+    "ms": 7882
+  },
+  {
+    "name": "POS: status is visible to the cashier",
+    "ok": true,
+    "note": "shows \"Backups verified\"",
+    "ms": 1141
+  },
+  {
+    "name": "POS: two sales reach the cloud",
+    "ok": true,
+    "ms": 5749
+  },
+  {
+    "name": "Super Admin asks this POS for a backup and gets a fresh one",
+    "ok": true,
+    "note": "after 44s",
+    "ms": 44412
+  },
+  {
+    "name": "POS: internet drops, a sale is still made, and the status says so",
+    "ok": true,
+    "ms": 4572
+  },
+  {
+    "name": "POS: when the internet returns, the sale and a new backup go up on their own",
+    "ok": true,
+    "note": "after 0s",
+    "ms": 432
+  },
+  {
+    "name": "POS: internet drops again, one more sale is made, then the computer is destroyed",
+    "ok": true,
+    "ms": 9443
+  },
+  {
+    "name": "Replacement PC: owner sign-in and a new activation key bring it into service",
+    "ok": true,
+    "note": "12s, same staff PIN works",
+    "ms": 12486
+  },
+  {
+    "name": "Replacement PC: every sale that had reached the cloud is back",
+    "ok": true,
+    "note": "3/3 orders",
+    "ms": 4504
+  },
+  {
+    "name": "Replacement PC: menu and tables are back, and it can sell",
+    "ok": true,
+    "ms": 3947
+  },
+  {
+    "name": "Replacement PC: starts protecting itself",
+    "ok": true,
+    "ms": 86
+  },
+  {
+    "name": "KNOWN LIMIT: the sale made offline just before the power cut is gone, it had never left PC1",
+    "ok": true,
+    "note": "3 of 4 sales survive",
+    "ms": 132
+  }
+]

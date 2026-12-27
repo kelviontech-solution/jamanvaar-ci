@@ -9,6 +9,7 @@ import { WhatsAppOutboundWebhookService } from '../whatsapp-outbound/whatsapp-ou
 import { RestaurantPayoutsService } from '../payments/restaurant-payouts.service';
 import { DigestService } from '../digest/digest.service';
 import { RestaurantDigestService } from '../digest/restaurant-digest.service';
+import { BackupAlertService } from '../digest/backup-alert.service';
 import { SupportTicketsService } from '../support-tickets/support-tickets.service';
 
 export interface JobDefinition {
@@ -51,7 +52,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly payouts: RestaurantPayoutsService,
     private readonly digest: DigestService,
     private readonly restaurantDigest: RestaurantDigestService,
-    private readonly tickets: SupportTicketsService
+    private readonly tickets: SupportTicketsService,
+    private readonly backupAlerts: BackupAlertService
   ) {}
 
   get schedulerEnabled(): boolean {
@@ -77,6 +79,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       { name: 'backup-restore-test', description: 'Weekly rollback test of verified scheduled snapshots, up to three restaurants per run', run: () => this.backups.testDue() },
       { name: 'backup-integrity-check', description: 'Verify the SHA256 checksum of every UNVERIFIED backup (up to 50 per run) instead of leaving that to a manual click', run: () => this.backups.verifyDueBackups() as unknown as Promise<Record<string, unknown>> },
       { name: 'notifications', description: 'Announce what needs attention (expiring subscriptions, failed backups, overdue invoices, offline terminals…) to the team, once each', run: async () => this.notifications.scan(await this.backups.health().catch(()=>undefined)) as unknown as Promise<Record<string, unknown>> },
+      { name: 'backup-alert-email', description: 'Email the Platform Owner/Super Admins new backup problems found by the notifications job, at most once an hour', run: () => this.backupAlerts.sendDue() },
       // Last-resort safety net -- the fast 20s interval inside WhatsAppOutboundWebhookService
       // itself handles near-real-time retries; this only matters if that interval ever dies.
       { name: 'whatsapp-outbound-webhook-retry', description: 'Retry any WhatsApp connector outbound webhook deliveries still pending after backoff', run: () => this.whatsappOutbound.retryDue() },
