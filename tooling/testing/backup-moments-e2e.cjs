@@ -20,9 +20,9 @@ const before = () => sql(`select "storageKey" k, "verificationStatus" v, "create
 async function pos() {
   if (!/_browser_test_\d+$/.test(q.state.databaseName)) throw Error('not the disposable test database');
   await sql(`update "Device" set status='REVOKED' where "restaurantId"=$1 and type='POS' and status='ACTIVE' and id<>$2`, [A.id, q.state.posActivation?.device?.id ?? '00000000-0000-0000-0000-000000000000']);
-  // Computers "destroyed" by earlier runs left their cash shifts open, and one open shift anywhere blocks the branch's day close
-  // (a real product problem, see BACKUP_DR_DELIVERY_REPORT_2026-12-27.md). Close them in the disposable database first.
+  // Exactly one register of a "dead" computer is left open, so the day close has to deal with it.
   await sql(`update "SyncedEntity" set payload = payload || '{"status":"CLOSED","closingCash":0}'::jsonb where "restaurantId"=$1 and "entityType"='SHIFT' and payload->>'status'='OPEN'`, [A.id]);
+  const [dead] = await sql(`update "SyncedEntity" set payload = payload || '{"status":"OPEN"}'::jsonb where id=(select id from "SyncedEntity" where "restaurantId"=$1 and "entityType"='SHIFT' and payload->>'cashierName'='QA Cashier' order by payload->>'openedAt' desc limit 1) returning "externalId" id`, [A.id]);
   const pc = await L.computer('moments', 5175); const p = pc.page;
   try {
     const id = await L.activatePos(p, await L.platformToken()); await p.waitForTimeout(3000); await L.unlock(p, 'Manager');
@@ -41,7 +41,9 @@ async function pos() {
     await step('Day close with no internet: the day closes, and the backup goes up when the internet returns', async () => {
       await pc.ctx.setOffline(true); await p.waitForTimeout(800); const n = (await device(id)).length;
       await p.getByRole('button', { name: /DAY OPEN/ }).first().click(); await p.getByRole('button', { name: /Close Business Day/ }).first().click();
-      await p.getByRole('button', { name: /^Step 2/ }).last().click(); await q.snap(p, 'pos-day-close-checklist');
+await p.getByRole('button', { name: /^Step 2/ }).last().click(); expect(await p.getByRole('button', { name: /^Step 3/ }).last().isDisabled()).toBe(true);
+      await p.getByRole('button', { name: 'That computer cannot be used' }).click(); await p.getByLabel('Cash counted in that drawer').fill('0'); await p.getByLabel('What happened to that computer').fill('Browser test: destroyed');
+      await q.snap(p, 'pos-day-close-dead-register'); await p.getByRole('button', { name: 'Close this register' }).click();
       for (const s of [3]) await p.getByRole('button', { name: new RegExp(`^(Next: )?Step ${s}`) }).last().click();
       await p.getByLabel('Counted cash').fill('0');
       for (const s of [4, 5]) await p.getByRole('button', { name: new RegExp(`^(Next: )?Step ${s}`) }).last().click();
@@ -53,9 +55,11 @@ async function pos() {
       const last = (await device(id)).at(-1); expect(last.v).toBe('VERIFIED');
       expect(contents(last.k)).toMatch(/closedAt/); return `${((Date.now() - t) / 1000).toFixed(1)}s after reconnecting`;
     });
-    const printer = pc.errors.filter((e) => /reading 'id'/.test(e)).length;
-    if (printer) console.log(`BUG closing a shift with no printer set up throws after the shift is closed (${printer} error events)`);
-    expect(pc.errors.length - printer).toBe(0);
+    await step('The dead computer\'s register is closed in the cloud too, with the reason', async () => {
+      const read = async () => (await sql(`select payload->>'status' s, payload->>'notes' n from "SyncedEntity" where "externalId"=$1 and "restaurantId"=$2`, [dead.id, A.id]))[0];
+      await expect.poll(async () => (await read()).s, { timeout: 40000 }).toBe('CLOSED'); expect((await read()).n).toContain('Browser test: destroyed');
+    });
+    expect(pc.errors).toEqual([]);
   } finally { await pc.ctx.close().catch(() => {}); }
 }
 

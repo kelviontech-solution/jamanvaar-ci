@@ -1,7 +1,7 @@
 import {requestDeviceBackup} from '@jamanvaar/sync';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState, useEffect, useReducer} from 'react';
-import { BusinessDay } from '@jamanvaar/types';
+import { BusinessDay, ShiftRecord } from '@jamanvaar/types';
 import { db, BusinessDayAccountingService, BusinessDaySummary, ShiftRepository, BusinessDayRepository } from '@jamanvaar/database';
 import { BusinessDayService } from '@jamanvaar/business';
 import { lanMeshSync } from '@jamanvaar/sync';
@@ -36,11 +36,14 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
   const [closedResult, setClosedResult] = useState<{ closedDay: BusinessDay; newDay: BusinessDay } | null>(null);
   const currentUser = usePosStore((s) => s.currentUser);
   const requestManagerOverride = usePosStore((s) => s.requestManagerOverride);
+  const posTerminalId = usePosStore((s) => s.posTerminalId);
+  // The register of a computer that broke: nobody can count it on its own screen, and one open register blocks the branch's day close.
+  const [otherRegister, setOtherRegister] = useState<{ shiftId: string; cash: string; reason: string } | null>(null);
   const [, refreshRegisters] = useReducer(n => n + 1, 0);
   useEffect(() => db.subscribe(refreshRegisters), []);
   useEffect(() => {
     if (!isOpen) return;
-    setStep(1);setActualCashInput('');setVarianceReason('');setErrorMsg(null);setClosedResult(null);
+    setStep(1);setActualCashInput('');setVarianceReason('');setErrorMsg(null);setClosedResult(null);setOtherRegister(null);
   }, [isOpen, businessDay.id]);
 
   // Escape closes this dialog like any other in the app, not just its own Close button.
@@ -68,6 +71,20 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
   const dayShifts = db.shifts.filter(s => BusinessDayService.shiftBelongsToDay(s, businessDay));
   const openRegisters = dayShifts.filter(s => s.status === 'OPEN');
   const registersNeedCounting = openRegisters.length > 0 && (dayShifts.length > 1 || openRegisters.some(shift => ShiftRepository.getShiftOrders(shift).some(order => !BusinessDayRepository.orderBelongsToBusinessDay(order, businessDay))));
+
+  const otherCash = otherRegister && otherRegister.cash.trim() !== '' ? Number(otherRegister.cash) : NaN;
+  const otherRegisterReady = Number.isFinite(otherCash) && otherCash >= 0 && !!otherRegister?.reason.trim();
+  const closeOtherRegister = (shift: ShiftRecord) => {
+    if (!otherRegister || !otherRegisterReady) return;
+    const reason = otherRegister.reason.trim();
+    const finish = (manager: string) => {
+      ShiftRepository.closeShift(shift.id, otherCash, `Closed from another register by ${manager}, its computer cannot be used: ${reason}`, manager);
+      requestDeviceBackup();
+      setOtherRegister(null);
+    };
+    if (isManagerOrAboveRole(currentUser)) finish(closedByName);
+    else requestManagerOverride('CLOSE_DAY', 'Close another register', `${shift.cashierName}'s register, counted ${formatINR(otherCash)}. ${reason}`, finish);
+  };
 
   const handleFinalizeClose = () => {
     if (!cashCountValid) { setErrorMsg('Enter the cash you counted, including 0 for an empty drawer.'); return; }
@@ -296,7 +313,20 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
               <section className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3">
                 <h3 className="font-bold text-jaman-navy">Register close checklist</h3>
                 {!dayShifts.length && <p className="text-sm text-slate-600">No register shifts were opened for this day.</p>}
-                {dayShifts.map(shift => <div key={shift.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span><strong>{shift.cashierName}</strong><span className="block text-xs text-slate-500">{shift.posId}</span></span><span>{shift.status === 'OPEN' ? 'Count and close this till' : `Closed · counted ${formatINR(shift.closingCash ?? 0)}`}</span></div>)}
+                {dayShifts.map(shift => <div key={shift.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span><strong>{shift.cashierName}</strong><span className="block text-xs text-slate-500">{shift.posId}</span></span><span>{shift.status === 'OPEN' ? 'Count and close this till' : `Closed · counted ${formatINR(shift.closingCash ?? 0)}`}</span>
+                  {shift.status === 'OPEN' && shift.posId !== posTerminalId && (otherRegister?.shiftId === shift.id
+                    ? <div className="w-full space-y-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs">
+                        <p className="text-amber-900">Only if that computer is broken or gone. If it still works, close the register there. Count its cash drawer by hand.</p>
+                        <p className="font-bold">Expected in that drawer: {formatINR(ShiftRepository.getShiftMetrics(shift, db.orders).expectedCash)}</p>
+                        <input type="number" min={0} aria-label="Cash counted in that drawer" placeholder="Cash counted in that drawer" value={otherRegister.cash} onChange={e => setOtherRegister({ ...otherRegister, cash: e.target.value })} className="w-full border rounded-xl px-3 py-2 bg-white" />
+                        <input type="text" aria-label="What happened to that computer" placeholder="What happened to that computer" value={otherRegister.reason} onChange={e => setOtherRegister({ ...otherRegister, reason: e.target.value })} className="w-full border rounded-xl px-3 py-2 bg-white" />
+                        <div className="flex gap-2">
+                          <button type="button" disabled={!otherRegisterReady} onClick={() => closeOtherRegister(shift)} className="min-h-11 px-4 rounded-xl bg-rose-600 disabled:opacity-50 text-white font-bold">Close this register</button>
+                          <button type="button" onClick={() => setOtherRegister(null)} className="min-h-11 px-4 rounded-xl font-bold text-slate-600">Cancel</button>
+                        </div>
+                      </div>
+                    : <button type="button" onClick={() => setOtherRegister({ shiftId: shift.id, cash: '', reason: '' })} className="w-full min-h-11 text-left text-xs font-bold text-rose-700 underline">That computer cannot be used</button>)}
+                </div>)}
                 {registersNeedCounting && <p role="alert" className="text-sm text-amber-900">Each register needs its own cash count before you close the branch day.</p>}
                 <button type="button" className="min-h-11 px-4 rounded-xl bg-jaman-navy text-white font-bold text-sm" onClick={() => {onClose();usePosStore.getState().setActiveTab('SHIFTS');}}>Open register shifts</button>
               </section>

@@ -72,8 +72,8 @@ Estimated storage is under 1 GB. Cloudflare R2 includes 10 GB a month free, so t
 5. A dead computer counts towards the plan's device limit until it is revoked.
 6. `AuditLog` and `PlatformNotification` have no row-level security. Only application filters protect them.
 7. Super Admin invitation emails link to `localhost`, because `PLATFORM_FRONTEND_URL` is not set.
-8. **A dead POS can stop the branch closing its day.** Its cash shift stays open, day close needs every shift counted, and the shift screen only shows the current computer's own shift. Open.
-9. Closing a shift on a POS with no printer set up throws an error after the shift is closed, so the dialog stays open without a confirmation (`PosShiftAndCashView.tsx`, `finalizeShift`). Open.
+8. **A dead POS can stop the branch closing its day.** Its cash shift stayed open, day close needs every shift counted, and the shift screen only shows the current computer's own shift. Fixed: a manager can close it from another POS with a counted amount and a reason.
+9. Closing a shift on a POS with no printer set up throws an error after the shift is closed, so the dialog stayed open without a confirmation. Fixed.
 10. Kiosk welcome videos (commit `0fef5fbc`): the new table has no row-level security, unlike `MenuImage`. The proxy accepts 25 MB per request, so videos above about 18 MB will fail although the app allows 40 MB. Videos are stored in the database, so every daily dump carries them. Open.
 11. The same commit let a restaurant use a welcome design it has no access to. Fixed and live.
 

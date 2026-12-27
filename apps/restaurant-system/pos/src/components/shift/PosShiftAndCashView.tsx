@@ -247,7 +247,7 @@ export const PosShiftAndCashView: React.FC = () => {
 
     requestDeviceBackup();
     // Spool Shift Closing Summary to Report Printer
-    const printer = PosPrinterService.getPrinterForRole('REPORT');
+    const printer: ReturnType<typeof PosPrinterService.getPrinterForRole> | undefined = PosPrinterService.getPrinterForRole('REPORT');
     const rawPayload = `
 ========================================
              JAMANVAAR POS
@@ -275,7 +275,8 @@ CARD SALES:        Rs. ${shiftCardSales}
 ========================================
     `.trim();
 
-    PrintQueueRepository.addJob({
+    // A counter without any printer still has to finish closing: the shift is already closed at this point.
+    if (printer) PrintQueueRepository.addJob({
       type: 'SHIFT_REPORT',
       printerId: printer.id,
       printerName: printer.name,
@@ -285,7 +286,7 @@ CARD SALES:        Rs. ${shiftCardSales}
 
     setCloseShiftModalOpen(false);
     setRefreshKey((k) => k + 1);
-    showToast(`Shift closed successfully. Closing report sent to ${printer.name}`);
+    showToast(printer ? `Shift closed successfully. Closing report sent to ${printer.name}` : 'Shift closed successfully. No printer is set up, so no report was printed.');
   };
 
   const handlePrintShiftTicket = (shift: ShiftRecord) => {
