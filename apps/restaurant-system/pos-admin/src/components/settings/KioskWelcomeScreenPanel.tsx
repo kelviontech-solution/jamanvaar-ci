@@ -118,7 +118,10 @@ export function KioskWelcomeScreenPanel({ kiosks, showToast }: { kiosks: CloudKi
       draftGuard.clear(); setDirty(false); setDraft(welcomePresentation(WelcomeScreenSettingsRepository.getSettings(), scope === 'branch' ? undefined : scope));
       setMessage(failures ? 'Published to the server. Some kiosk sync requests could not be queued; connected kiosks still receive configuration through normal sync.' : 'Welcome screen published. Waiting for kiosk acknowledgements; offline kiosks receive it when they reconnect.');
       showToast('Welcome screen updated');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not publish the welcome screen. Your changes remain available to retry.'); }
+    } catch (error) {
+      const text = error instanceof Error ? error.message : 'Could not publish the welcome screen. Your changes remain available to retry.';
+      setMessage(text); showToast(text);
+    }
     finally { setBusy(false); }
   }
   // #11: deviceOverrides already let one kiosk run its own tested design while the rest follow
@@ -153,7 +156,10 @@ export function KioskWelcomeScreenPanel({ kiosks, showToast }: { kiosks: CloudKi
       await chooseScope('branch');
       setMessage(failures ? 'Rolled out to the branch. Some kiosk sync requests could not be queued; connected kiosks still receive configuration through normal sync.' : `Rolled out to all ${targets.length} kiosk(s) in this branch.`);
       showToast('Welcome screen rolled out to the branch');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not roll out to the branch. The tested kiosk design is unchanged.'); }
+    } catch (error) {
+      const text = error instanceof Error ? error.message : 'Could not roll out to the branch. The tested kiosk design is unchanged.';
+      setMessage(text); showToast(text);
+    }
     finally { setBusy(false); }
   }
   async function upload(file?: File) {
@@ -189,8 +195,12 @@ export function KioskWelcomeScreenPanel({ kiosks, showToast }: { kiosks: CloudKi
       setCustom(current => replaceId ? current.map(b => b.id === replaceId ? background : b) : [...current, background]);
       if(uploadTarget==='LANGUAGE')update({languageBackgroundMode:'CUSTOM',languageBackground:{...draft.languageBackground,backgroundId:id,backgroundImageUrl:undefined,backgroundLandscapeImageUrl:undefined}});
       else update({ backgroundId: id, backgroundMediaType: isVideo ? 'VIDEO' : undefined, backgroundImageUrl: undefined, backgroundLandscapeImageUrl: undefined });
-      setMessage(warning || (isVideo ? 'Custom video uploaded. Preview it, then apply to save and publish.' : 'Custom background optimized. Preview it, then apply to save and publish.'));
-    } catch (error) { setMessage(error instanceof Error ? error.message : `Could not upload this ${isVideo ? 'video' : 'image'}.`); }
+      const successText = warning || (isVideo ? 'Custom video uploaded. Preview it, then apply to save and publish.' : 'Custom background optimized. Preview it, then apply to save and publish.');
+      setMessage(successText); showToast(isVideo ? 'Video uploaded' : 'Background uploaded');
+    } catch (error) {
+      const text = error instanceof Error ? error.message : `Could not upload this ${isVideo ? 'video' : 'image'}.`;
+      setMessage(text); showToast(text);
+    }
     finally { setBusy(false); setReplaceId(null); if (uploadInput.current) uploadInput.current.value = ''; }
   }
   return <div className="space-y-6" data-testid="kiosk-welcome-manager" aria-busy={busy}>

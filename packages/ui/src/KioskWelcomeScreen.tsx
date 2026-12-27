@@ -92,6 +92,7 @@ export function KioskWelcomeScreen({
           data-testid="welcome-background-video"
           key={video}
           src={video}
+          poster={image || fallback}
           autoPlay
           muted
           loop
