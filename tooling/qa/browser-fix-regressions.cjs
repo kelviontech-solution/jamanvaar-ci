@@ -107,7 +107,7 @@ async function main() {
   const stockName = 'QA Fix Cheese ' + Date.now();
   await a.getByRole('button', { name: 'Inventory & Recipes', exact: true }).click();
   await q.test(a, 'B008/B007: created inventory appears immediately and master persists in cloud', async () => {
-    await a.getByRole('button', { name: 'Add Stock Item', exact: true }).click();
+    await a.getByRole('button', { name: 'Add Ingredient', exact: true }).first().click();
     await a.getByPlaceholder('e.g. Fresh Malai Paneer').fill(stockName); await a.getByPlaceholder('e.g. RAW-PAN-01').fill('QAFIX-' + Date.now());
     const inputs = a.locator('form input[type=number]'); for (const [i, value] of ['10','2','3','100'].entries()) await inputs.nth(i).fill(value);
     await a.getByRole('button', { name: 'Create Inventory Item', exact: true }).click(); await q.expect(a.getByText(stockName, { exact: true })).toBeVisible();

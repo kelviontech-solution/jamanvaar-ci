@@ -22,6 +22,16 @@ export const PosGuestCard: React.FC = () => {
       {g.favourites.length > 0 && <p>Usually orders: {g.favourites.join(', ')}</p>}
       {g.dietary.length > 0 && <p className="font-bold text-emerald-800">Diet: {g.dietary.join(', ')}</p>}
       {g.notes && <p className="italic">Note: {g.notes}</p>}
+      {g.followups.map((f, i) => (
+        <p key={i} className="font-bold text-violet-800" data-testid="pos-guest-followup">
+          Office note ({new Date(f.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{f.by ? `, ${f.by}` : ''}): {f.note}
+        </p>
+      ))}
+      {g.coupons.length > 0 && (
+        <p className="font-bold text-emerald-800" data-testid="pos-guest-coupons-hint">
+          Coupon{g.coupons.length === 1 ? '' : 's'} for this guest: {g.coupons.map((c) => `${c.code} (${c.off})`).join(', ')}. Use Discount, then tap the coupon.
+        </p>
+      )}
       {g.openComplaints > 0 && <p className="font-bold text-rose-700">{g.openComplaints} open complaint{g.openComplaints === 1 ? '' : 's'}: check with the manager</p>}
       {g.houseAccountDue > 0 && <p className="font-bold text-amber-800">House Account due: {formatINR(g.houseAccountDue)}</p>}
       {g.expiringSoon > 0 && <p className="text-amber-800">{g.expiringSoon} points expire within 30 days</p>}

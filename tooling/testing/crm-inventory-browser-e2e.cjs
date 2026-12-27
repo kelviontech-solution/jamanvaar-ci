@@ -21,7 +21,7 @@ async function go(a, path) { await a.goto(`${ADMIN}/${path}`, { waitUntil: 'domc
 async function tab(a, label) { await a.getByRole('tab', { name: label }).click(); await a.waitForTimeout(800); }
 async function createItem(a, name, extra = {}) {
   await go(a, 'inventory');
-  await a.getByRole('button', { name: /Add Stock Item/ }).first().click();
+  await a.getByRole('button', { name: /Add Ingredient/ }).first().click();
   const dlg = a.getByRole('dialog');
   await dlg.getByPlaceholder('e.g. Fresh Malai Paneer').fill(name);
   await dlg.locator('input[type=number]').first().fill('0');
@@ -154,9 +154,8 @@ async function main() {
     q.expect(await a.getByTestId('customer-privacy').isVisible()).toBe(true);
     await a.getByTestId('house-account').getByLabel('Credit limit').fill('5000');
     await a.getByTestId('house-account').getByRole('button', { name: 'Save limit' }).click();
-    await a.waitForTimeout(400);
+    q.expect(await seeText(a, /Credit limit saved/)).toContain('Credit limit saved');
     await q.snap(a, 'crm-after-save-limit');
-    q.expect(await toastText(a)).toContain('Credit limit saved');
     customerPhone = (await a.locator('[role=dialog], .fixed').getByText(/\+?\d[\d ]{8,}/).first().innerText().catch(() => '')).replace(/\D/g, '').slice(-10) || null;
   });
   await q.snap(a, 'crm-customer-profile');

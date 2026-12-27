@@ -12,7 +12,7 @@ import { KioskWelcomeScreenPanel } from './components/settings/KioskWelcomeScree
 import { SettingsScopeNotice } from './components/settings/SettingsScopeNotice';
 import { KioskComboPanel } from './components/settings/KioskComboPanel';
 import React, { useEffect, useState, useMemo } from 'react';
-import { AuditRepository, CouponRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository, OrderRepository, isPaidTableAwaitingRelease } from '@jamanvaar/database';
+import { AuditRepository, CouponRepository, CustomerRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository, OrderRepository, isPaidTableAwaitingRelease } from '@jamanvaar/database';
 import { NetworkStatusService } from '@jamanvaar/api';
 import { ImageCache, collectMenuImageUrls } from '@jamanvaar/utils';
 import { PosAdminLoginScreen } from './components/auth/PosAdminLoginScreen';
@@ -148,6 +148,8 @@ export default function PosAdminApp() {
   const [newCouponValue, setNewCouponValue] = useState<number>(50);
   const [newCouponMin, setNewCouponMin] = useState<number>(200);
   const [newCouponUsageLimit, setNewCouponUsageLimit] = useState('');
+  const [newCouponType, setNewCouponType] = useState<'FLAT' | 'PERCENTAGE'>('FLAT');
+  const [newCouponPhone, setNewCouponPhone] = useState('');
   // Whether QR Ordering is in this restaurant's plan, as the server says (cached for a week offline).
   const qr = useQrEntitlement();
   const qrKnown = qr.state.status === 'ready';
@@ -539,15 +541,31 @@ export default function PosAdminApp() {
   const handleCreateCoupon = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCouponCode) return;
+    if (db.coupons.some((c) => c.code.toUpperCase() === newCouponCode.toUpperCase())) {
+      showToast(`A coupon called ${newCouponCode.toUpperCase()} already exists. Choose another code.`);
+      return;
+    }
+    if (newCouponType === 'PERCENTAGE' && (newCouponValue <= 0 || newCouponValue > 100)) {
+      showToast('A percentage coupon must be between 1% and 100%.');
+      return;
+    }
+    const forPhone = newCouponPhone.replace(/\D/g, '').slice(-10);
+    if (newCouponPhone.trim() && forPhone.length !== 10) {
+      showToast('Enter the customer\'s 10-digit mobile number, or leave it blank for everyone.');
+      return;
+    }
+    const forGuest = forPhone ? CustomerRepository.getByPhone(forPhone) : undefined;
 
     const usageLimit = newCouponUsageLimit.trim() ? Number(newCouponUsageLimit) : undefined;
+    const off = newCouponType === 'PERCENTAGE' ? `${newCouponValue}% off` : `₹${newCouponValue} off`;
     const cpn: Coupon = {
       id: `cpn-${Date.now()}`,
       code: newCouponCode.toUpperCase(),
-      description: `Get ₹${newCouponValue} discount on orders above ₹${newCouponMin}`,
-      discountType: 'FLAT',
+      description: `${off} on orders above ₹${newCouponMin}${forPhone ? ` · only for ${forGuest?.name || forPhone}` : ''}`,
+      discountType: newCouponType,
       discountValue: Number(newCouponValue),
       minOrderValue: Number(newCouponMin),
+      ...(forPhone ? { customerPhone: forPhone } : {}),
       validFrom: new Date().toISOString(),
       validUntil: '2027-12-31T23:59:59Z',
       usageCount: 0,
@@ -570,6 +588,8 @@ export default function PosAdminApp() {
     setNewCouponValue(50);
     setNewCouponMin(200);
     setNewCouponUsageLimit('');
+    setNewCouponType('FLAT');
+    setNewCouponPhone('');
   };
 
   // Synchronized Data Sources
@@ -1117,8 +1137,13 @@ export default function PosAdminApp() {
                     <div key={c.id} className="bg-white rounded-2xl p-6 border border-jaman-border shadow-sm flex flex-col justify-between">
                       <div>
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-lg font-bold text-brand bg-brand/10 px-3 py-1 rounded-xl border border-brand/20">
-                            {c.code}
+                          <span className="flex items-center gap-2">
+                            <span className="font-mono text-lg font-bold text-brand bg-brand/10 px-3 py-1 rounded-xl border border-brand/20">
+                              {c.code}
+                            </span>
+                            <button type="button" aria-label={`Copy coupon code ${c.code}`} onClick={() => { void navigator.clipboard?.writeText(c.code).then(() => showToast(`Copied ${c.code}`), () => showToast(`Could not copy. The code is ${c.code}`)); }} className="text-xs font-bold text-jaman-navy border border-jaman-border rounded-lg px-2 py-1 hover:bg-jaman-ivory">
+                              Copy
+                            </button>
                           </span>
                           <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
                             ACTIVE
@@ -1127,6 +1152,7 @@ export default function PosAdminApp() {
                         <p className="text-sm font-semibold text-jaman-navy mt-3">{c.description}</p>
                         <div className="text-xs text-[#64748B] mt-2 space-y-1">
                           <div>Min Order Value: ₹{c.minOrderValue}</div>
+                          {c.customerPhone && <div className="font-bold text-violet-700">Only for {CustomerRepository.getByPhone(c.customerPhone)?.name || 'customer'} ({c.customerPhone})</div>}
                           <div>Times Used: {c.usageCount}{c.usageLimit ? ` / ${c.usageLimit}` : ' (unlimited)'}</div>
                         </div>
                       </div>
@@ -1451,11 +1477,17 @@ export default function PosAdminApp() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Discount Amount (₹)</label>
+                <div className="flex gap-1 mb-1" role="group" aria-label="Discount type">
+                  <button type="button" onClick={() => setNewCouponType('FLAT')} aria-pressed={newCouponType === 'FLAT'} className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${newCouponType === 'FLAT' ? 'bg-jaman-navy text-white border-jaman-navy' : 'border-jaman-border text-slate-600'}`}>₹ off</button>
+                  <button type="button" onClick={() => setNewCouponType('PERCENTAGE')} aria-pressed={newCouponType === 'PERCENTAGE'} className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${newCouponType === 'PERCENTAGE' ? 'bg-jaman-navy text-white border-jaman-navy' : 'border-jaman-border text-slate-600'}`}>% off</button>
+                </div>
+                <label htmlFor="coupon-value" className="block text-xs font-bold text-slate-600 mb-1">{newCouponType === 'PERCENTAGE' ? 'Discount (%)' : 'Discount Amount (₹)'}</label>
                 <input
+                  id="coupon-value"
                   type="number"
                   required
-                  min={5}
+                  min={1}
+                  max={newCouponType === 'PERCENTAGE' ? 100 : undefined}
                   value={newCouponValue}
                   onChange={(e) => setNewCouponValue(Number(e.target.value))}
                   className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
@@ -1484,6 +1516,21 @@ export default function PosAdminApp() {
                 placeholder="Blank = unlimited"
                 className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
               />
+            </div>
+
+            <div>
+              <label htmlFor="coupon-for-phone" className="block text-xs font-bold text-slate-600 mb-1">Only for one customer (mobile number, optional)</label>
+              <input
+                id="coupon-for-phone"
+                type="tel"
+                value={newCouponPhone}
+                onChange={(e) => setNewCouponPhone(e.target.value)}
+                placeholder="Blank = any customer can use it"
+                className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
+              />
+              {newCouponPhone.replace(/\D/g, '').length >= 10 && (
+                <p className="text-xs text-slate-500 mt-1">{CustomerRepository.getByPhone(newCouponPhone.replace(/\D/g, '').slice(-10))?.name ? `For ${CustomerRepository.getByPhone(newCouponPhone.replace(/\D/g, '').slice(-10))?.name}. It shows on their card at the counter.` : 'No customer with this number yet. The coupon still works once they are added.'}</p>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">

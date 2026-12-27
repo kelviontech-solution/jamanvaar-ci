@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { usePosStore, isManagerOrAboveRole, isHighDiscount } from '../../store/posStore';
 import { formatINR } from '@jamanvaar/utils';
 import { sound, ModalBackdrop } from '@jamanvaar/ui';
-import { db } from '@jamanvaar/database';
+import { db, CouponRepository } from '@jamanvaar/database';
 import { calculateCart } from '@jamanvaar/business';
 import { X, Percent, IndianRupee, Tag, CheckCircle2, AlertCircle, Trash2, Layers, FileText } from 'lucide-react';
 
@@ -36,7 +36,8 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
     applyDiscount,
     applyDiscountUnchecked,
     removeDiscount,
-    requestManagerOverride
+    requestManagerOverride,
+    selectedCustomer
   } = usePosStore();
 
   const [scope, setScope] = useState<'BILL' | 'ITEMS'>('BILL');
@@ -48,11 +49,13 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [itemDiscountValues, setItemDiscountValues] = useState<Record<string, number>>({});
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [couponNote, setCouponNote] = useState<string>('');
 
   // Load existing cart discount state upon opening
   useEffect(() => {
     if (isOpen) {
       setErrorMessage('');
+      setCouponNote('');
       setScope(currentScope || 'BILL');
 
       if (billDiscountPercent > 0) {
@@ -111,8 +114,27 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
     return { rawSubtotal, calculatedDiscount: priced.discountAmount, taxable: Number(Math.max(0, priced.subtotal - priced.discountAmount).toFixed(2)), totalTax: priced.taxAmount, totalPayable: priced.totalPayable, roundOff: priced.roundOffAmount };
   }, [cart.items, scope, discountType, discountValue, selectedItemIds]);
 
-  const handleApply = () => {
+  const handleApply = () => applyWith({ type: discountType, valueText: discountValue, scope, reasonText: reason === 'Other' ? (customReason.trim() || 'Other Discount') : reason, code: discountCode.trim() });
+
+  /**
+   * A coupon the owner made: the code alone decides the discount (no typing the amount), for the whole bill. A big one still
+   * needs a manager's PIN, like any other big discount, so the cloud accepts the bill.
+   */
+  const handleApplyCoupon = (code = discountCode) => {
     setErrorMessage('');
+    setCouponNote('');
+    const check = CouponRepository.checkForBill(code, preview.rawSubtotal, selectedCustomer?.phone);
+    if (!check.ok) { setErrorMessage(check.message); return; }
+    const c = check.coupon;
+    const asPercent = c.discountType === 'PERCENTAGE' && !c.maxDiscountAmount;
+    setDiscountCode(c.code);
+    setCouponNote(check.message);
+    applyWith({ type: asPercent ? 'PERCENTAGE' : 'FIXED', valueText: String(asPercent ? c.discountValue : check.discountAmount), scope: 'BILL', reasonText: `Coupon ${c.code}${c.description ? ` (${c.description})` : ''}`, code: c.code });
+  };
+
+  const applyWith = (opts: { type: 'PERCENTAGE' | 'FIXED'; valueText: string; scope: 'BILL' | 'ITEMS'; reasonText: string; code: string }) => {
+    setErrorMessage('');
+    const { type: discountType, valueText: discountValue, scope } = opts;
     const numVal = Number(discountValue);
 
     if (!discountValue.trim() || !Number.isFinite(numVal) || numVal <= 0) {
@@ -130,7 +152,7 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
       return;
     }
 
-    const finalReason = reason === 'Other' ? (customReason.trim() || 'Other Discount') : reason;
+    const finalReason = opts.reasonText;
 
     // Manager-approval threshold (SEC-013): same rule the store itself now enforces
     // at the actual mutation boundary — checked here too only so the PIN prompt
@@ -159,7 +181,7 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
             type: discountType,
             value: numVal,
             reason: `${finalReason} (Approved by ${managerName})`,
-            code: discountCode.trim() || undefined,
+            code: opts.code || undefined,
             itemIds: scope === 'ITEMS' ? selectedItemIds : undefined
           });
           sound.play('success');
@@ -174,7 +196,7 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
       type: discountType,
       value: numVal,
       reason: finalReason,
-      code: discountCode.trim() || undefined,
+      code: opts.code || undefined,
       itemIds: scope === 'ITEMS' ? selectedItemIds : undefined
     });
 
@@ -402,16 +424,34 @@ export const PosDiscountModal: React.FC<PosDiscountModalProps> = ({ isOpen, onCl
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
-                Discount / Coupon Code (Optional):
+              <label htmlFor="pos-coupon-code" className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+                Coupon code
               </label>
-              <input
-                type="text"
-                value={discountCode}
-                onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
-                placeholder="e.g. VIP20, FESTIVAL"
-                className="w-full h-11 px-3 rounded-2xl border border-jaman-border bg-white text-xs font-mono font-bold text-jaman-navy uppercase outline-none"
-              />
+              <div className="flex gap-2">
+                <input
+                  id="pos-coupon-code"
+                  type="text"
+                  value={discountCode}
+                  onChange={(e) => { setDiscountCode(e.target.value.toUpperCase()); setCouponNote(''); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleApplyCoupon(); } }}
+                  placeholder="e.g. VIP20"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-2xl border border-jaman-border bg-white text-xs font-mono font-bold text-jaman-navy uppercase outline-none"
+                />
+                <button type="button" onClick={() => handleApplyCoupon()} className="h-11 px-4 rounded-2xl bg-jaman-navy text-white text-xs font-black shrink-0">
+                  Apply coupon
+                </button>
+              </div>
+              {selectedCustomer && CouponRepository.forCustomer(selectedCustomer.phone).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" data-testid="pos-guest-coupons">
+                  <span className="text-[11px] font-bold text-slate-500">{selectedCustomer.name || 'This guest'}'s coupons:</span>
+                  {CouponRepository.forCustomer(selectedCustomer.phone).map((c) => (
+                    <button key={c.id} type="button" onClick={() => handleApplyCoupon(c.code)} className="px-2.5 py-1 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px] font-mono font-black">
+                      {c.code} · {c.discountType === 'PERCENTAGE' ? `${c.discountValue}%` : formatINR(c.discountValue)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {couponNote && <p className="text-[11px] font-bold text-emerald-700">{couponNote}</p>}
             </div>
           </div>
 

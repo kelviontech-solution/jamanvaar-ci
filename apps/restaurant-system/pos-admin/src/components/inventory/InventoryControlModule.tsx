@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { InventoryControl, InventoryRepository, StaffRepository, DEFAULT_ADJUSTMENT_APPROVAL_LIMIT, convertQuantity } from '@jamanvaar/database';
+import { InventoryControl, InventoryRepository, StaffRepository, DEFAULT_ADJUSTMENT_APPROVAL_LIMIT, DEFAULT_TOLERANCE_PERCENT, convertQuantity } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
 import { ChefHat, ClipboardCheck, Truck, Users, TrendingDown, Calculator, AlertTriangle, Plus, Trash2, MapPin, ArrowRightLeft, Settings as SettingsIcon, FileText, X } from 'lucide-react';
@@ -655,7 +655,9 @@ function StockCountPanel({ showToast }: Props) {
   const entered = items.filter((i) => counted[i.id] !== undefined && counted[i.id] !== '');
   const rows = entered.map((i) => {
     const qty = Number(counted[i.id]);
-    return { item: i, variance: Math.round((qty - i.currentStock) * 100) / 100, value: Math.round((qty - i.currentStock) * i.costPerUnit * 100) / 100 };
+    const variance = Math.round((qty - i.currentStock) * 100) / 100;
+    const tolerancePercent = InventoryControl.tolerancePercentFor(i.id);
+    return { item: i, variance, value: Math.round((qty - i.currentStock) * i.costPerUnit * 100) / 100, tolerancePercent, normal: InventoryControl.isWithinTolerance(variance, i.currentStock, tolerancePercent) };
   });
   const netValue = rows.reduce((s, r) => s + r.value, 0);
 
@@ -690,9 +692,9 @@ function StockCountPanel({ showToast }: Props) {
   return (
     <div className={`${card} space-y-3`}>
       <h2 className="text-sm font-bold text-jaman-navy">Count the shelves</h2>
-      <p className="text-xs text-slate-500">Type what you physically counted. Leave an item blank to skip it. Stock is set to your count and each difference is recorded.</p>
+      <p className="text-xs text-slate-500">Type what you physically counted. Leave an item blank to skip it. Saving the count corrects the stock to what you counted and records each difference. Small differences are normal (portions are never exact); anything outside the give or take is marked "Check this".</p>
       <table className="w-full text-left text-xs">
-        <thead className="text-slate-500 uppercase"><tr><th className="py-1">Item</th><th className="text-right">In system</th><th className="w-32 text-right">Counted</th><th className="text-right">Difference</th></tr></thead>
+        <thead className="text-slate-500 uppercase"><tr><th className="py-1">Item</th><th className="text-right">In system</th><th className="w-32 text-right">Counted</th><th className="text-right">Difference</th><th className="text-right">Normal?</th></tr></thead>
         <tbody>
           {items.map((i) => {
             const row = rows.find((r) => r.item.id === i.id);
@@ -702,6 +704,7 @@ function StockCountPanel({ showToast }: Props) {
                 <td className="text-right">{i.currentStock} {i.unit}</td>
                 <td className="text-right"><input aria-label={`Counted ${itemLabel(i, warehouses)}`} className={`${field} !py-1 text-right`} type="number" min="0" step="any" value={counted[i.id] ?? ''} onChange={(e) => setCounted({ ...counted, [i.id]: e.target.value })} /></td>
                 <td className={`text-right font-bold ${row ? (row.variance < 0 ? 'text-rose-600' : row.variance > 0 ? 'text-emerald-700' : '') : ''}`}>{row ? `${row.variance > 0 ? '+' : ''}${row.variance} ${i.unit} (${formatINR(row.value)})` : ''}</td>
+                <td className={`text-right font-bold ${row ? (row.normal ? 'text-emerald-700' : 'text-amber-700') : ''}`}>{row ? (row.normal ? `Normal (within ±${row.tolerancePercent}%)` : 'Check this') : ''}</td>
               </tr>
             );
           })}
@@ -815,7 +818,7 @@ function CostingAndReports() {
   const wastage = InventoryControl.getWastageReport(from, to);
   const consumption = InventoryControl.getConsumptionReport(from, to).sort((a, b) => b.valueConsumed - a.valueConsumed).slice(0, 10);
   const avt = InventoryControl.getActualVsTheoretical(from, to);
-  const avtLoss = avt.filter((r) => r.counted && r.varianceValue < 0).reduce((sum, r) => sum + r.varianceValue, 0);
+  const avtLoss = avt.filter((r) => r.counted && r.status === 'OVER' && r.varianceValue < 0).reduce((sum, r) => sum + r.varianceValue, 0);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
@@ -863,19 +866,22 @@ function CostingAndReports() {
           <h2 className="text-sm font-bold text-jaman-navy">Actual vs theoretical usage</h2>
           {avtLoss < 0 && <span className="text-xs font-bold text-rose-700">{formatINR(-avtLoss)} unexplained on counted items</span>}
         </div>
-        <p className="text-xs text-slate-500 mb-3">Theoretical = what recipes and logged waste say was used. Actual = what the shelf count says. A gap means unrecorded waste, over-portioning, theft or a wrong recipe. Only items counted in this period have a real actual figure.</p>
+        <p className="text-xs text-slate-500 mb-3">Theoretical = what recipes and logged waste say was used. Actual = what the shelf count says. A gap means unrecorded waste, over-portioning, theft or a wrong recipe. Small gaps inside each ingredient's give or take (set on the recipe, or the default in Settings) are normal portion differences and show as "Within". Only items counted in this period have a real actual figure.</p>
         {avt.length === 0 ? <p className="text-xs text-slate-500">No stock moved in this period.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">Opening</th><th className="text-right">Bought</th><th className="text-right">Theoretical use</th><th className="text-right">Actual use</th><th className="text-right">Variance</th><th className="text-right">Value</th></tr></thead>
+              <thead className="text-slate-500 uppercase"><tr><th>Item</th><th className="text-right">Opening</th><th className="text-right">Bought</th><th className="text-right">Theoretical use</th><th className="text-right">Actual use</th><th className="text-right">Variance</th><th className="text-right">Value</th><th className="text-right">Normal?</th></tr></thead>
               <tbody>
                 {avt.slice(0, 25).map((r) => (
                   <tr key={r.itemId} className="border-t border-slate-100">
                     <td className="py-1.5 font-bold text-jaman-navy">{r.itemName}{!r.counted && <span className="ml-2 text-[11px] font-bold text-slate-400">not counted</span>}</td>
                     <td className="text-right">{r.opening} {r.unit}</td><td className="text-right">{r.purchased}</td><td className="text-right">{r.theoreticalUse}</td>
                     <td className="text-right">{r.counted ? r.actualUse : '—'}</td>
-                    <td className={`text-right font-bold ${r.counted && r.variance < 0 ? 'text-rose-600' : ''}`}>{r.counted ? `${r.variance > 0 ? '+' : ''}${r.variance}` : '—'}</td>
+                    <td className={`text-right font-bold ${r.counted && r.status === 'OVER' && r.variance < 0 ? 'text-rose-600' : ''}`}>{r.counted ? `${r.variance > 0 ? '+' : ''}${r.variance}` : '—'}</td>
                     <td className="text-right">{r.counted ? formatINR(r.varianceValue) : '—'}</td>
+                    <td className={`text-right font-bold ${r.counted ? (r.status === 'WITHIN' ? 'text-emerald-700' : 'text-rose-600') : ''}`} title={r.counted ? `Allowed give or take: ±${r.allowedVariance} ${r.unit}` : undefined}>
+                      {r.counted ? (r.status === 'WITHIN' ? `Within ±${r.tolerancePercent}%` : `Over by ${r.overBy} ${r.unit}`) : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1026,6 +1032,8 @@ function InventorySettingsPanel({ showToast }: Props) {
   const refresh = () => setSettings(InventoryRepository.getSettings());
   const [newCategory, setNewCategory] = useState('');
   const [limitDraft, setLimitDraft] = useState(String(settings.stockAdjustmentApprovalLimit ?? DEFAULT_ADJUSTMENT_APPROVAL_LIMIT));
+  const [toleranceDraft, setToleranceDraft] = useState(String(settings.defaultTolerancePercent ?? DEFAULT_TOLERANCE_PERCENT));
+  const [toleranceError, setToleranceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function addCategory(e: React.FormEvent) {
@@ -1049,6 +1057,18 @@ function InventorySettingsPanel({ showToast }: Props) {
       showToast('Approval limit saved');
     } catch (err) {
       setError(errorText(err));
+    }
+  }
+
+  function saveTolerance(e: React.FormEvent) {
+    e.preventDefault();
+    setToleranceError(null);
+    try {
+      InventoryRepository.updateSettings({ defaultTolerancePercent: toleranceDraft.trim() === '' ? NaN : Number(toleranceDraft) });
+      refresh();
+      showToast('Give or take saved');
+    } catch (err) {
+      setToleranceError(errorText(err));
     }
   }
 
@@ -1076,6 +1096,17 @@ function InventorySettingsPanel({ showToast }: Props) {
           <button type="submit" className={primary}>Save</button>
         </form>
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
+      </div>
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-jaman-navy">Give or take on portions</h2>
+        <p className="text-xs text-slate-500">Portions vary a little (e.g. dough 300 g ± 5%). Small differences within this are normal and won't be flagged in stock counts or the usage report. Stock is still taken off at the exact recipe amount. A recipe line can set its own value.</p>
+        <form onSubmit={saveTolerance} className="flex items-center gap-2" noValidate>
+          <span className="text-sm font-bold text-jaman-navy">±</span>
+          <input aria-label="Default give or take percent" className={`${field} max-w-[100px]`} type="number" min="0" max="50" step="any" value={toleranceDraft} onChange={(e) => setToleranceDraft(e.target.value)} />
+          <span className="text-sm font-bold text-jaman-navy">%</span>
+          <button type="submit" className={primary}>Save</button>
+        </form>
+        {toleranceError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{toleranceError}</div>}
       </div>
       <div className={`${card} space-y-3`}>
         <h2 className="text-sm font-bold text-jaman-navy">Ingredient categories</h2>

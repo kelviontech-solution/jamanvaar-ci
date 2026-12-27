@@ -506,6 +506,19 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
       expect((await authed('get', '/api/v1/entity-sync/COUPON', posToken)).body.entities[0].payload).toMatchObject({ usageCount: 3 });
     });
 
+    it('a POS counter reports a coupon it used, but cannot create one, change its value or delete it', async () => {
+      await authed('post', '/api/v1/entity-sync/COUPON', posAdminToken).send({ events: [{ externalId: 'cpn-pos', payload: { id: 'cpn-pos', code: 'KTN50', discountValue: 50, usageCount: 0, customerPhone: '9855478958', updatedAt: '2026-09-21T10:00:00.000Z' } }] });
+      const used = await authed('post', '/api/v1/entity-sync/COUPON', posToken).send({ events: [{ externalId: 'cpn-pos', payload: { id: 'cpn-pos', code: 'KTN50', discountValue: 500, usageCount: 1, updatedAt: '2026-09-21T11:00:00.000Z' } }] });
+      expect(used.status, JSON.stringify(used.body)).toBeLessThan(300);
+      const after = (await authed('get', '/api/v1/entity-sync/COUPON', posAdminToken)).body.entities.find((e: { externalId: string }) => e.externalId === 'cpn-pos').payload;
+      expect(after).toMatchObject({ usageCount: 1, discountValue: 50, customerPhone: '9855478958' }); // the count moved, the value did not
+      const created = await authed('post', '/api/v1/entity-sync/COUPON', posToken).send({ events: [{ externalId: 'cpn-new', payload: { id: 'cpn-new', code: 'FREE', discountValue: 999, usageCount: 0, updatedAt: '2026-09-21T11:00:00.000Z' } }] });
+      expect(JSON.stringify(created.body)).toMatch(/cannot create or delete a coupon/);
+      const deleted = await authed('post', '/api/v1/entity-sync/COUPON', posToken).send({ events: [{ externalId: 'cpn-pos', payload: { id: 'cpn-pos', deleted: true, updatedAt: '2026-09-21T12:00:00.000Z' } }] });
+      expect(JSON.stringify(deleted.body)).toMatch(/cannot create or delete a coupon/);
+      expect((await authed('get', '/api/v1/entity-sync/COUPON', posAdminToken)).body.entities.some((e: { externalId: string; payload: { deleted?: boolean } }) => e.externalId === 'cpn-pos' && e.payload.deleted !== true)).toBe(true);
+    });
+
     it('a device lists the kiosks of its own restaurant in the fleet list, with their health (BUG-132)', async () => {
       const res = await authed('get', '/api/v1/devices/me/kiosks', posToken);
       expect(res.status, JSON.stringify(res.body)).toBe(200);

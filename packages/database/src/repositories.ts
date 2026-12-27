@@ -12,7 +12,7 @@ import { getTerminalId } from './terminal_identity';
 import { NumberAllocator } from './number_allocator';
 import { CustomerCreditPayment, Restaurant, AppNotification, PaymentSplit, NotificationRole, AuditLog, BusinessDay, BusinessDaySnapshot, CashMovement, Category, ComboDeal, Coupon, CustomerAccount, CustomerFeedback, CustomerComplaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, SavedCustomerSegment, DiningTable, HeldOrder, InventoryItem, KioskDevice, KOTItem, KOTRecord, KOTType, LicenseInfo, PlatformQrControl, LoyaltyTier, LoyaltyReward, LoyaltyProgramSettings, StaffShiftSchedule, AttendanceRecord, AttendanceStatus, MarketingCampaign, CustomerSegmentFilter, DeliveryRider, DeliveryStatus, PlanTier, PlanEntitlements, ManagerOverrideAction, ManagerOverrideRequest, MenuItem, ModifierGroup, Order, OrderItem, OrderStatus, OrderType, PaymentMethod, PrinterDevice, PrintJob, PrintJobStatus, ReceiptConfig, ReceiptRecord, Recipe, Reservation, Role, ServiceRequest, ShiftRecord, StockMovement, KioskDisplaySettings, WelcomeScreenSettings, User, FoodReadyItem, Warehouse, InventorySettings, InventoryUnitDefinition } from '@jamanvaar/types';
 import { getOrderTenders, splitsMatchTotal } from './tender';
-import { generateUUID, normalizeIndianPhone, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage, resolveDefaultTaxGroup } from '@jamanvaar/utils';
+import { generateUUID, normalizeIndianPhone, formatINR, formatRestaurantDate, getRestaurantHour, getBusinessDayDisplayDate, menuDishImage, resolveDefaultTaxGroup } from '@jamanvaar/utils';
 import { db } from './db';
 import { crossedOrderHistoryThreshold } from './order_history_size';
 import { resetEntitySyncCursors } from './sync_cursors';
@@ -881,6 +881,10 @@ export class OrderRepository {
       throw new Error(`Payment lines do not add up to the bill total (₹${order.totalAmount})`);
     }
 
+    // A coupon used at the counter counts one use per paid bill, so its limit holds (the kiosk counts its own couponCode).
+    const usedCoupon = !(order as { couponCode?: string }).couponCode && order.discountCode && order.discountAmount > 0 ? db.coupons.find((c) => c.code.toUpperCase() === order.discountCode!.toUpperCase()) : undefined;
+    if (usedCoupon) CouponRepository.incrementUsage(usedCoupon.code);
+
     if (!order.serverQrLoyalty && order.loyaltyRedemption && !order.loyaltyPointsRedeemed) {
       CustomerRepository.commitOrderRedemption(order);
     }
@@ -1470,8 +1474,46 @@ export class CouponRepository {
     const cpn = db.coupons.find((c) => c.code.toUpperCase() === code.toUpperCase());
     if (cpn) {
       cpn.usageCount = (cpn.usageCount || 0) + 1;
+      cpn.updatedAt = new Date().toISOString(); // so the count reaches the other devices
       db.notify();
     }
+  }
+
+  /** Live coupons made for this guest, to offer at the counter. */
+  public static forCustomer(phone: string): Coupon[] {
+    const key = normalizeIndianPhone(phone) || phone;
+    return db.coupons.filter((c) => c.customerPhone && (normalizeIndianPhone(c.customerPhone) || c.customerPhone) === key && this.getByCode(c.code) !== undefined);
+  }
+
+  /**
+   * What a typed or tapped code takes off this bill. The cashier never works out the amount by hand: it comes from the
+   * coupon the owner made. A coupon made for one guest needs that guest attached to the bill.
+   */
+  public static checkForBill(code: string, subtotal: number, customerPhone?: string | null): { ok: true; coupon: Coupon; discountAmount: number; message: string } | { ok: false; message: string } {
+    const typed = code.trim().toUpperCase();
+    if (!typed) return { ok: false, message: 'Type the coupon code.' };
+    const any = db.coupons.find((c) => c.code.toUpperCase() === typed);
+    if (!any) return { ok: false, message: `No coupon called ${typed}. Check the spelling.` };
+    const coupon = this.getByCode(typed);
+    if (!coupon) {
+      const now = Date.now();
+      if (!any.isActive) return { ok: false, message: `${typed} is switched off.` };
+      if (any.validUntil && now > new Date(any.validUntil).getTime()) return { ok: false, message: `${typed} has expired.` };
+      if (any.validFrom && now < new Date(any.validFrom).getTime()) return { ok: false, message: `${typed} is not valid yet.` };
+      return { ok: false, message: `${typed} has been used the maximum number of times.` };
+    }
+    if (coupon.customerPhone) {
+      const owner = normalizeIndianPhone(coupon.customerPhone) || coupon.customerPhone;
+      if (!customerPhone) return { ok: false, message: `${typed} is for one customer (${coupon.customerPhone}). Attach that customer to the bill first.` };
+      if ((normalizeIndianPhone(customerPhone) || customerPhone) !== owner) return { ok: false, message: `${typed} belongs to another customer.` };
+    }
+    if (subtotal < (coupon.minOrderValue || 0)) return { ok: false, message: `${typed} needs a bill of at least ${formatINR(coupon.minOrderValue)}.` };
+    // Same maths as validateCoupon (@jamanvaar/business), which this package cannot import.
+    const raw = coupon.discountType === 'PERCENTAGE' ? (subtotal * coupon.discountValue) / 100 : coupon.discountValue;
+    const capped = coupon.discountType === 'PERCENTAGE' && coupon.maxDiscountAmount ? Math.min(raw, coupon.maxDiscountAmount) : raw;
+    const discountAmount = Math.round(Math.min(capped, subtotal) * 100) / 100;
+    if (discountAmount <= 0) return { ok: false, message: `${typed} takes nothing off this bill.` };
+    return { ok: true, coupon, discountAmount, message: `${typed}: ${formatINR(discountAmount)} off` };
   }
 
   public static createCoupon(coupon: Coupon): Coupon {
@@ -1861,6 +1903,9 @@ export class CustomerRepository {
       favourites,
       dietary,
       notes: account.notes ? account.notes.slice(0, 120) : null,
+      // Notes the office logged on this guest (Restaurant Admin's follow-up log), newest first, so the counter sees them too.
+      followups: [...(account.followups ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 3).map((f) => ({ note: f.note.slice(0, 160), at: f.at, by: f.actorId })),
+      coupons: CouponRepository.forCustomer(account.phone).map((c) => ({ code: c.code, off: c.discountType === 'PERCENTAGE' ? `${c.discountValue}% off` : `${formatINR(c.discountValue)} off` })),
       openComplaints: ComplaintRepository.forCustomer(account.phone).filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length,
       houseAccountDue: CustomerCreditRepository.getBalance(account.phone).outstanding
     };
@@ -4115,6 +4160,7 @@ export class InventoryRepository {
       ...(data.parLevel !== undefined ? { parLevel: data.parLevel } : {}),
       ...(data.purchaseUnit !== undefined ? { purchaseUnit: data.purchaseUnit, purchaseUnitFactor: data.purchaseUnitFactor } : {}),
       ...(data.production !== undefined ? { production: data.production } : {}),
+      ...(data.soldAsIs !== undefined ? { soldAsIs: data.soldAsIs } : {}),
       status: data.currentStock <= 0 ? 'OUT_OF_STOCK' : data.currentStock <= data.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK',
       updatedAt: new Date().toISOString()
     };
@@ -4128,6 +4174,39 @@ export class InventoryRepository {
     });
     db.notify();
     return newItem;
+  }
+
+  /**
+   * Something bought ready-made and sold as it is (ice-cream cups, cold drinks, water bottles, packaged snacks): one step
+   * creates the stock item, the menu item, and the one-piece recipe that links them. Every sale then takes one piece off
+   * stock, the item goes sold out on its own at zero, and purchasing, low-stock alerts, stock counts and stock value all
+   * work as for any ingredient. The owner never has to build a recipe for it.
+   */
+  public static createReadyToSellItem(
+    input: { name: string; price: number; categoryId?: string; newCategoryName?: string; unit?: string; openingStock: number; costPerUnit: number; reorderLevel: number; supplierName?: string; dietaryType?: MenuItem['dietaryType'] },
+    actor: string = 'Manager'
+  ): { ok: true; item: InventoryItem; menuItem: MenuItem } | { ok: false; message: string } {
+    const name = input.name.trim();
+    if (!name) return { ok: false, message: 'Enter the item name.' };
+    if (!Number.isFinite(input.price) || input.price <= 0) return { ok: false, message: 'Enter the selling price.' };
+    if (!Number.isFinite(input.openingStock) || input.openingStock < 0) return { ok: false, message: 'Enter how many you have now (0 or more).' };
+    if (!Number.isFinite(input.costPerUnit) || input.costPerUnit < 0) return { ok: false, message: 'Enter what one costs you (0 or more).' };
+    if (db.inventoryItems.some((i) => i.name.trim().toLowerCase() === name.toLowerCase())) return { ok: false, message: `${name} is already in your stock list.` };
+    const unit = input.unit?.trim() || 'pcs';
+    const categoryId = input.newCategoryName?.trim()
+      ? (db.categories.find((c) => c.name.trim().toLowerCase() === input.newCategoryName!.trim().toLowerCase()) ?? MenuRepository.createCategory({ name: input.newCategoryName.trim() })).id
+      : input.categoryId || db.categories[0]?.id;
+    if (!categoryId) return { ok: false, message: 'Choose or type a menu category.' };
+    let sku = `RTS-${Math.floor(1000 + Math.random() * 9000)}`;
+    while (db.inventoryItems.some((i) => i.sku === sku)) sku = `RTS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const menuItem = MenuRepository.createMenuItem({ name, price: input.price, categoryId, dietaryType: input.dietaryType || 'VEG', prepTimeMinutes: 1, description: '' });
+    const item = this.createItem(
+      { name, sku, category: 'Ready to sell', unit, currentStock: input.openingStock, minStockLevel: 0, reorderLevel: Math.max(0, input.reorderLevel || 0), costPerUnit: input.costPerUnit, supplierName: input.supplierName?.trim() || undefined, soldAsIs: { menuItemId: menuItem.id } },
+      actor
+    );
+    if (!item) return { ok: false, message: 'Could not save this item. Check the numbers and try again.' };
+    RecipeRepository.createRecipe({ menuItemId: menuItem.id, menuItemName: menuItem.name, ingredients: [{ inventoryItemId: item.id, inventoryItemName: item.name, quantityPerPortion: 1, unit, tolerancePercent: 0 }] }, actor);
+    return { ok: true, item, menuItem };
   }
 
   public static updateItem(id: string, updates: Partial<InventoryItem>, actor: string = 'Manager'): InventoryItem | null {
@@ -4557,13 +4636,17 @@ export class InventoryRepository {
       units: stored?.units ?? [],
       customWastageReasons: stored?.customWastageReasons ?? [],
       purchaseTaxRecoverable: stored?.purchaseTaxRecoverable,
-      cancelledAfterPrepIsWaste: stored?.cancelledAfterPrepIsWaste
+      cancelledAfterPrepIsWaste: stored?.cancelledAfterPrepIsWaste,
+      defaultTolerancePercent: stored?.defaultTolerancePercent
     };
   }
 
   public static updateSettings(updates: Partial<Omit<InventorySettings, 'id'>>): InventorySettings {
     if (updates.stockAdjustmentApprovalLimit !== undefined && (!Number.isFinite(updates.stockAdjustmentApprovalLimit) || updates.stockAdjustmentApprovalLimit < 0)) {
       throw new Error('The approval limit must be zero or a positive rupee amount.');
+    }
+    if (updates.defaultTolerancePercent !== undefined && (!Number.isFinite(updates.defaultTolerancePercent) || updates.defaultTolerancePercent < 0 || updates.defaultTolerancePercent > 50)) {
+      throw new Error('Give or take must be between 0 and 50 percent.');
     }
     const current = this.getSettings();
     const updated: InventorySettings = { ...current, ...updates, id: 'default', updatedAt: new Date().toISOString() };
@@ -4676,6 +4759,15 @@ export class RecipeRepository {
   private static readonly MAX_RECIPE_HISTORY = 20;
 
   public static createRecipe(recipe: Partial<Recipe> & { menuItemId: string; menuItemName: string; ingredients: Recipe['ingredients'] }, changedBy = 'Manager'): Recipe {
+    // Give or take per line is optional: keep a sensible 0-50 value, drop anything else so the line uses the restaurant default.
+    recipe = {
+      ...recipe,
+      ingredients: recipe.ingredients.map((ing) => {
+        if (ing.tolerancePercent === undefined) return ing;
+        const { tolerancePercent, ...rest } = ing;
+        return Number.isFinite(tolerancePercent) && tolerancePercent >= 0 ? { ...rest, tolerancePercent: Math.min(50, tolerancePercent) } : rest;
+      })
+    };
     const existing = db.recipes.findIndex((r) => r.menuItemId === recipe.menuItemId);
     const prior = existing !== -1 ? db.recipes[existing] : undefined;
     // Only worth a history entry when the ingredient list actually changed -- re-saving the same

@@ -3,7 +3,8 @@ import { InventoryItem, Recipe } from '@jamanvaar/types';
 import { InventoryRepository, RecipeRepository, InventoryControl, db } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
-import { Package, Sliders, Plus, Search, X, Edit2, Trash2, Trash, Truck } from 'lucide-react';
+import { Package, Sliders, Plus, Search, X, Edit2, Trash2, Trash, Truck, ShoppingBag } from 'lucide-react';
+import { ReadyToSellModal } from './ReadyToSellModal';
 
 interface InventoryRecipesModuleProps {
   inventoryItems: InventoryItem[];
@@ -40,6 +41,7 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
   // App.tsx already re-renders this whole tree on every db.notify().
   const recentWastage = db.stockMovements.filter((m) => m.type === 'WASTE' || m.type === 'SPOILAGE').slice(0, 8);
   const [inventorySearch, setInventorySearch] = useState('');
+  const [isReadyToSellOpen, setIsReadyToSellOpen] = useState(false);
   const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState<string>('ALL');
   const [inventoryWarehouseFilter, setInventoryWarehouseFilter] = useState<string>('ALL');
 
@@ -142,11 +144,19 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
             <span>Create Recipe Formula</span>
           </button>
           <button
+            onClick={() => setIsReadyToSellOpen(true)}
+            title="Bought ready and sold as it is: ice cream, cold drinks, water, packaged snacks"
+            className="min-h-11 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
+          >
+            <ShoppingBag className="w-4 h-4 text-slate-500" />
+            <span>Add Ready-to-sell Item</span>
+          </button>
+          <button
             onClick={() => onOpenInventoryModal(null)}
             className="min-h-11 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-xs flex items-center gap-2 shadow-sm shadow-brand/25 active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Stock Item</span>
+            <span>Add Ingredient</span>
           </button>
         </div>
       </div>
@@ -283,6 +293,14 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                 Clear
               </button>
             )}
+
+            <button
+              onClick={() => onOpenInventoryModal(null)}
+              className="min-h-9 px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-xs flex items-center gap-1.5 shadow-xs active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Ingredient</span>
+            </button>
           </div>
         </div>
 
@@ -342,6 +360,10 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                   <tr key={stock.id} className="hover:bg-[#FDFBF7] transition-colors">
                     <td className="p-4">
                       <span className="font-bold text-jaman-navy block text-sm">{stock.name}</span>
+                      {stock.soldAsIs && (() => {
+                        const dish = db.menuItems.find((m) => m.id === stock.soldAsIs!.menuItemId);
+                        return <span className="inline-block mt-0.5 text-[10px] font-bold text-violet-800 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5">Sold as it is{dish ? ` · ₹${dish.price} on the menu` : ''}</span>;
+                      })()}
                       <span className="text-[11px] text-slate-500 font-mono block">{stock.sku}</span>
                       {stock.warehouseId && (
                         <span className="inline-block mt-1 px-1.5 py-0.5 bg-violet-50 text-violet-700 border border-violet-200 rounded text-[10px] font-bold">
@@ -548,6 +570,7 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
           </div>
         )}
       </div>
+      <ReadyToSellModal isOpen={isReadyToSellOpen} onClose={() => setIsReadyToSellOpen(false)} showToast={showToast} />
     </div>
   );
 };

@@ -89,6 +89,13 @@ describe('kiosk coupons over the manager limit', () => {
     await refused(order('k-fake-reward', 1000, forty, { extra: 50, meta: { ...meta, loyaltyRedemption: { ...meta.loyaltyRedemption, rewardId: 'made-up' } } }));
   });
 
+  it('a coupon made for one customer explains only that customer\'s kiosk order', async () => {
+    const theirs = await save(coupon('only-asha', { discountValue: 37, customerPhone: phone }));
+    expect((await push(order('k-only-asha', 1000, theirs, { meta: { customerPhone: phone } }))).status).toBe('ok');
+    await refused(order('k-only-asha-other', 1000, theirs, { meta: { customerPhone: '9000000001' } }));
+    await refused(order('k-only-asha-nobody', 1000, theirs));
+  });
+
   it('still refuses a big discount no live coupon explains', async () => {
     await refused(order('k-none', 1000, null, { discount: 330 }));
     await refused(order('k-near', 1000, null, { discount: 401 }));

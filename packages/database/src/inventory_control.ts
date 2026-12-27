@@ -13,6 +13,8 @@ import { AuditRepository, convertQuantity, InventoryRepository, NotificationRepo
 const DAY_MS = 86_400_000;
 /** A stock count whose total difference is worth more than this needs a manager (rupees). */
 export const DEFAULT_ADJUSTMENT_APPROVAL_LIMIT = 5000;
+/** Give or take on a recipe portion (percent) when neither the recipe line nor the restaurant has set one. */
+export const DEFAULT_TOLERANCE_PERCENT = 5;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const round2Qty = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -588,6 +590,28 @@ export class InventoryControl {
     });
   }
 
+  // ---- give or take -------------------------------------------------------------------------------------
+
+  /**
+   * How much a real portion of this item may differ from the recipe, in percent: the value set on the recipe
+   * lines that use it (the largest, if recipes differ), else the restaurant default, else 5%. Dough is never
+   * exactly 300 g a pizza; a gap inside this band is normal, not a problem.
+   */
+  static tolerancePercentFor(itemId: string): number {
+    const own = db.recipes
+      .filter((r) => r.isActive !== false)
+      .flatMap((r) => [...r.ingredients, ...(r.modifierIngredients ?? [])])
+      .filter((ing) => ing.inventoryItemId === itemId && typeof ing.tolerancePercent === 'number' && Number.isFinite(ing.tolerancePercent))
+      .map((ing) => ing.tolerancePercent as number);
+    if (own.length > 0) return Math.min(50, Math.max(0, ...own));
+    return InventoryRepository.getSettings().defaultTolerancePercent ?? DEFAULT_TOLERANCE_PERCENT;
+  }
+
+  /** True when a counted difference is no bigger than the give-or-take on the stock the system expected. */
+  static isWithinTolerance(variance: number, expectedQuantity: number, tolerancePercent: number): boolean {
+    return Math.abs(variance) <= (Math.abs(expectedQuantity) * tolerancePercent) / 100 + 1e-9;
+  }
+
   // ---- stock counts ------------------------------------------------------------------------------------
 
   static getStockCounts(): StockCount[] {
@@ -608,6 +632,7 @@ export class InventoryControl {
       seen.add(c.itemId);
       if (!Number.isFinite(c.countedQuantity) || c.countedQuantity < 0) throw new Error(`The count for ${item.name} cannot be negative.`);
       const variance = round2(c.countedQuantity - item.currentStock);
+      const tolerancePercent = this.tolerancePercentFor(item.id);
       return {
         itemId: item.id,
         itemName: item.name,
@@ -615,7 +640,9 @@ export class InventoryControl {
         systemQuantity: item.currentStock,
         countedQuantity: c.countedQuantity,
         variance,
-        varianceValue: round2(variance * item.costPerUnit)
+        varianceValue: round2(variance * item.costPerUnit),
+        tolerancePercent,
+        withinTolerance: this.isWithinTolerance(variance, item.currentStock, tolerancePercent)
       };
     });
 
@@ -808,16 +835,19 @@ export class InventoryControl {
    */
   static getActualVsTheoretical(from: Date, to: Date) {
     const counted = new Set(db.stockCounts.filter((c) => this.inPeriod(c.countedAt, from, to)).flatMap((c) => c.lines.map((l) => l.itemId)));
-    const rows = new Map<string, { itemId: string; itemName: string; unit: string; opening: number; purchased: number; transfers: number; theoreticalUse: number; corrections: number }>();
+    const rows = new Map<string, { itemId: string; itemName: string; unit: string; opening: number; purchased: number; transfers: number; theoreticalUse: number; soldUse: number; corrections: number }>();
     for (const m of db.stockMovements) {
       const t = Date.parse(m.timestamp);
       if (t > to.getTime()) continue;
-      const row = rows.get(m.itemId) ?? { itemId: m.itemId, itemName: m.itemName, unit: m.unit, opening: 0, purchased: 0, transfers: 0, theoreticalUse: 0, corrections: 0 };
+      const row = rows.get(m.itemId) ?? { itemId: m.itemId, itemName: m.itemName, unit: m.unit, opening: 0, purchased: 0, transfers: 0, theoreticalUse: 0, soldUse: 0, corrections: 0 };
       rows.set(m.itemId, row);
       if (t < from.getTime()) continue;
       if (m.type === 'PURCHASE' || m.type === 'RESTOCK' || (m.type as string) === 'PURCHASE_RETURN') row.purchased += m.quantityDelta;
       else if (m.type === 'TRANSFER_IN' || m.type === 'TRANSFER_OUT' || (m.type as string) === 'PRODUCTION_IN' || (m.type as string) === 'PRODUCTION_OUT') row.transfers += m.quantityDelta;
-      else if (m.type === 'SALE' || m.type === 'SALE_REVERSAL' || m.type === 'WASTE' || m.type === 'SPOILAGE') row.theoreticalUse -= m.quantityDelta;
+      else if (m.type === 'SALE' || m.type === 'SALE_REVERSAL' || m.type === 'WASTE' || m.type === 'SPOILAGE') {
+        row.theoreticalUse -= m.quantityDelta;
+        if (m.type === 'SALE' || m.type === 'SALE_REVERSAL') row.soldUse -= m.quantityDelta;
+      }
       else if (m.type === 'ADJUSTMENT') row.corrections += m.quantityDelta;
     }
     return [...rows.values()]
@@ -830,10 +860,16 @@ export class InventoryControl {
         const actualUse = opening + r.purchased + r.transfers - closing;
         const variance = -(actualUse - r.theoreticalUse); // negative = more went out than recipes and waste explain
         const cost = item?.costPerUnit ?? 0;
+        // Give or take: portions sold by recipe vary a little (dough 300 g ± 5%); waste is weighed, so it gets none.
+        const tolerancePercent = this.tolerancePercentFor(r.itemId);
+        const allowedVariance = (Math.max(0, r.soldUse) * tolerancePercent) / 100;
+        const status: 'WITHIN' | 'OVER' = Math.abs(variance) <= allowedVariance + 1e-9 ? 'WITHIN' : 'OVER';
         return {
           itemId: r.itemId, itemName: item?.name ?? r.itemName, unit: item?.unit ?? r.unit, counted: counted.has(r.itemId),
           opening: round2(opening), purchased: round2(r.purchased), transfers: round2(r.transfers), closing: round2(closing),
-          theoreticalUse: round2(r.theoreticalUse), actualUse: round2(actualUse), variance: round2(variance), varianceValue: round2(variance * cost)
+          theoreticalUse: round2(r.theoreticalUse), actualUse: round2(actualUse), variance: round2(variance), varianceValue: round2(variance * cost),
+          tolerancePercent, allowedVariance: round2Qty(allowedVariance), status,
+          overBy: status === 'OVER' ? round2Qty(Math.abs(variance) - allowedVariance) : 0
         };
       })
       .filter((r) => r.purchased || r.transfers || r.theoreticalUse || r.actualUse)

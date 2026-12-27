@@ -174,11 +174,11 @@ export class EntitySyncService {
               evt = { ...evt, payload };
             }
           }
-          if (entityType === 'COUPON' && deviceType === 'KIOSK' && evt.payload.deleted !== true) {
-            // A kiosk reports redemptions; it cannot create a coupon or change what one is worth.
+          if (entityType === 'COUPON' && ((deviceType === 'KIOSK' && evt.payload.deleted !== true) || deviceType === 'POS')) {
+            // A kiosk or a POS counter reports redemptions; it cannot create, delete or change what a coupon is worth.
             const base = await tx.syncedEntity.findUnique({ where: { restaurantId_entityType_externalId: { restaurantId, entityType: 'COUPON', externalId: evt.externalId } } });
             const cur = base?.payload as Record<string, unknown> | undefined;
-            if (!cur || cur.deleted === true) throw new Error('A kiosk cannot create a coupon');
+            if (!cur || cur.deleted === true || evt.payload.deleted === true) throw new Error(deviceType === 'KIOSK' ? 'A kiosk cannot create a coupon' : 'A POS counter cannot create or delete a coupon');
             const seen = typeof evt.payload.usageCount === 'number' ? evt.payload.usageCount : 0;
             const prior = typeof cur.usageCount === 'number' ? cur.usageCount : 0;
             evt = { ...evt, payload: { ...cur, usageCount: Math.max(prior, seen), updatedAt: evt.payload.updatedAt ?? cur.updatedAt } };

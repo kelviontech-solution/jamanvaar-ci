@@ -6,6 +6,7 @@ import { db, CustomerRepository } from '@jamanvaar/database';
 import { CustomerAccount } from '@jamanvaar/types';
 import { formatINR } from '@jamanvaar/utils';
 import { Users, Search, UserPlus, Gift, ShoppingBag, X, Trash2, Pencil, Mail, MapPin, Calendar, Tag, FileText, Sparkles, Award } from 'lucide-react';
+import { CustomerExtraFields, EMPTY_EXTRAS, extrasToUpdate, type CustomerExtras } from './CustomerExtraFields';
 
 const PROFILE_TAGS = ['VIP', 'REGULAR', 'CORPORATE', 'FAMILY', 'VEGAN', 'JAIN'];
 
@@ -18,6 +19,8 @@ export const PosCustomersView: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newReferredBy, setNewReferredBy] = useState('');
+  const [newExtras, setNewExtras] = useState<CustomerExtras>(EMPTY_EXTRAS);
+  const [noteDraft, setNoteDraft] = useState('');
   const [createError, setCreateError] = useState('');
   const [detailCustomer, setDetailCustomer] = useState<CustomerAccount | null>(null);
   const [editName, setEditName] = useState('');
@@ -133,7 +136,13 @@ export const PosCustomersView: React.FC = () => {
     // own standard welcome bonus (CustomerRepository.createCustomer's default), the same as
     // every other creation path -- a cashier can no longer fabricate a balance here.
     const existing = CustomerRepository.getByPhone(newPhone.trim());
-    if (!existing) CustomerRepository.createCustomer({ phone: newPhone.trim(), name: newName.trim() || 'Valued Guest', ...(referredByCode ? { referredByCode } : {}) });
+    if (existing) {
+      setCreateError(`${newPhone.trim()} is already saved as ${existing.name || 'a guest'}. Open their card to change details.`);
+      return;
+    }
+    const created = CustomerRepository.createCustomer({ phone: newPhone.trim(), name: newName.trim() || 'Valued Guest', ...(referredByCode ? { referredByCode } : {}) });
+    const extras = extrasToUpdate(newExtras, currentUser?.fullName);
+    if (Object.keys(extras).length) CustomerRepository.updateCustomer(created.phone, extras);
     db.notify();
 
     // This directory isn't always opened mid-billing -- a manager registering a regular guest in
@@ -145,6 +154,7 @@ export const PosCustomersView: React.FC = () => {
     setNewName('');
     setNewPhone('');
     setNewReferredBy('');
+    setNewExtras(EMPTY_EXTRAS);
   };
 
   const handleAttachToCart = (customer: CustomerAccount) => {
@@ -250,7 +260,7 @@ export const PosCustomersView: React.FC = () => {
       {/* Quick Customer Create Modal */}
       {showCreateModal && (
         <ModalBackdrop className="flex items-center justify-center p-4">
-          <div className="bg-white border border-jaman-border rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-white border border-jaman-border rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-jaman-navy">Register New Customer</h3>
               <button aria-label="Close customer registration" onClick={() => setShowCreateModal(false)} className="text-slate-500 hover:text-slate-600">
@@ -292,6 +302,8 @@ export const PosCustomersView: React.FC = () => {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono uppercase text-jaman-navy focus:outline-none focus:border-jaman-saffron"
                 />
               </div>
+
+              <CustomerExtraFields value={newExtras} onChange={setNewExtras} />
 
               {createError && (
                 <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{createError}</p>
@@ -426,6 +438,32 @@ export const PosCustomersView: React.FC = () => {
                 <textarea rows={2} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="e.g. Strict Jain (no onion/garlic), prefers table 12."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-jaman-navy focus:outline-none focus:border-jaman-saffron" />
               </div>
+
+              {(() => {
+                const live = CustomerRepository.getByPhone(detailCustomer.phone) ?? detailCustomer;
+                const notes = [...(live.followups ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+                return (
+                  <div data-testid="pos-customer-notes">
+                    <span className="text-xs font-bold text-slate-700 block mb-1.5">Notes about this guest ({notes.length})</span>
+                    <div className="flex gap-2 mb-1.5">
+                      <input type="text" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} aria-label="New note about this guest" placeholder="e.g. Paid the ₹100 left from last time"
+                        className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-jaman-navy focus:outline-none focus:border-jaman-saffron" />
+                      <button type="button" disabled={!noteDraft.trim()} onClick={() => { CustomerRepository.addFollowup(live.phone, noteDraft.trim(), currentUser?.fullName || 'Cashier', db.outlet?.id ?? null); setNoteDraft(''); }}
+                        className="px-3 py-2 rounded-xl bg-jaman-navy text-white font-bold text-xs disabled:opacity-50">Add note</button>
+                    </div>
+                    {notes.length > 0 && (
+                      <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+                        {notes.map((n) => (
+                          <div key={n.id} className="px-3 py-1.5 text-[11px]">
+                            <span className="text-slate-500">{new Date(n.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {n.actorId}</span>
+                            <p className="text-jaman-navy font-semibold">{n.note}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {detailOrders.length > 0 && (
                 <div>

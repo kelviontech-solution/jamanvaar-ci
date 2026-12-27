@@ -1273,6 +1273,16 @@ export default function KioskUserApp() {
       return;
     }
 
+    // A coupon made for one customer works only once that customer has signed in here with their phone number.
+    if (coupon.customerPhone) {
+      const owner = normalizeIndianPhone(coupon.customerPhone) || coupon.customerPhone;
+      const guest = loggedInAccount?.phone ? normalizeIndianPhone(loggedInAccount.phone) || loggedInAccount.phone : '';
+      if (guest !== owner) {
+        setCouponError(guest ? 'This coupon belongs to another customer.' : 'This coupon is for one customer. Enter their phone number first.');
+        return;
+      }
+    }
+
     if (rawCalculated.subtotal < coupon.minOrderValue) {
       setCouponError(`Minimum order amount of ₹${coupon.minOrderValue} required.`);
       return;

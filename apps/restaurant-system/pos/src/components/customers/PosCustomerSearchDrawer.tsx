@@ -4,6 +4,7 @@ import { usePosStore } from '../../store/posStore';
 import { db, CustomerRepository } from '@jamanvaar/database';
 import { CustomerAccount } from '@jamanvaar/types';
 import { Search, UserPlus, X, Check, Phone, Star, User } from 'lucide-react';
+import { CustomerExtraFields, EMPTY_EXTRAS, extrasToUpdate, type CustomerExtras } from './CustomerExtraFields';
 
 interface PosCustomerSearchDrawerProps {
   isOpen: boolean;
@@ -14,7 +15,8 @@ export const PosCustomerSearchDrawer: React.FC<PosCustomerSearchDrawerProps> = (
   isOpen,
   onClose
 }) => {
-  const { selectedCustomer, setSelectedCustomer } = usePosStore();
+  const { selectedCustomer, setSelectedCustomer, currentUser } = usePosStore();
+  const [newExtras, setNewExtras] = useState<CustomerExtras>(EMPTY_EXTRAS);
   const [query, setQuery] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -51,7 +53,10 @@ export const PosCustomerSearchDrawer: React.FC<PosCustomerSearchDrawerProps> = (
     if (!newPhone.trim() || !newName.trim()) return;
 
     const created = CustomerRepository.getOrCreate(newPhone.trim(), newName.trim());
-    setSelectedCustomer(created);
+    const extras = extrasToUpdate(newExtras, currentUser?.fullName);
+    const saved = Object.keys(extras).length ? CustomerRepository.updateCustomer(created.phone, extras) ?? created : created;
+    setSelectedCustomer(saved);
+    setNewExtras(EMPTY_EXTRAS);
     setIsCreating(false);
     onClose();
   };
@@ -137,6 +142,7 @@ export const PosCustomerSearchDrawer: React.FC<PosCustomerSearchDrawerProps> = (
                 />
               </div>
             </div>
+            <CustomerExtraFields value={newExtras} onChange={setNewExtras} />
             <div className="flex justify-end gap-2">
               <button
                 type="button"

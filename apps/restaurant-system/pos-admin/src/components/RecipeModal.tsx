@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MenuItem, InventoryItem, Recipe, RecipeIngredient, RecipeModifierIngredient } from '@jamanvaar/types';
 import { Modal, Button, useConfirm } from '@jamanvaar/ui';
-import { RecipeRepository, InventoryRepository, convertQuantity, db } from '@jamanvaar/database';
+import { RecipeRepository, InventoryRepository, convertQuantity, db, DEFAULT_TOLERANCE_PERCENT } from '@jamanvaar/database';
 import { resolveModifierGroups } from '@jamanvaar/business';
 import { formatDate, formatTime } from '@jamanvaar/utils';
 import { getCurrentAdminName } from '../currentAdminIdentity';
@@ -68,6 +68,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
   const [showHistory, setShowHistory] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   const warehouses = InventoryRepository.getWarehouses({ includeInactive: true });
+  const defaultTolerance = InventoryRepository.getSettings().defaultTolerancePercent ?? DEFAULT_TOLERANCE_PERCENT;
 
   useEffect(() => {
     if (recipeToEdit) {
@@ -119,6 +120,11 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
           ...updated[idx],
           quantityPerPortion: parseFloat(val) || 0
         };
+      } else if (field === 'tolerancePercent') {
+        // Blank = use the restaurant's default give or take.
+        const { tolerancePercent: _old, ...rest } = updated[idx];
+        const pct = parseFloat(val);
+        updated[idx] = val === '' || !Number.isFinite(pct) ? rest : { ...rest, tolerancePercent: Math.min(50, Math.max(0, pct)) };
       }
       return updated;
     });
@@ -255,12 +261,22 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
             </button>
           </div>
 
+          <p className="text-[11px] text-slate-500">
+            Portions vary a little (e.g. dough 300 g ± 5%). Small differences within this are normal and won't be flagged. Leave "Give or take" blank to use the default (±{defaultTolerance}%).
+          </p>
+
           {ingredients.length === 0 ? (
             <div className="p-6 border-2 border-dashed border-slate-200 rounded-2xl text-center text-xs text-slate-500">
               No ingredients added yet. Click "+ Add Raw Ingredient" above to build the recipe formula.
             </div>
           ) : (
             <div className="space-y-2 max-h-52 overflow-y-auto">
+              <div className="px-2.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <span className="flex-1">Ingredient</span>
+                <span className="w-28 text-right">Per dish</span>
+                <span className="w-24 text-right">Give or take ±%</span>
+                <span className="w-7" />
+              </div>
               {ingredients.map((ing, idx) => (
                 <div key={idx}>
                   <div className="p-2.5 bg-jaman-ivory border border-jaman-border rounded-xl flex items-center gap-2">
@@ -288,6 +304,21 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
                       />
                       <span className="text-xs font-semibold text-slate-500">{ing.unit}</span>
                     </div>
+                    <label className="w-24 flex items-center gap-1" title="Give or take: how much a real portion can differ from this amount">
+                      <span className="text-xs font-bold text-slate-500">±</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="any"
+                        aria-label={`Give or take ±% for ${ing.inventoryItemName}`}
+                        placeholder={String(defaultTolerance)}
+                        value={ing.tolerancePercent ?? ''}
+                        onChange={(e) => handleIngredientChange(idx, 'tolerancePercent', e.target.value)}
+                        className="w-full bg-white border border-jaman-border rounded-lg px-2 py-1.5 text-xs font-bold font-mono text-right"
+                      />
+                      <span className="text-xs font-semibold text-slate-500">%</span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => handleRemoveIngredient(idx)}

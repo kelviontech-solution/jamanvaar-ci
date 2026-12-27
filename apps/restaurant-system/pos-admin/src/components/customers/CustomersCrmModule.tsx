@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CustomerAccount, Order } from '@jamanvaar/types';
-import { db, CustomerRepository, CustomerCreditRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates, ComplaintRepository, MarketingRepository } from '@jamanvaar/database';
+import { db, CustomerRepository, CouponRepository, CustomerCreditRepository, AuditRepository, isUnpaidOpenOrder, scanCustomerDuplicates, ComplaintRepository, MarketingRepository } from '@jamanvaar/database';
 import { LoyaltyProgramModal } from './LoyaltyProgramModal';
 import { MarketingCampaignsModal } from './MarketingCampaignsModal';
 import { CustomerDuplicateModal } from './CustomerDuplicateModal';
@@ -54,7 +54,7 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
   const [sortBy, setSortBy] = useState<'SPEND' | 'VISITS' | 'POINTS' | 'RECENT' | 'NAME'>('SPEND');
 
   // Customer 360 Detail Modal state
-  const [detailCustomer, setDetailCustomer] = useState<CustomerAccount | null>(null);
+  const [pickedCustomer, setDetailCustomer] = useState<CustomerAccount | null>(null);
   const [pointsAdjustInput, setPointsAdjustInput] = useState('50');
   const [isLoyaltyModalOpen, setIsLoyaltyModalOpen] = useState(false);
   const [isMarketingModalOpen, setIsMarketingModalOpen] = useState(false);
@@ -78,13 +78,13 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
 
   // Escape closes the Customer 360 drilldown like any other dialog in the app.
   useEffect(() => {
-    if (!detailCustomer) return;
+    if (!pickedCustomer) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDetailCustomer(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [detailCustomer]);
+  }, [pickedCustomer]);
 
   /**
    * R06: `custOrders.length`/spend used to count every order matching the phone number — including
@@ -143,6 +143,16 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
       };
     });
   }, [customers, orders]);
+
+  // The open profile always shows the live record: its points, notes and order history follow every change (a note,
+  // points, a sale on another device), instead of a copy taken when the card was clicked ("0 orders" after adding a note).
+  const detailCustomer = pickedCustomer
+    ? (() => {
+        const live = CustomerRepository.getByPhone(pickedCustomer.phone) ?? pickedCustomer;
+        const rich = richCustomers.find((c) => c.phone === pickedCustomer.phone);
+        return rich ? { ...rich, ...live } : live;
+      })()
+    : null;
 
   // Executive KPI summary metrics
   const kpis = useMemo(() => {
@@ -1040,6 +1050,29 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                   );
                 })()}
               </div>
+
+              {/* Coupons made for this guest (Offers & Coupons, "Only for one customer"): copy to send, the counter offers them on the bill */}
+              {(() => {
+                const theirs = CouponRepository.forCustomer(detailCustomer.phone);
+                return (
+                  <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/60" data-testid="crm-customer-coupons">
+                    <h4 className="font-bold text-xs text-emerald-950">Coupons for this customer ({theirs.length})</h4>
+                    {theirs.length === 0 ? (
+                      <p className="text-[11px] text-emerald-800 mt-1">None yet. In Offers &amp; Coupons, enter this customer&apos;s number under &quot;Only for one customer&quot;.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {theirs.map((c) => (
+                          <span key={c.id} className="flex items-center gap-1.5 bg-white border border-emerald-200 rounded-xl px-2.5 py-1">
+                            <code className="font-mono font-bold text-xs text-emerald-900">{c.code}</code>
+                            <span className="text-[11px] text-emerald-800">{c.discountType === 'PERCENTAGE' ? `${c.discountValue}% off` : `${formatINR(c.discountValue)} off`}</span>
+                            <button type="button" aria-label={`Copy coupon code ${c.code}`} onClick={() => { void navigator.clipboard?.writeText(c.code).then(() => showToast(`Copied ${c.code}`), () => showToast(`Could not copy. The code is ${c.code}`)); }} className="text-[11px] font-bold text-emerald-900 underline">Copy</button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Loyalty Reward Points Ledger & Manager */}
               <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

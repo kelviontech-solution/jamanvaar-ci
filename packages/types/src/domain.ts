@@ -429,6 +429,8 @@ export interface Coupon {
   usageLimit?: number;
   usageCount: number;
   perCustomerLimit?: number;
+  /** Made for one guest: only a bill for this phone number can use it (shown on that guest's card at the counter). */
+  customerPhone?: string;
   validFrom: string;
   validUntil: string;
   isActive: boolean;
@@ -1622,6 +1624,8 @@ export interface InventoryItem {
   /** I-02: made in-house (a gravy, dough, marinade): one production run of `yieldQuantity` (in this item's unit) uses
    *  these raw ingredients. Dishes then use the prepared item in their own recipes. */
   production?: { yieldQuantity: number; ingredients: RecipeIngredient[] };
+  /** Bought ready-made and sold as it is (an ice-cream cup, a cold drink): the menu item it is sold as, one piece per sale. */
+  soldAsIs?: { menuItemId: string };
   /** I-03: the unit a supplier sells this in ("tray", "bag") and how many stock units one holds (1 tray = 30 pcs). */
   purchaseUnit?: string;
   purchaseUnitFactor?: number;
@@ -1667,6 +1671,9 @@ export interface InventorySettings {
   /** I-08: when a dish the kitchen already started is cancelled or refunded, book its ingredients as waste instead of
    *  putting them back on the shelf. Off by default (everything is given back, as before). */
   cancelledAfterPrepIsWaste?: boolean;
+  /** Give or take, in percent (0-50), for recipe lines without their own tolerancePercent: a usage or
+   *  stock-count gap inside it is normal portion variation, not a problem. Unset = DEFAULT_TOLERANCE_PERCENT (5). */
+  defaultTolerancePercent?: number;
   updatedAt?: string;
 }
 
@@ -1838,6 +1845,9 @@ export interface StockCountLine {
   countedQuantity: number;
   variance: number;
   varianceValue: number;
+  /** The give-or-take used for this line (percent of systemQuantity) and whether the difference fell inside it. */
+  tolerancePercent?: number;
+  withinTolerance?: boolean;
 }
 
 export interface StockCount {
@@ -1856,6 +1866,10 @@ export interface RecipeIngredient {
   inventoryItemName: string;
   quantityPerPortion: number;
   unit: string;
+  /** Give or take, in percent (0-50): real portions are never exact (dough 300 g ± 5%). Stock is still
+   *  deducted at exactly quantityPerPortion; this only decides when a usage or count gap is normal.
+   *  Unset = the restaurant's InventorySettings.defaultTolerancePercent. */
+  tolerancePercent?: number;
 }
 
 /** A prior version of a recipe's ingredient list, kept so an owner can see what changed and when --

@@ -20,8 +20,9 @@ export const ENTITY_WRITE_AUTHORITY: Record<SyncableEntityType, readonly DeviceT
   MODIFIER_GROUP: ['POS', 'POS_ADMIN', 'KIOSK_ADMIN'],
   TAX_GROUP: ['POS', 'POS_ADMIN', 'KIOSK_ADMIN'],
   COMBO: ['POS_ADMIN', 'KIOSK_ADMIN'],
-  // The kiosk reports how often a coupon was redeemed, so it may write coupons (the value of a coupon is protected below).
-  COUPON: ['POS_ADMIN', 'KIOSK_ADMIN', 'KIOSK'],
+  // The kiosk and the POS counter report how often a coupon was redeemed, so they may write coupons (the value of a coupon
+  // is protected in entity-sync.service: they can only raise its use count).
+  COUPON: ['POS_ADMIN', 'KIOSK_ADMIN', 'KIOSK', 'POS'],
   DINING_TABLE: ['POS', 'POS_ADMIN', 'CAPTAIN', 'KIOSK_ADMIN'],
   CUSTOMER: ['POS', 'POS_ADMIN'],
   LOYALTY_TIER: CONSOLES,

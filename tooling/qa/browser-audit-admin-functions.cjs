@@ -71,7 +71,7 @@ async function main() {
   });
   await a.getByRole('button', { name: 'Inventory & Recipes', exact: true }).click();
   await q.test(a, 'Owner creates stock item and verifies cloud quantity/cost', async () => {
-    await a.getByRole('button', { name: 'Add Stock Item', exact: true }).click();
+    await a.getByRole('button', { name: 'Add Ingredient', exact: true }).first().click();
     await a.getByPlaceholder('e.g. Fresh Malai Paneer').fill('QA Cheese');
     await a.getByPlaceholder('e.g. RAW-PAN-01').fill('QA-CHEESE');
     const numbers = a.locator('form input[type=number]');

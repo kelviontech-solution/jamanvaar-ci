@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncCustomerCreditPayments, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, onAppResume } from '@jamanvaar/sync';
+import { syncStaffUsers, startLocalChangeSync, syncInventoryMasters, InventoryLedgerSync, SyncOutboxEngine, EntitySyncEngine, syncDiningTables, syncServiceMessages, syncMenuCatalog, syncCustomers, syncCustomerCreditPayments, syncShifts, syncReservations, syncLoyaltyTiers, syncLoyaltyRewards, syncLoyaltyProgramSettings, syncKioskConfiguration, syncPromotions, onAppResume } from '@jamanvaar/sync';
 import { pushOrderSync, pullOrderSync, pushEntitySync, pullEntitySync, reportHeartbeat, syncRestaurantIdentity, leaseNumberBlock, pushInventoryMovements, pullInventoryMovements, deviceFetch, getPosDeviceId, primeDeviceToken } from '../cloud/cloudClient';
 import { startTerminalBackup } from '@jamanvaar/sync';
 
@@ -58,6 +58,9 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
     void syncLoyaltyTiers({ push: false });
     void syncLoyaltyRewards({ push: false });
     void syncLoyaltyProgramSettings({ push: false });
+    // Coupons made in Restaurant Admin are used at this counter; it sends back only how often one was used.
+    const syncCoupons = () => syncPromotions({ pushCombos: false, pushCoupons: true }).catch(() => undefined);
+    void syncCoupons();
     void syncDiningTables();
     // B2-056: this POS's own cash-drawer shift and its cash movements, so Restaurant Admin's
     // Shift & Cash Drawer Ledger/Reconciliation/EOD Z-Report can see them. Only POS edits its own
@@ -90,6 +93,7 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
       void syncLoyaltyTiers({ push: false });
       void syncLoyaltyRewards({ push: false });
       void syncLoyaltyProgramSettings({ push: false });
+      void syncCoupons();
       void syncShifts({ push: true });
       void syncReservations({ push: true });
       void reportHeartbeat();
