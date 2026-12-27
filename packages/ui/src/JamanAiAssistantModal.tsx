@@ -254,7 +254,7 @@ export const JamanAiAssistantModal: React.FC<JamanAiAssistantModalProps> = ({
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-black text-[#0B253A] tracking-tight">JAMAN AI</h2>
                   <span className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     OFFLINE DB
                   </span>
                 </div>
@@ -272,14 +272,6 @@ export const JamanAiAssistantModal: React.FC<JamanAiAssistantModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-          {posContext && (
-            <div className="mt-2 flex items-center gap-1.5">
-              <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Context:</span>
-              <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-[#0B253A] text-white tracking-wide">
-                {posContext}
-              </span>
-            </div>
-          )}
         </div>
 
         {/* BODY — scrollable */}
@@ -421,15 +413,15 @@ export const JamanAiAssistantModal: React.FC<JamanAiAssistantModalProps> = ({
               /* QUESTION CATALOG VIEW */
               <div className="space-y-3">
                 {/* Category tabs */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none -mx-4 px-4">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {JAMAN_AI_CATEGORIES.filter(category => prioritizedQuestions.some(q => q.category === category.id)).map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setActiveCategory(cat.id)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-all flex items-center gap-1 shrink-0 cursor-pointer ${
+                      className={`h-8 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                         activeCategory === cat.id
-                          ? "bg-[#0B253A] text-white shadow-sm"
+                          ? "bg-[#0B253A] text-white"
                           : "bg-white border border-[#EBE6DD] text-slate-600 hover:bg-[#FFF4ED] hover:border-[#FDBA74] hover:text-[#E66817]"
                       }`}
                     >
@@ -455,19 +447,19 @@ export const JamanAiAssistantModal: React.FC<JamanAiAssistantModalProps> = ({
                 </div>
 
                 {/* Question buttons */}
-                <div className="space-y-2">
+                <div className="bg-white border border-[#EBE6DD] rounded-xl divide-y divide-[#F3EFE6] overflow-hidden">
                   {categoryQuestions.map((q) => (
                     <button
                       key={q.id}
                       type="button"
                       onClick={() => handleSelectQuestion(q)}
-                      className="w-full p-3.5 rounded-xl bg-white hover:bg-[#FFF7ED] border border-[#EBE6DD] hover:border-[#E66817] text-left transition-all shadow-2xs hover:shadow-sm flex items-center justify-between group active:scale-[0.98] cursor-pointer min-h-[52px]"
+                      className="w-full px-3 py-2 hover:bg-[#FFF7ED] text-left flex items-center justify-between group cursor-pointer min-h-[44px]"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-[#FAF7F2] group-hover:bg-[#FFF4ED] border border-[#EBE6DD] group-hover:border-[#FDBA74] text-[#0B253A] group-hover:text-[#E66817] flex items-center justify-center shrink-0 transition-colors">
+                        <div className="w-5 text-slate-500 group-hover:text-[#E66817] flex items-center justify-center shrink-0">
                           {renderIcon(q.icon, "w-4 h-4")}
                         </div>
-                        <span className="text-xs font-bold text-[#0B253A] group-hover:text-[#E66817] leading-snug">
+                        <span className="text-[13px] font-medium text-[#0B253A] leading-snug">
                           {q.label}
                         </span>
                       </div>
@@ -508,7 +500,6 @@ export const JamanAiAssistantModal: React.FC<JamanAiAssistantModalProps> = ({
             <ShieldCheck className="w-3 h-3 text-emerald-600" />
             <span>Answers from synced restaurant data · Local processing</span>
           </div>
-          <span className="font-mono text-[9px] text-slate-400">JAMANVAAR OS v2.0</span>
         </div>
       </div>
     </>

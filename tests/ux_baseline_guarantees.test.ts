@@ -50,7 +50,7 @@ describe('UX baseline every app keeps', () => {
     expect(read('apps/restaurant-system/pos/src/components/orders/PosOrdersView.tsx')).toContain('aria-label="Search orders"');
     expect(read('apps/restaurant-system/pos/src/components/bills/PosBillsView.tsx')).toContain('aria-label="Search bills"');
     expect(read('apps/restaurant-system/pos/src/components/customers/PosCustomersView.tsx')).toContain('aria-label="Search customers"');
-    expect(read('apps/restaurant-system/pos/src/components/payment/PosPaymentModal.tsx')).toContain('aria-label="Cash received"');
+    expect(read('apps/restaurant-system/pos/src/components/payment/PosPaymentModal.tsx')).toContain("aria-label={tr('Cash received')}");
     expect(read('apps/kiosk-system/kiosk-user/src/App.tsx')).toContain('aria-label="Staff PIN"');
   });
 

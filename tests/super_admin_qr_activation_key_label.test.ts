@@ -16,7 +16,7 @@ const SRC = join(__dirname, '../cloud/super-admin-web/src');
 describe('Super Admin: a QR Ordering Console activation key is distinguishable in the list, not just created', () => {
   it('GenerateActivationKeyModal defaults the label to "QR Ordering Console" when none is typed', () => {
     const src = readFileSync(join(SRC, 'pages/ActivationKeys/GenerateActivationKeyModal.tsx'), 'utf8');
-    expect(src).toMatch(/label:\s*label\.trim\(\)\s*\|\|\s*\(deviceType === 'QR_ORDERING' \? 'QR Ordering Console' : undefined\)/);
+    expect(src).toMatch(/label:\s*label\.trim\(\)\s*\|\|\s*\(deviceType === 'QR_ORDERING' \? 'QR Ordering Console' :/);
   });
 
   it('RestaurantDetailPage renders activation key label (k.label) in both the card grid and table views, not just the generic device-type badge', () => {

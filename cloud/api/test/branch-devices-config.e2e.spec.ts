@@ -128,6 +128,11 @@ describe('branch prices on devices, KDS stations, device verdict cache', () => {
     expect(await policy()).toBe(false);
     const local = await redeem(F.rid, 'CAPTAIN', { branchId: F.brA });
     expect(await policy()).toBe(true);
+    // The restaurant can hand table service to the kitchen on every screen at once.
+    await prisma.runAsTenant(F.rid, tx => tx.restaurant.update({where:{id:F.rid},data:{captainServesTables:false}}));
+    expect(await policy()).toBe(false);
+    await prisma.runAsTenant(F.rid, tx => tx.restaurant.update({where:{id:F.rid},data:{captainServesTables:true}}));
+    expect(await policy()).toBe(true);
     await prisma.runAsTenant(F.rid, tx => tx.device.update({where:{id:local.id},data:{status:'REVOKED'}}));
     expect(await policy()).toBe(false);
     await prisma.runAsTenant(F.rid, tx => tx.device.update({where:{id:local.id},data:{status:'ACTIVE'}}));

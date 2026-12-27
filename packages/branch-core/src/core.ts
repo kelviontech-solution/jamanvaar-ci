@@ -76,7 +76,7 @@ const itemSchema = z.object({
 });
 const orderEventSchema = z.object({
   branchId: z.string().min(1).max(128).optional(),
-  eventId: z.string().min(1).max(128).optional(),
+  eventId: z.string().min(1).max(256).optional(),
   traceId: z.string().min(1).max(128).optional(),
   externalOrderId: z.string().min(1).max(64),
   orderType: z.string().min(1).max(32),

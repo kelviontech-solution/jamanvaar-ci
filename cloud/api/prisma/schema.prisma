@@ -155,6 +155,8 @@ model Restaurant {
   selfMenuUploadEnabled    Boolean          @default(true)
   /// The owner's choice to show the JAMAN AI button on this restaurant's terminals (Restaurant Admin > Settings).
   showJamanAi              Boolean          @default(true)
+  /// Table orders are served by the Captain app when one is set up; off means the kitchen/counter serves them, on every screen.
+  captainServesTables      Boolean          @default(true)
   deletedAt                DateTime?
   createdAt                DateTime         @default(now())
   updatedAt                DateTime         @updatedAt

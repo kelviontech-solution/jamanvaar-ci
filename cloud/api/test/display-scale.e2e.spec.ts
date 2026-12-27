@@ -69,6 +69,20 @@ describe('Terminal display size (BUG-008)', () => {
     await app.close();
   });
 
+  it('who serves tables: the owner changes it; staff, devices and anonymous callers cannot', async () => {
+    const url = '/api/v1/tenant/me/table-service';
+    const read = () => request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${ownerToken}`);
+    const write = (token: string, body: unknown) => request(app.getHttpServer()).patch(url).set('Authorization', `Bearer ${token}`).send(body as object);
+    expect((await read()).body).toEqual({ captainServesTables: true });
+    expect((await write(staffUserToken, { captainServesTables: false })).status).toBe(403);
+    expect((await write(deviceToken, { captainServesTables: false })).status).toBe(401);
+    expect((await request(app.getHttpServer()).patch(url).send({ captainServesTables: false })).status).toBe(401);
+    expect((await write(ownerToken, { captainServesTables: 'no' })).status).toBe(400);
+    expect((await read()).body).toEqual({ captainServesTables: true });
+    expect((await write(ownerToken, { captainServesTables: false })).status).toBe(200);
+    expect((await read()).body).toEqual({ captainServesTables: false });
+  });
+
   it('a restaurant starts at 100%, not an inflated size', async () => {
     const res = await owner('get', '/api/v1/tenant/me/display');
     expect(res.status).toBe(200);

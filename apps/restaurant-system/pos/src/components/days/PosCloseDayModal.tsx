@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import {requestDeviceBackup} from '@jamanvaar/sync';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState, useEffect, useReducer} from 'react';
@@ -28,6 +29,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
   onStartNewOrder,
   onViewEodReport
 }) => {
+  const seesMoney = useSeesMoney();
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [actualCashInput, setActualCashInput] = useState<string>('');
   const [varianceReason, setVarianceReason] = useState<string>('');
@@ -98,7 +100,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
       requestManagerOverride(
         'CLOSE_DAY',
         'Manager Approval Required',
-        `${closedByName} is closing the business day${variance !== 0 ? ` with a ₹${Math.abs(variance)} cash ${variance > 0 ? 'over' : 'short'}` : ''}.`,
+        `${closedByName} is closing the business day${variance !== 0 ? ' with a cash discrepancy' : ''}.`,
         () => runFinalizeClose()
       );
       return;
@@ -188,22 +190,22 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
               <div className="grid grid-cols-3 gap-2.5 text-xs">
                 <div className="p-3 bg-white rounded-2xl border border-jaman-border">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Gross Sales</span>
-                  <strong className="text-sm sm:text-base font-black font-mono text-jaman-navy">{formatINR(summary.gross_sales)}</strong>
+                  <strong className="text-sm sm:text-base font-black font-mono text-jaman-navy">{seesMoney ? formatINR(summary.gross_sales) : '—'}</strong>
                 </div>
                 <div className="p-3 bg-white rounded-2xl border border-jaman-border">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Discounts</span>
-                  <strong className="text-sm sm:text-base font-black font-mono text-rose-600">- {formatINR(summary.discounts)}</strong>
+                  <strong className="text-sm sm:text-base font-black font-mono text-rose-600">- {seesMoney ? formatINR(summary.discounts) : '—'}</strong>
                 </div>
                 <div className="p-3 bg-white rounded-2xl border border-jaman-border">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">{gstLabels().total}</span>
-                  <strong className="text-sm sm:text-base font-black font-mono text-slate-700">{formatINR(summary.tax_amount)}</strong>
+                  <strong className="text-sm sm:text-base font-black font-mono text-slate-700">{seesMoney ? formatINR(summary.tax_amount) : '—'}</strong>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3.5 bg-white rounded-2xl border border-jaman-border">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Net Restaurant Revenue</span>
-                  <strong className="text-lg font-black font-mono text-emerald-700">{formatINR(summary.net_sales)}</strong>
+                  <strong className="text-lg font-black font-mono text-emerald-700">{seesMoney ? formatINR(summary.net_sales) : '—'}</strong>
                 </div>
                 <div className="p-3.5 bg-white rounded-2xl border border-jaman-border">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Completed Orders</span>
@@ -217,15 +219,15 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[10px] text-slate-500 block font-bold inline-flex items-center justify-center gap-1"><Banknote className="w-3 h-3" />Cash</span>
-                    <strong className="font-mono text-xs font-black text-jaman-navy">{formatINR(summary.cash_sales)}</strong>
+                    <strong className="font-mono text-xs font-black text-jaman-navy">{seesMoney ? formatINR(summary.cash_sales) : '—'}</strong>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[10px] text-slate-500 block font-bold inline-flex items-center justify-center gap-1"><Smartphone className="w-3 h-3" />UPI / QR</span>
-                    <strong className="font-mono text-xs font-black text-jaman-navy">{formatINR(summary.upi_sales)}</strong>
+                    <strong className="font-mono text-xs font-black text-jaman-navy">{seesMoney ? formatINR(summary.upi_sales) : '—'}</strong>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[10px] text-slate-500 block font-bold inline-flex items-center justify-center gap-1"><CreditCard className="w-3 h-3" />Card</span>
-                    <strong className="font-mono text-xs font-black text-jaman-navy">{formatINR(summary.card_sales)}</strong>
+                    <strong className="font-mono text-xs font-black text-jaman-navy">{seesMoney ? formatINR(summary.card_sales) : '—'}</strong>
                   </div>
                 </div>
               </div>
@@ -313,11 +315,11 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
               <section className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3">
                 <h3 className="font-bold text-jaman-navy">Register close checklist</h3>
                 {!dayShifts.length && <p className="text-sm text-slate-600">No register shifts were opened for this day.</p>}
-                {dayShifts.map(shift => <div key={shift.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span><strong>{shift.cashierName}</strong><span className="block text-xs text-slate-500">{shift.posId}</span></span><span>{shift.status === 'OPEN' ? 'Count and close this till' : `Closed · counted ${formatINR(shift.closingCash ?? 0)}`}</span>
+                {dayShifts.map(shift => <div key={shift.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span><strong>{shift.cashierName}</strong><span className="block text-xs text-slate-500">{shift.posId}</span></span><span>{shift.status === 'OPEN' ? 'Count and close this till' : seesMoney ? `Closed · counted ${formatINR(shift.closingCash ?? 0)}` : 'Closed'}</span>
                   {shift.status === 'OPEN' && shift.posId !== posTerminalId && (otherRegister?.shiftId === shift.id
                     ? <div className="w-full space-y-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs">
                         <p className="text-amber-900">Only if that computer is broken or gone. If it still works, close the register there. Count its cash drawer by hand.</p>
-                        <p className="font-bold">Expected in that drawer: {formatINR(ShiftRepository.getShiftMetrics(shift, db.orders).expectedCash)}</p>
+                        {seesMoney && <p className="font-bold">Expected in that drawer: {formatINR(ShiftRepository.getShiftMetrics(shift, db.orders).expectedCash)}</p>}
                         <input type="number" min={0} aria-label="Cash counted in that drawer" placeholder="Cash counted in that drawer" value={otherRegister.cash} onChange={e => setOtherRegister({ ...otherRegister, cash: e.target.value })} className="w-full border rounded-xl px-3 py-2 bg-white" />
                         <input type="text" aria-label="What happened to that computer" placeholder="What happened to that computer" value={otherRegister.reason} onChange={e => setOtherRegister({ ...otherRegister, reason: e.target.value })} className="w-full border rounded-xl px-3 py-2 bg-white" />
                         <div className="flex gap-2">
@@ -366,19 +368,19 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
               <div className="bg-white p-4 rounded-2xl border border-jaman-border space-y-2 text-xs text-slate-600">
                 <div className="flex justify-between">
                   <span>Opening Cash Float:</span>
-                  <strong className="font-mono text-jaman-navy">{formatINR(summary.opening_cash)}</strong>
+                  <strong className="font-mono text-jaman-navy">{seesMoney ? formatINR(summary.opening_cash) : '—'}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span>Cash Sales Collected:</span>
-                  <strong className="font-mono text-emerald-700">+ {formatINR(summary.cash_sales)}</strong>
+                  <strong className="font-mono text-emerald-700">+ {seesMoney ? formatINR(summary.cash_sales) : '—'}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span>Cash Refunds Paid Out:</span>
-                  <strong className="font-mono text-rose-600">- {formatINR(summary.refunds)}</strong>
+                  <strong className="font-mono text-rose-600">- {seesMoney ? formatINR(summary.refunds) : '—'}</strong>
                 </div>
                 <div className="flex justify-between pt-2 border-t border-slate-100 font-bold text-sm text-jaman-navy">
                   <span>Expected Cash in Drawer:</span>
-                  <span className="font-mono text-base font-black text-jaman-navy">{formatINR(expectedCash)}</span>
+                  <span className="font-mono text-base font-black text-jaman-navy">{seesMoney ? formatINR(expectedCash) : '—'}</span>
                 </div>
               </div>
 
@@ -394,15 +396,16 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                     value={actualCashInput}
                     aria-label="Counted cash"
                     onChange={(e) => setActualCashInput(e.target.value)}
-                    placeholder={String(expectedCash)}
+                    placeholder={seesMoney ? String(expectedCash) : 'Cash you counted'}
                     className="w-full bg-white border border-jaman-border rounded-xl px-3 py-2 text-xl font-black font-mono text-jaman-navy focus:outline-none focus:border-jaman-saffron"
                   />
                   <button
                     type="button"
+                    hidden={!seesMoney}
                     onClick={() => setActualCashInput(String(expectedCash))}
                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl shrink-0 cursor-pointer"
                   >
-                    Exact ({expectedCash})
+                    Exact ({seesMoney ? expectedCash : ''})
                   </button>
                 </div>
 
@@ -412,7 +415,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                   <span className={`font-mono font-black text-sm ${
                     variance === 0 ? 'text-emerald-700' : variance > 0 ? 'text-blue-600' : 'text-rose-600'
                   }`}>
-                    {!cashCountValid ? 'Cash count required' : variance === 0 ? 'Balanced (₹0)' : variance > 0 ? `+ ₹${variance} (Over)` : `- ₹${Math.abs(variance)} (Short)`}
+                    {!cashCountValid ? 'Cash count required' : !seesMoney ? 'Counted' : variance === 0 ? 'Balanced (₹0)' : variance > 0 ? `+ ₹${variance} (Over)` : `- ₹${Math.abs(variance)} (Short)`}
                   </span>
                 </div>
 
@@ -475,7 +478,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                     <QrCode className="w-4 h-4 text-blue-600" />
                     <span className="font-bold">UPI / QR Collections:</span>
                   </div>
-                  <strong className="font-mono font-black text-sm text-blue-700">{formatINR(summary.upi_sales)}</strong>
+                  <strong className="font-mono font-black text-sm text-blue-700">{seesMoney ? formatINR(summary.upi_sales) : '—'}</strong>
                 </div>
 
                 <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl">
@@ -483,13 +486,13 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                     <CreditCard className="w-4 h-4 text-purple-600" />
                     <span className="font-bold">Credit / Debit Card Terminal:</span>
                   </div>
-                  <strong className="font-mono font-black text-sm text-purple-700">{formatINR(summary.card_sales)}</strong>
+                  <strong className="font-mono font-black text-sm text-purple-700">{seesMoney ? formatINR(summary.card_sales) : '—'}</strong>
                 </div>
 
                 <div className="flex items-center justify-between p-3 bg-[#FFF4ED] border border-[#FDBA74] rounded-xl text-jaman-navy">
                   <span className="font-extrabold">Total Day Net Collections:</span>
                   <strong className="font-mono font-black text-base text-jaman-saffronText">
-                    {formatINR(summary.net_collected)}
+                    {seesMoney ? formatINR(summary.net_collected) : '—'}
                   </strong>
                 </div>
               </div>
@@ -547,7 +550,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span>Closing Total Billed (incl. GST):</span>
-                    <strong className="text-jaman-navy">{formatINR(summary.net_sales)}</strong>
+                    <strong className="text-jaman-navy">{seesMoney ? formatINR(summary.net_sales) : '—'}</strong>
                   </div>
                   <div className="flex justify-between">
                     <span>Final Cash Counted:</span>
@@ -611,7 +614,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
               <div className="p-3.5 bg-white rounded-2xl border border-jaman-border grid grid-cols-3 gap-2 text-center text-xs">
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold">Final Sales</span>
-                  <strong className="font-mono text-sm font-black text-jaman-navy">{formatINR(closedResult.closedDay.netSales)}</strong>
+                  <strong className="font-mono text-sm font-black text-jaman-navy">{seesMoney ? formatINR(closedResult.closedDay.netSales) : '—'}</strong>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold">Orders</span>
@@ -620,7 +623,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold">Cash Variance</span>
                   <strong className={`font-mono text-sm font-black ${closedResult.closedDay.cashVariance === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    {formatINR(closedResult.closedDay.cashVariance || 0)}
+                    {seesMoney ? formatINR(closedResult.closedDay.cashVariance || 0) : '—'}
                   </strong>
                 </div>
               </div>
@@ -632,7 +635,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
                   <span>ACTIVE BUSINESS DAY — {closedResult.newDay.displayDate}</span>
                 </div>
                 <p className="text-[11px] text-emerald-700">
-                  Business Day {closedResult.newDay.id} opened with ₹{closedResult.newDay.openingCash} float. Order counters reset for the new session while past day history is safely preserved.
+                  Business Day {closedResult.newDay.id} opened{seesMoney ? ` with ₹${closedResult.newDay.openingCash} float` : ''}. Order counters reset for the new session while past day history is safely preserved.
                 </p>
               </div>
 

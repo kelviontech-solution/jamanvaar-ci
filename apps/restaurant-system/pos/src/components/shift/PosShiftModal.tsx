@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import {requestDeviceBackup} from '@jamanvaar/sync';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState } from 'react';
@@ -8,6 +9,7 @@ import { Clock, X, AlertTriangle } from 'lucide-react';
 
 export const PosShiftModal: React.FC = () => {
   const { isShiftModalOpen, setIsShiftModalOpen, currentUser, posTerminalId } = usePosStore();
+  const seesMoney = useSeesMoney();
   const [activeTab, setActiveTab] = useState<'SUMMARY' | 'CLOSE' | 'NEW'>('SUMMARY');
   const [actualCashInput, setActualCashInput] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
@@ -29,7 +31,7 @@ export const PosShiftModal: React.FC = () => {
 
     if (closed) {
       requestDeviceBackup();
-      setFeedback(`Shift closed successfully! Cash Variance: ₹${closed.cashVariance}`);
+      setFeedback(seesMoney ? `Shift closed successfully! Cash Variance: ₹${closed.cashVariance}` : 'Shift closed successfully.');
       setTimeout(() => {
         setFeedback('');
         setActiveTab('NEW');
@@ -141,14 +143,14 @@ export const PosShiftModal: React.FC = () => {
                     <span className="text-slate-500 block text-[10px]">Opened At</span>
                     <strong className="text-jaman-navy">{new Date(currentShift.openedAt).toLocaleTimeString()}</strong>
                   </div>
-                  <div>
+                  {seesMoney && (<div>
                     <span className="text-slate-500 block text-[10px]">Opening Float</span>
                     <strong className="text-jaman-navy font-mono">₹{currentShift.openingCash}</strong>
-                  </div>
-                  <div>
+                  </div>)}
+                  {seesMoney && (<div>
                     <span className="text-slate-500 block text-[10px]">Total Sales</span>
                     <strong className="text-emerald-700 font-mono font-bold text-sm">₹{currentShift.totalSales}</strong>
-                  </div>
+                  </div>)}
                   <div>
                     <span className="text-slate-500 block text-[10px]">Orders Count</span>
                     <strong className="text-jaman-navy">{currentShift.totalOrders} bills</strong>
@@ -156,7 +158,8 @@ export const PosShiftModal: React.FC = () => {
                 </div>
 
                 {/* Expected Cash in Drawer */}
-                <div className="bg-jaman-navy text-white p-3.5 rounded-xl flex items-center justify-between mt-2">
+                {seesMoney && (
+<div className="bg-jaman-navy text-white p-3.5 rounded-xl flex items-center justify-between mt-2">
                   <div>
                     <span className="text-[10px] text-slate-300 uppercase font-bold block">Expected Cash in Drawer</span>
                     <span className="text-xs text-slate-500">(Opening Float + Cash Sales ± Cash Move)</span>
@@ -165,10 +168,12 @@ export const PosShiftModal: React.FC = () => {
                     ₹{currentShift.expectedCash}
                   </span>
                 </div>
+)}
               </div>
 
               {/* Payment Mix Breakdown */}
-              <div className="bg-white border border-jaman-border rounded-2xl p-4 shadow-2xs space-y-2">
+              {seesMoney && (
+<div className="bg-white border border-jaman-border rounded-2xl p-4 shadow-2xs space-y-2">
                 <span className="text-xs font-bold text-slate-700 block">Payment Mix Collection</span>
                 <div className="space-y-1.5 text-xs">
                   <div className="flex justify-between">
@@ -185,6 +190,7 @@ export const PosShiftModal: React.FC = () => {
                   </div>
                 </div>
               </div>
+)}
             </div>
           )}
 
@@ -210,12 +216,12 @@ export const PosShiftModal: React.FC = () => {
                     required
                     value={actualCashInput}
                     onChange={(e) => setActualCashInput(e.target.value)}
-                    placeholder={`Expected: ₹${currentShift.expectedCash}`}
+                    placeholder={seesMoney ? `Expected: ₹${currentShift.expectedCash}` : 'Cash you counted'}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-jaman-navy focus:outline-none focus:border-jaman-saffron"
                   />
                 </div>
 
-                {actualCashInput && (
+                {seesMoney && actualCashInput && (
                   <div className={`p-3 rounded-xl border text-xs flex justify-between items-center font-bold ${
                     parseFloat(actualCashInput) - currentShift.expectedCash === 0
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'

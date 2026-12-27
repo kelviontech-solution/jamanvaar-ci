@@ -1,4 +1,5 @@
-﻿import React from "react";
+import { useSeesMoney } from '../common/useSeesMoney';
+import React from "react";
 import { usePosStore } from "../../store/posStore";
 import { JamanAiAssistantModal } from "@jamanvaar/ui";
 import { reportAiQueryNow } from "../../cloud/cloudClient";
@@ -12,6 +13,7 @@ import { PosAssistantAction } from "@jamanvaar/business";
  * This component only renders the right-side drawer.
  */
 export const PosChatbot: React.FC = () => {
+  const seesMoney = useSeesMoney();
   const {
     isChatbotOpen,
     setIsChatbotOpen,
@@ -39,6 +41,9 @@ export const PosChatbot: React.FC = () => {
       : currentUser?.roleId === "role-owner" || currentUser?.roleId === "role-admin"
       ? "OWNER_ADMIN"
       : "CASHIER";
+
+  // Its answers are sales and drawer figures.
+  if (!seesMoney) return null;
 
   return (
     <JamanAiAssistantModal

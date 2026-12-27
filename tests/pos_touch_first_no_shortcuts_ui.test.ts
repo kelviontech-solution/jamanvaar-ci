@@ -16,8 +16,8 @@ describe('JAMANVAAR POS — Touchscreen-First & No Keyboard Shortcuts UI Audit',
     expect(content).not.toContain('Keyboard Shortcuts');
 
     // Must contain clean touch labels
-    expect(content).toContain('+ New Order');
-    expect(content).toContain('Search dishes, SKU, tables, bills, customers...');
+    expect(content).toContain("aria-label={tr('New order')}");
+    expect(content).toContain('Search dishes, SKU, tables, bills, customers');
   });
 
   it('verifies PosCart has no visible (F5) or (F7) keyboard shortcut hints', () => {

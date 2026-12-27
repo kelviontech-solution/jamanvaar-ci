@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import { QrServiceInbox, ModalBackdrop } from '@jamanvaar/ui';
 import {deviceFetch} from '../../cloud/cloudClient';
 const qrRequestsApi=async<T,>(path:string,method='GET',body?:unknown):Promise<T>=>{const r=await deviceFetch('/api/v1/restaurant/qr/operations'+path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw new Error(d.message||'Request unavailable');return d;};
@@ -12,11 +13,12 @@ import { getPaymentStatus } from '../../cloud/cloudClient';
 import { QrOrdersInbox } from './QrOrdersInbox';
 import { outstandingBillAmount } from '@jamanvaar/utils';
 import { LicenseRepository } from '@jamanvaar/database';
-import { ShoppingBag, Search, CheckCircle2, Clock, Printer, CreditCard, ChefHat, Eye, Sparkles, History, Flame, Undo2, Ban, QrCode, Smartphone, Monitor } from 'lucide-react';
+import { ShoppingBag, Search, CheckCircle2, Clock, Printer, CreditCard, ChefHat, Eye, History, Flame, Undo2, Ban, QrCode, Smartphone, Monitor } from 'lucide-react';
 import { useConfirm, OrderActivityView, type CanonicalOrderActivity } from '@jamanvaar/ui';
 const loadOrderActivity = async (id: string): Promise<CanonicalOrderActivity> => { const response = await deviceFetch(`/api/v1/orders/sync/${encodeURIComponent(id)}/activity`); if (!response.ok) throw new Error('Order activity unavailable'); return response.json(); };
 
 export const PosOrdersView: React.FC = () => {
+  const seesMoney = useSeesMoney();
   const { notify, confirm, confirmDialog } = useConfirm();
   const {
     setSelectedTable,
@@ -225,7 +227,7 @@ export const PosOrdersView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 shrink-0">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-jaman-navy flex items-center gap-2">
+            <h1 className="xl:sr-only text-xl sm:text-2xl font-extrabold text-jaman-navy flex items-center gap-2">
               <ShoppingBag className="w-6 h-6 text-jaman-saffronText" />
               <span>{orderInboxMode === 'COLLECTIONS' ? 'Outstanding bills' : 'Live Restaurant Orders'}</span>
             </h1>
@@ -234,7 +236,7 @@ export const PosOrdersView: React.FC = () => {
               {orderInboxMode === 'COLLECTIONS' ? 'All business dates' : activeDay.status === 'OPEN' ? 'Session Active' : 'Session Closing'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="xl:sr-only text-xs text-slate-500 mt-0.5">
             {orderInboxMode === 'COLLECTIONS' ? 'Collect outstanding balances from kiosk, QR, captain and counter orders. Completed service does not mean paid.' : scopeFilter === 'ACTIVE_DAY'
               ? `Showing real-time orders for current business session: ${activeDay.displayDate} (${activeDay.id})`
               : 'Viewing complete database order archive across all past and closed business sessions.'}
@@ -252,7 +254,7 @@ export const PosOrdersView: React.FC = () => {
                 : 'text-slate-600 hover:text-jaman-navy hover:bg-slate-50'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Clock className="w-3.5 h-3.5" />
             <span>Active Session ({activeDay.orderCount || scopedOrders.length})</span>
           </button>
 
@@ -288,7 +290,7 @@ export const PosOrdersView: React.FC = () => {
 
         <div className="flex gap-2" aria-label="Order workspace">
           <button type="button" onClick={() => {setOrderInboxMode('ALL');setStatusFilter('ALL');}} className="min-h-11 px-3 rounded-xl border border-jaman-border font-bold text-sm">All orders</button>
-          <button type="button" onClick={() => {setOrderInboxMode('COLLECTIONS');setStatusFilter('ALL');}} className={`min-h-11 px-3 rounded-xl font-bold text-sm ${orderInboxMode === 'COLLECTIONS' ? 'bg-jaman-saffron text-white' : 'bg-amber-50 text-amber-900'}`}>Outstanding bills · {allOrders.filter(o => outstandingBillAmount(o) > 0).length} · {formatINR(allOrders.reduce((sum,o) => sum+outstandingBillAmount(o),0))}</button>
+          <button type="button" onClick={() => {setOrderInboxMode('COLLECTIONS');setStatusFilter('ALL');}} className={`min-h-11 px-3 rounded-xl font-bold text-sm ${orderInboxMode === 'COLLECTIONS' ? 'bg-jaman-saffron text-white' : 'bg-amber-50 text-amber-900'}`}>Outstanding bills · {allOrders.filter(o => outstandingBillAmount(o) > 0).length}{seesMoney && <> · {formatINR(allOrders.reduce((sum,o) => sum+outstandingBillAmount(o),0))}</>}</button>
         </div>
         {/* Source Pills */}
         <div className="flex items-center gap-1 bg-white border border-jaman-border p-1 rounded-xl shadow-2xs overflow-x-auto">

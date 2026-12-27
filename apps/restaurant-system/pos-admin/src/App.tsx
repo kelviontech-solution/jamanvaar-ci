@@ -102,6 +102,7 @@ import { SupportTicketsModule } from './components/support/SupportTicketsModule'
 import { InventoryControlModule } from './components/inventory/InventoryControlModule';
 import { AppDownloadsModule } from './components/downloads/AppDownloadsModule';
 import { TerminalDisplaySettings } from './components/settings/TerminalDisplaySettings';
+import { TableServiceSettings } from './components/settings/TableServiceSettings';
 import { KioskDisplaySettingsPanel } from './components/settings/KioskDisplaySettingsPanel';
 import { WhatsAppChannelPanel } from './components/settings/WhatsAppChannelPanel';
 import { PosAdminHeader } from './components/header/PosAdminHeader';
@@ -1206,6 +1207,7 @@ export default function PosAdminApp() {
                 <section aria-label="Settings scope and shortcuts" title="Individual kiosk overrides are managed in Welcome Screen and Kiosk Settings." className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3"><h2 className="text-sm font-bold text-jaman-navy">{db.restaurant.name} / {db.outlet.name}</h2><div className="flex flex-wrap gap-2">{([{tab:'GST_TAX',label:'GST & Tax'},{tab:'MENU_OPTIONS',label:'Customisations'},{tab:product === 'KIOSK_ADMIN' ? 'KIOSK_PAYMENTS' : 'PAYMENTS',label:'Payments'},{tab:'RECEIPTS',label:'Receipts'},{tab:'SYNC',label:'Devices & connections'},{tab:'LICENSE',label:'Licensed products'}] as const).filter(entry=>product && Object.hasOwn(PRODUCT_PAGES[product],entry.tab)).map(entry=><button type="button" key={entry.tab} className="min-h-11 rounded-xl border bg-white px-4 text-sm font-bold" onClick={()=>setActiveTab(entry.tab)}>{entry.label}</button>)}</div></section>
                 {/* The two compact device cards share a row on wide screens instead of leaving the right half empty. */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                  {!isKioskAdmin && <TableServiceSettings showToast={showToast} />}
                   <TerminalDisplaySettings showToast={showToast} />
                   <DisplayPreferences showButtonSetting={false} />
                 </div>

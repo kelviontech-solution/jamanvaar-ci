@@ -23,11 +23,15 @@ interface Props {
   onPriority: (kot: KOTRecord, priority: 'NORMAL' | 'URGENT') => void;
   onReprint: (kot: KOTRecord) => void;
   onActivity?: (kot: KOTRecord) => void;
+  /** Order number and station on the card itself; otherwise the order number is in the "..." menu. */
+  showDetails?: boolean;
+  /** Station name on the card, for a screen showing every station. */
+  showStation?: boolean;
 }
 
-const BTN = 'w-full min-w-0 min-h-[52px] rounded-xl font-extrabold text-sm sm:text-base uppercase tracking-wide flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer';
+const BTN = 'w-full min-w-0 min-h-[52px] rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer';
 
-export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLabel, takenBy, onToggleDish, onStart, onAllReady, onServe, captainHandlesService, onRecall, onDismiss, priority, onPriority, onReprint, onActivity }) => {
+export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLabel, takenBy, onToggleDish, onStart, onAllReady, onServe, captainHandlesService, onRecall, onDismiss, priority, onPriority, onReprint, onActivity, showDetails = false, showStation = false }) => {
   const {t} = useStaffLanguage();
   const cancelled = kot.status === 'CANCELLED';
   const isReady = kot.status === 'READY';
@@ -59,33 +63,96 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
     : isWarn
     ? 'border-amber-500'
     : 'border-jaman-border';
-  const bar = cancelled ? 'bg-rose-600' : isReady ? 'bg-emerald-500' : isServed ? 'bg-slate-300' : isLate ? 'bg-rose-500' : isWarn ? 'bg-amber-500' : isPending ? 'bg-blue-400' : 'bg-emerald-400';
 
-  // Item 8/9: the primary heading is whatever the floor actually asks for a ticket by -- the table
-  // number for dine-in, the token for everything else -- with order type and the timer always visible
-  // next to it, colored the same way as the border/bar above (never color alone: the timer also says
-  // "Late" in text).
-  const heading = kot.tableNumber ? `Table ${kot.tableNumber}` : `#${kot.tokenNumber}`;
-  const timerTone = cancelled || isServed
-    ? 'bg-slate-100 text-slate-500 border-slate-200'
-    : isLate
-    ? 'bg-rose-50 text-rose-700 border-rose-300 animate-pulse'
-    : isWarn
-    ? 'bg-amber-50 text-amber-800 border-amber-300'
+  // The heading answers "where does this go?": a table, or a parcel to pack. The token sits beneath it.
+  const isParcel = !kot.tableNumber && ['TAKEAWAY', 'DELIVERY', 'PICKUP'].includes(kot.orderType);
+  const heading = kot.tableNumber ? `${t('Table')} ${kot.tableNumber}` : isParcel ? t('Parcel') : `#${kot.tokenNumber}`;
+  const band = cancelled || isLate
+    ? 'bg-rose-600 text-white'
     : isReady
-    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-    : 'bg-jaman-cream text-slate-600 border-jaman-border';
+    ? 'bg-emerald-700 text-white'
+    : isServed
+    ? 'bg-slate-200 text-slate-700'
+    : isWarn
+    ? 'bg-amber-300 text-amber-950'
+    : 'bg-jaman-navy text-white';
 
   return (
     <article
       data-testid="kds-ticket"
       data-status={kot.status}
       aria-label={`Token ${kot.tokenNumber}, ${kot.station}, ${kot.status.toLowerCase()}`}
-      className={`bg-white rounded-3xl border-2 shadow-xs flex flex-col justify-between overflow-hidden relative select-none min-w-0 kds-ticket ${ring}`}
+      className={`bg-white rounded-lg border-2 flex flex-col justify-between overflow-hidden relative select-none min-w-0 kds-ticket ${ring}`}
     >
-      <div className={`h-2 w-full ${bar}`} />
+      {/* HEADER: where it goes, its token, how long it has waited. */}
+      <div className={`flex items-start justify-between gap-1.5 px-2 py-1.5 ${band}`}>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="kds-token font-black break-words leading-none">{heading}</span>
+            {priority === 'URGENT' && !cancelled && !isServed && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-rose-800 text-[11px] font-black uppercase">
+                <Zap className="w-3 h-3" /> {t('Urgent')}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold mt-0.5 flex-wrap opacity-90">
+            {(kot.tableNumber || isParcel) && <span>{t('Token')} {kot.tokenNumber}</span>}
+            {!(kot.tableNumber && kot.orderType === 'DINE_IN') && <span>{(kot.tableNumber || isParcel) ? '· ' : ''}{orderTypeLabel}</span>}
+            {(showDetails || showStation) && <span>· {kot.station}</span>}
+            {/* Two orders can carry the same token (different terminals); the order number tells them apart. */}
+            {showDetails && <span>· {kot.orderNumber}</span>}
+          </div>
+        </div>
 
-      <div className="kds-ticket-body p-3 sm:p-4 space-y-3 min-w-0">
+        <div className="flex items-center gap-1 shrink-0">
+          {!isServed && !cancelled && (
+            <span className="kds-timer inline-flex items-center gap-1 font-black font-mono" title={`Usually about ${age.prep} minutes`}>
+              {isLate ? <AlertTriangle className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+              {isLate ? `${t('LATE')} ${age.mins}m` : age.timeStr}
+            </span>
+          )}
+
+          {/* Item 12: priority, print, order history, cashier and the ticket's own id code all live behind this menu. */}
+          <details className="kds-more relative">
+            <summary
+              aria-label={`More actions for token ${kot.tokenNumber}`}
+              className="min-h-[36px] min-w-[32px] rounded-md flex items-center justify-center cursor-pointer list-none"
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </summary>
+            <div className="absolute right-0 top-full mt-1 w-64 max-w-[85vw] bg-white text-jaman-navy border border-jaman-border rounded-lg shadow-lg z-20 p-3 space-y-3 text-xs">
+              <label className="block text-[11px] font-bold text-slate-600">
+                {t('Priority')}
+                <select
+                  aria-label={`Priority for token ${kot.tokenNumber}`}
+                  value={priority}
+                  disabled={cancelled || isServed}
+                  onChange={(e) => onPriority(kot, e.target.value as 'NORMAL' | 'URGENT')}
+                  className={`mt-1 block w-full min-h-[44px] rounded-lg border px-2 text-xs font-bold ${priority === 'URGENT' ? 'bg-rose-50 text-rose-800 border-rose-300' : 'bg-jaman-cream text-jaman-navy border-jaman-border'}`}
+                >
+                  <option value="NORMAL"> {t("Normal priority")} </option><option value="URGENT"> {t("Urgent · cook first")} </option>
+                </select>
+              </label>
+              <button type="button" onClick={() => onReprint(kot)} className="w-full min-h-[44px] rounded-lg border border-jaman-border flex items-center gap-2 px-3 font-bold bg-white hover:bg-jaman-cream">
+                <Printer className="w-4 h-4" /> {t('Reprint ticket')}
+              </button>
+              {onActivity && (
+                <button type="button" onClick={() => onActivity(kot)} className="w-full min-h-[44px] rounded-lg border border-jaman-border flex items-center gap-2 px-3 font-bold bg-white hover:bg-jaman-cream">
+                  <History className="w-4 h-4" /> {t('Order history')}
+                </button>
+              )}
+              <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
+                {takenBy && <p className="truncate">{takenBy}</p>}
+                {!showDetails && <p className="font-mono">{kot.orderNumber} · {kot.station}</p>}
+                <p className="font-mono">{t('ID')} #{kot.id.slice(-5)}</p>
+                <p className="font-mono">{kot.kotNumber}</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div className="kds-ticket-body p-2 space-y-1.5 min-w-0">
         {cancelled && (
           <div className="rounded-2xl bg-rose-600 text-white px-3 py-2 text-xs sm:text-sm font-black flex items-center gap-2 animate-pulse" role="alert">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -99,78 +166,7 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
           </div>
         )}
 
-        {/* HEADER: large table/token, order type, large timer, and the "..." menu for everything secondary. */}
-        <div className="flex items-start justify-between gap-2 border-b border-jaman-border pb-2.5">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="kds-token font-black break-words text-jaman-navy leading-none">{heading}</span>
-              {priority === 'URGENT' && !cancelled && !isServed && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-black uppercase">
-                  <Zap className="w-3 h-3" /> {t('Urgent')}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-600 font-bold mt-1 flex-wrap">
-              <span className="uppercase text-[11px] bg-slate-100 px-1.5 py-0.5 rounded font-black text-slate-700">{orderTypeLabel}</span>
-              {kot.tableNumber && <span className="text-slate-500">#{kot.tokenNumber}</span>}
-              <span className="text-slate-500">•</span>
-              <span className="text-slate-500">{kot.station}</span>
-              {/* Two orders can carry the same token (different terminals); the order number tells them apart. */}
-              <span className="text-slate-500">• {kot.orderNumber}</span>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-1.5 shrink-0">
-            {!isServed && !cancelled && (
-              <span
-                className={`kds-timer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-black font-mono border ${timerTone}`}
-                title={`Usually about ${age.prep} minutes`}
-              >
-                {isLate ? <AlertTriangle className="w-4 h-4" /> : <Clock className="w-4 h-4 text-slate-500" />}
-                {isLate ? `${t('LATE')} ${age.mins}m` : age.timeStr}
-              </span>
-            )}
-
-            {/* Item 12: priority, print, order history, cashier and the ticket's own id code all live behind this menu. */}
-            <details className="kds-more relative">
-              <summary
-                aria-label={`More actions for token ${kot.tokenNumber}`}
-                className="min-h-[44px] min-w-[44px] rounded-xl border border-jaman-border flex items-center justify-center text-jaman-navy bg-white hover:bg-jaman-cream cursor-pointer list-none"
-              >
-                <MoreHorizontal className="w-5 h-5" />
-              </summary>
-              <div className="absolute right-0 top-full mt-1 w-64 max-w-[85vw] bg-white border border-jaman-border rounded-2xl shadow-lg z-20 p-3 space-y-3 text-xs">
-                <label className="block text-[11px] font-bold text-slate-600">
-                  {t('Priority')}
-                  <select
-                    aria-label={`Priority for token ${kot.tokenNumber}`}
-                    value={priority}
-                    disabled={cancelled || isServed}
-                    onChange={(e) => onPriority(kot, e.target.value as 'NORMAL' | 'URGENT')}
-                    className={`mt-1 block w-full min-h-[44px] rounded-xl border px-2 text-xs font-bold ${priority === 'URGENT' ? 'bg-rose-50 text-rose-800 border-rose-300' : 'bg-jaman-cream text-jaman-navy border-jaman-border'}`}
-                  >
-                    <option value="NORMAL"> {t("Normal priority")} </option><option value="URGENT"> {t("Urgent · cook first")} </option>
-                  </select>
-                </label>
-                <button type="button" onClick={() => onReprint(kot)} className="w-full min-h-[44px] rounded-xl border border-jaman-border flex items-center gap-2 px-3 font-bold text-jaman-navy bg-white hover:bg-jaman-cream">
-                  <Printer className="w-4 h-4" /> {t('Reprint ticket')}
-                </button>
-                {onActivity && (
-                  <button type="button" onClick={() => onActivity(kot)} className="w-full min-h-[44px] rounded-xl border border-jaman-border flex items-center gap-2 px-3 font-bold text-jaman-navy bg-white hover:bg-jaman-cream">
-                    <History className="w-4 h-4" /> {t('Order history')}
-                  </button>
-                )}
-                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
-                  {takenBy && <p className="truncate">{takenBy}</p>}
-                  <p className="font-mono">{t('ID')} #{kot.id.slice(-5)}</p>
-                  <p className="font-mono">{kot.kotNumber}</p>
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
-
-        {progress.tickets > 0 && progress.total > 0 && !cancelled && (progress.tickets > 1 || progress.ready > 0) && (
+        {progress.tickets > 0 && progress.total > 0 && !cancelled && progress.tickets > 1 && (
           <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
             <span className="inline-block h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
               <span className="block h-full bg-emerald-500" style={{ width: `${Math.round((progress.ready / progress.total) * 100)}%` }} />
@@ -188,7 +184,7 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
         )}
 
         {/* DISH LIST: grows to show every item (BUG-FIX #3 -- no inner scroll cap, see index.css), quantity-first, large text. */}
-        <ul className="kds-dishes space-y-2" aria-label={`Dishes for token ${kot.tokenNumber}`}>
+        <ul className="kds-dishes divide-y divide-jaman-border" aria-label={`Dishes for token ${kot.tokenNumber}`}>
           {kot.items.map((it, idx) => {
             const status = cancelled ? 'CANCELLED' : effectiveItemStatus(kot, it);
             const done = status === 'READY';
@@ -204,19 +200,17 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
                   onClick={() => onToggleDish(kot, it)}
                   aria-pressed={done}
                   aria-label={`${it.quantity} ${it.name}: ${gone ? 'cancelled' : served ? 'served' : done ? 'ready, tap to undo' : 'cooking, tap when ready'}`}
-                  className={`w-full text-left p-2.5 sm:p-3 rounded-2xl border flex items-start gap-2.5 min-h-[52px] transition-colors ${
-                    gone
-                      ? 'bg-rose-50 border-rose-300'
-                      : allergy
-                      ? 'bg-rose-50 border-rose-400'
+                  className={`w-full text-left px-1 py-1 rounded-md flex items-start gap-2 min-h-[44px] transition-colors ${
+                    gone || allergy
+                      ? 'bg-rose-50'
                       : done
-                      ? 'bg-emerald-50 border-emerald-300'
-                      : 'bg-jaman-cream border-jaman-border'
-                  } ${tappable ? 'cursor-pointer active:scale-[0.99] hover:brightness-95' : 'cursor-default'}`}
+                      ? 'bg-emerald-50'
+                      : 'bg-white'
+                  } ${tappable ? 'cursor-pointer hover:bg-jaman-cream' : 'cursor-default'}`}
                 >
                   <span
-                    className={`mt-0.5 w-8 h-8 shrink-0 rounded-full border-2 flex items-center justify-center font-mono font-black text-sm ${
-                      gone ? 'border-rose-500 bg-rose-500 text-white' : served ? 'border-slate-300 bg-slate-300 text-white' : done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-amber-500 text-amber-700 bg-white'
+                    className={`mt-0.5 w-7 h-7 shrink-0 rounded-lg border-2 flex items-center justify-center font-mono font-black text-sm ${
+                      gone ? 'border-rose-500 bg-rose-500 text-white' : served ? 'border-slate-300 bg-slate-300 text-white' : done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-jaman-navy bg-white'
                     }`}
                     aria-hidden="true"
                   >
@@ -231,7 +225,7 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
                     </span>
                     {gone && <span className="block text-xs font-black text-rose-700 mt-0.5"> {t("CANCELLED")} {it.cancelReason ? `: ${it.cancelReason}` : ''}</span>}
                     {!gone && it.modifiers && it.modifiers.length > 0 && (
-                      <span className="block text-sm font-bold text-slate-800 pt-0.5">
+                      <span className="block text-xs font-bold text-slate-800">
                         {it.modifiers.map((m, i) => (
                           <span key={i} className="block break-words">• {m.optionName}</span>
                         ))}
@@ -255,35 +249,36 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
       </div>
 
       {/* FOOTER: one large primary action (item 11); Recall stays visible, not in the menu, on served tickets (item 12). */}
-      <div className="kds-ticket-footer p-3 sm:p-4 bg-jaman-cream border-t border-jaman-border">
+      <div className="kds-ticket-footer p-1.5 border-t border-jaman-border">
         {cancelled && (
           <button type="button" onClick={() => onDismiss(kot)} className={`${BTN} bg-rose-600 hover:bg-rose-700 text-white shadow-md`}>
             <Check className="w-5 h-5" /> {t("Got it: dismiss")} </button>
         )}
 
         {isPending && (
-          <button type="button" onClick={() => onStart(kot)} className={`${BTN} bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/25`}>
+          <button type="button" onClick={() => onStart(kot)} className={`${BTN} bg-jaman-saffron hover:bg-[#C95A12] text-white`}>
             <Flame className="w-5 h-5" /> {t('Start Cooking')}
           </button>
         )}
 
         {isPreparing && (
-          <button type="button" onClick={() => onAllReady(kot)} className={`${BTN} bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-600/25`}>
+          <button type="button" onClick={() => onAllReady(kot)} className={`${BTN} bg-emerald-600 hover:bg-emerald-700 text-white`}>
             <Bell className="w-5 h-5" /> {t('All Dishes Ready')}
           </button>
         )}
 
         {isReady && (
           kitchenMayServe ? (
-            <button type="button" onClick={() => onServe(kot)} className={`${BTN} bg-gradient-to-r from-jaman-navy to-jaman-darkBorder text-white shadow-md shadow-slate-900/20`}>
-              <CheckCheck className="w-5 h-5 text-emerald-400" /> {t('Served')}
+            <button type="button" onClick={() => onServe(kot)} className={`${BTN} bg-jaman-navy hover:bg-slate-800 text-white`}>
+              <CheckCheck className="w-5 h-5 text-emerald-400" /> {isParcel ? t('Parcel handed over') : kot.tableNumber ? t('Served to table') : t('Served')}
             </button>
           ) : (
             <div
-              className="w-full min-w-0 min-h-[52px] rounded-xl font-extrabold text-sm uppercase tracking-wide flex items-center justify-center gap-2 bg-amber-50 border border-amber-300 text-amber-800"
+              className="w-full min-w-0 rounded-md px-2 py-1.5 text-center text-xs font-bold bg-amber-50 border border-amber-300 text-amber-800"
               title="Only the captain who delivers this dish to the table marks it served"
             >
-              <Bell className="w-5 h-5" /> {t("Waiting for captain")} </div>
+              <Bell className="inline-block w-3.5 h-3.5 mr-1.5 align-[-2px]" />{t("Waiting for captain to serve")}
+            </div>
           )
         )}
 

@@ -1,5 +1,6 @@
 import { LocalCorePairing } from './LocalCorePairing';
 import React, { useEffect, useState } from 'react';
+import { Cloud, CloudAlert, CloudOff, RefreshCw } from 'lucide-react';
 import { collectDiagnostics, connectionStatus, saveCoreUrl, syncNow, EndpointResolver, type StatusTone } from '@jamanvaar/sync';
 import { db, TenantIsolation } from '@jamanvaar/database';
 import { useConfirm } from './ConfirmDialog';
@@ -26,16 +27,27 @@ function useLive<T>(read: () => T): T {
 }
 
 /** Small status pill with a "Sync now" button, for headers. */
-export const ConnectionBadge: React.FC<{ className?: string }> = ({ className = '' }) => {
+export const ConnectionBadge: React.FC<{ className?: string; iconOnly?: boolean }> = ({ className = '', iconOnly = false }) => {
   const status = useLive(connectionStatus);
   const [busy, setBusy] = useState(false);
+  const sync = async () => { setBusy(true); await syncNow(); setBusy(false); };
+  if (iconOnly) {
+    const Icon = status.tone === 'ok' ? Cloud : status.tone === 'error' ? CloudAlert : status.tone === 'busy' ? RefreshCw : CloudOff;
+    return (
+      <div className={`inline-flex items-center ${className}`}>
+        <button type="button" disabled={busy} onClick={sync} title={`${status.label}. ${status.detail} Tap to sync now.`} aria-label={`${status.label}. Sync now`} className={`w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer disabled:opacity-60 ${TONE[status.tone]}`}>
+          {busy ? <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Icon className="w-4 h-4" aria-hidden="true" />}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={`inline-flex items-center gap-2 ${className}`}>
       <span title={status.detail} className={`px-3 py-1 rounded-full border text-xs font-bold ${TONE[status.tone]}`}>{status.label}</span>
       <button
         type="button"
         disabled={busy}
-        onClick={async () => { setBusy(true); await syncNow(); setBusy(false); }}
+        onClick={sync}
         className="px-3 py-1 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
       >
         {busy ? 'Syncing…' : 'Sync now'}

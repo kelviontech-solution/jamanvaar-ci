@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, LogOut, Volume2, VolumeX, Maximize, Minimize, SlidersHorizontal, Languages, GraduationCap, MonitorCog } from 'lucide-react';
-import { StaffLanguagePicker, StaffPracticePanel, DisplayButtonSetting, sound, useStaffLanguage } from '@jamanvaar/ui';
+import { X, LogOut, Volume2, VolumeX, Maximize, Minimize, SlidersHorizontal, Languages, GraduationCap } from 'lucide-react';
+import { StaffLanguagePicker, StaffPracticePanel, DisplayPreferences, sound, useStaffLanguage } from '@jamanvaar/ui';
 import type { KitchenDisplayPreferences } from './displayPreferences';
 
 interface Props {
@@ -11,10 +11,17 @@ interface Props {
   display: KitchenDisplayPreferences;
   onUpdateDisplay: (partial: Partial<KitchenDisplayPreferences>) => void;
   displayError: string;
+  /** Set for the whole restaurant in POS Admin; shown here so staff know why a button is or is not there. */
+  captainHandlesService?: boolean;
 }
 
-const SECTION = 'space-y-2.5 py-4 border-b border-jaman-border last:border-0';
-const LABEL = 'text-[11px] font-black uppercase tracking-wide text-slate-500 flex items-center gap-1.5';
+const SECTION = 'space-y-2.5 py-3 border-b border-jaman-border last:border-0';
+const LABEL = 'text-sm font-bold text-jaman-navy flex items-center gap-1.5';
+const SHOW_OPTIONS = [
+  { key: 'showToCook', label: '"To cook" strip', hint: 'Dish totals under the top bar' },
+  { key: 'showTicketDetails', label: 'Order number & station', hint: 'On every ticket' },
+  { key: 'showClock', label: 'Clock', hint: 'Time of day in the top bar' }
+] as const;
 
 /**
  * Bug #2 (Staff Practice floats over the header) and bug #4 (Display & station timing squashes the
@@ -24,7 +31,7 @@ const LABEL = 'text-[11px] font-black uppercase tracking-wide text-slate-500 fle
  * scattered across the old header (language, JAMAN AI is a floating button instead, switch
  * station) -- it opens over nothing, and closes without leaving the board's layout any different.
  */
-export const KdsSettingsDrawer: React.FC<Props> = ({ isOpen, onClose, stationName, onSwitchStation, display, onUpdateDisplay, displayError }) => {
+export const KdsSettingsDrawer: React.FC<Props> = ({ isOpen, onClose, stationName, onSwitchStation, display, onUpdateDisplay, displayError, captainHandlesService }) => {
   const { t } = useStaffLanguage();
   const [soundSettings, setSoundSettings] = useState(() => sound.getSettings());
   const [isFullscreen, setIsFullscreen] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
@@ -88,52 +95,51 @@ export const KdsSettingsDrawer: React.FC<Props> = ({ isOpen, onClose, stationNam
           </div>
 
           <div className={SECTION}>
-            <span className={LABEL}><Languages className="w-3.5 h-3.5" /> Language</span>
-            <StaffLanguagePicker variant="sidebar" />
+            <span className={LABEL}>Who serves table orders?</span>
+            <p className="text-sm font-bold text-jaman-navy">{captainHandlesService ? 'Captain app' : 'Kitchen / counter staff'}</p>
+            <p className="text-xs text-slate-500">One choice for all stations and screens. Change it in POS Admin → Settings.</p>
           </div>
 
           <div className={SECTION}>
-            <span className={LABEL}><GraduationCap className="w-3.5 h-3.5" /> Training</span>
-            <StaffPracticePanel />
-          </div>
-
-          <div className={SECTION}>
-            <span className={LABEL}>Screen layout & timing</span>
-            <label className="block text-sm font-bold text-jaman-navy">Density
-              <select aria-label="Kitchen screen layout" value={display.density} onChange={(e) => onUpdateDisplay({ density: e.target.value as KitchenDisplayPreferences['density'] })} className="mt-1 block w-full min-h-11 rounded-xl border border-jaman-border px-3 text-sm">
+            <span className={LABEL}>Screen</span>
+            <label className="block text-xs font-semibold text-slate-600">Card size
+              <select aria-label="Kitchen screen layout" value={display.density} onChange={(e) => onUpdateDisplay({ density: e.target.value as KitchenDisplayPreferences['density'] })} className="mt-1 block w-full min-h-11 rounded-lg border border-jaman-border px-3 text-sm text-jaman-navy">
                 <option value="compact">Compact</option>
                 <option value="comfortable">Comfortable / tablet</option>
                 <option value="tv">Large / TV</option>
               </select>
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(['minimumMinutes', 'fallbackMinutes', 'maximumMinutes'] as const).map((field) => (
-                <label key={field} className="text-[11px] font-bold text-slate-600 block">
-                  {field === 'minimumMinutes' ? 'Min prep' : field === 'maximumMinutes' ? 'Max prep' : 'Default prep'}
-                  <input aria-label={field} type="number" min="1" max="240" defaultValue={display[field]} onBlur={(e) => onUpdateDisplay({ [field]: Number(e.target.value) })} className="mt-1 block w-full min-h-11 rounded-xl border border-jaman-border px-2 text-sm" />
-                </label>
-              ))}
-            </div>
-            <p className="text-[11px] text-slate-500">Saved for this screen and station. A dish's own prep time takes precedence.</p>
-            {displayError && <p role="alert" className="text-xs font-bold text-rose-700">{displayError}</p>}
-          </div>
-
-          <div className={SECTION}>
-            <span className={LABEL}>Fullscreen kitchen mode</span>
-            <button type="button" onClick={toggleFullscreen} className="min-h-11 w-full rounded-xl border border-jaman-border flex items-center justify-center gap-2 font-bold text-sm text-slate-700 hover:bg-jaman-cream">
+            <label className="block text-xs font-semibold text-slate-600">Ticket order
+              <select aria-label="Kitchen ticket ordering" value={display.ticketOrder} onChange={(e) => onUpdateDisplay({ ticketOrder: e.target.value as KitchenDisplayPreferences['ticketOrder'] })} className="mt-1 block w-full min-h-11 rounded-lg border border-jaman-border px-3 text-sm text-jaman-navy">
+                <option value="PRIORITY">Priority, then oldest</option>
+                <option value="FIFO">Oldest first</option>
+              </select>
+            </label>
+            {SHOW_OPTIONS.map((o) => (
+              <label key={o.key} className="flex items-center justify-between gap-3 min-h-11 cursor-pointer">
+                <span className="text-sm text-jaman-navy">{o.label}<span className="block text-xs text-slate-500">{o.hint}</span></span>
+                <input type="checkbox" role="switch" aria-label={o.label} checked={display[o.key]} onChange={(e) => onUpdateDisplay({ [o.key]: e.target.checked })} className="w-5 h-5 accent-[#E66817] shrink-0" />
+              </label>
+            ))}
+            <button type="button" onClick={toggleFullscreen} className="min-h-11 w-full rounded-lg border border-jaman-border flex items-center justify-center gap-2 font-semibold text-sm text-slate-700 hover:bg-jaman-cream">
               {isFullscreen ? <><Minimize className="w-4 h-4" /> Exit fullscreen</> : <><Maximize className="w-4 h-4" /> Enter fullscreen</>}
             </button>
           </div>
 
+          {/* Display button, text size and contrast: everything the floating Display button offers. */}
+          <div className={SECTION}>
+            <DisplayPreferences />
+          </div>
+
           <div className={SECTION}>
             <span className={LABEL}>Kitchen sounds</span>
-            <button type="button" onClick={toggleSound} className="min-h-11 w-full rounded-xl border border-jaman-border flex items-center justify-center gap-2 font-bold text-sm text-slate-700 hover:bg-jaman-cream">
+            <button type="button" onClick={toggleSound} className="min-h-11 w-full rounded-lg border border-jaman-border flex items-center justify-center gap-2 font-semibold text-sm text-slate-700 hover:bg-jaman-cream">
               {soundSettings.enabled ? <><Volume2 className="w-4 h-4" /> Sound on</> : <><VolumeX className="w-4 h-4" /> Sound off</>}
             </button>
             {soundSettings.enabled && (
               <div className="flex gap-2">
                 {(['LOW', 'MEDIUM', 'HIGH'] as const).map((v) => (
-                  <button key={v} type="button" onClick={() => setVolume(v)} className={`flex-1 min-h-11 rounded-xl border text-xs font-bold ${soundSettings.volume === v ? 'bg-jaman-navy text-white border-jaman-navy' : 'border-jaman-border text-slate-600'}`}>
+                  <button key={v} type="button" onClick={() => setVolume(v)} className={`flex-1 min-h-11 rounded-lg border text-xs font-bold ${soundSettings.volume === v ? 'bg-jaman-navy text-white border-jaman-navy' : 'border-jaman-border text-slate-600'}`}>
                     {v.charAt(0) + v.slice(1).toLowerCase()}
                   </button>
                 ))}
@@ -142,8 +148,27 @@ export const KdsSettingsDrawer: React.FC<Props> = ({ isOpen, onClose, stationNam
           </div>
 
           <div className={SECTION}>
-            <span className={LABEL}><MonitorCog className="w-3.5 h-3.5" /> Accessible display</span>
-            <DisplayButtonSetting />
+            <span className={LABEL}>Late-order timing (minutes)</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['minimumMinutes', 'fallbackMinutes', 'maximumMinutes'] as const).map((field) => (
+                <label key={field} className="text-xs font-semibold text-slate-600 block">
+                  {field === 'minimumMinutes' ? 'Min prep' : field === 'maximumMinutes' ? 'Max prep' : 'Default prep'}
+                  <input aria-label={field} type="number" min="1" max="240" defaultValue={display[field]} onBlur={(e) => onUpdateDisplay({ [field]: Number(e.target.value) })} className="mt-1 block w-full min-h-11 rounded-lg border border-jaman-border px-2 text-sm text-jaman-navy" />
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">A dish's own prep time comes first.</p>
+            {displayError && <p role="alert" className="text-xs font-bold text-rose-700">{displayError}</p>}
+          </div>
+
+          <div className={SECTION}>
+            <span className={LABEL}><Languages className="w-4 h-4" /> Language</span>
+            <StaffLanguagePicker variant="sidebar" />
+          </div>
+
+          <div className={SECTION}>
+            <span className={LABEL}><GraduationCap className="w-4 h-4" /> Training</span>
+            <StaffPracticePanel />
           </div>
         </div>
       </aside>

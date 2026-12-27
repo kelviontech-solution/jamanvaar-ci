@@ -79,7 +79,8 @@ export type ManagerOverrideAction =
   | 'HOUSE_ACCOUNT_SETTLE'
   | 'CLOSE_DAY'
   | 'SETTLE_UNVERIFIED_PAYMENT'
-  | 'LOYALTY_REDEMPTION';
+  | 'LOYALTY_REDEMPTION'
+  | 'VIEW_SALES_FIGURES';
 
 export type ServiceRequestType =
   | 'CALL_STAFF'

@@ -26,8 +26,7 @@
 
 /* Touch Screen POS Optimizations */
 .pos-cart { width: 100%; }
-.pos-header-brand { flex: 1 1 340px; max-width: 520px; }
-.pos-header-brand .jv-brand-header { flex: 1; }
+.pos-header-brand { flex: 0 0 auto; }
 .pos-header > div:last-child { flex-wrap: wrap; min-width: 0; }
 .pos-mobile-cart-bar { display: flex; }
 .pos-order-pane { display: none; width: 100%; }

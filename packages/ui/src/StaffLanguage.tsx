@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, Languages } from 'lucide-react';
+import { billingCopy } from './staffCopyBilling';
 
 export type StaffLanguage = 'en' | 'gu' | 'hi';
 const KEY = 'jamanvaar_staff_language';
 const EVENT = 'jamanvaar-staff-language';
 const copy: Record<string, [string, string]> = {
+  ...billingCopy,
   'Shift & Cash Management':['પાળી અને રોકડ વ્યવસ્થાપન','शिफ्ट और नकद प्रबंधन'],
   'Manage cashier shifts, cash drawer movements, float reconciliation and settlements.':['કેશિયરની પાળી, રોકડની આવક-જાવક અને હિસાબ મેળવો.','कैशियर शिफ्ट, नकद आवक-जावक और हिसाब का मिलान करें।'],
   '+ Cash Movement':['+ રોકડ આવક-જાવક','+ नकद आवक-जावक'], 'Close Shift':['પાળી બંધ કરો','शिफ्ट बंद करें'], '+ Open New Shift':['+ નવી પાળી શરૂ કરો','+ नई शिफ्ट शुरू करें'],
@@ -93,22 +94,31 @@ const copy: Record<string, [string, string]> = {
 };
 function read(): StaffLanguage {try {const value = localStorage.getItem(KEY);return value === 'gu' || value === 'hi' ? value : 'en';} catch {return 'en';}}
 export function translateStaff(text: string, language: StaffLanguage): string {return language === 'en' ? text : copy[text]?.[language === 'gu' ? 0 : 1] ?? text;}
+/** A dish or category name in the chosen language, as typed in Restaurant Admin; the English name when none was entered. */
+export function localName(entry: { name: string; translations?: Record<string, { name: string }> }, language: StaffLanguage): string {return (language !== 'en' && entry.translations?.[language]?.name) || entry.name;}
 export function useStaffLanguage() {
   const [language, setLanguage] = useState<StaffLanguage>(read);
   useEffect(() => {const update = () => setLanguage(read());window.addEventListener(EVENT,update);window.addEventListener('storage',update);return () => {window.removeEventListener(EVENT,update);window.removeEventListener('storage',update);};},[]);
-  return {language, t: (text: string) => translateStaff(text,language), setLanguage: (value: StaffLanguage) => {try {localStorage.setItem(KEY,value);} catch {} setLanguage(value);window.dispatchEvent(new Event(EVENT));}};
+  return {language, t: (text: string) => translateStaff(text,language), name: (entry: Parameters<typeof localName>[0]) => localName(entry,language), setLanguage: (value: StaffLanguage) => {try {localStorage.setItem(KEY,value);} catch {} setLanguage(value);window.dispatchEvent(new Event(EVENT));}};
 }
+const LANGUAGES: { value: StaffLanguage; label: string; short: string }[] = [
+  { value: 'en', label: 'English', short: 'EN' },
+  { value: 'gu', label: 'ગુજરાતી', short: 'ગુ' },
+  { value: 'hi', label: 'हिन्दी', short: 'हि' },
+];
 export function StaffLanguagePicker({ variant = 'default' }: { variant?: 'default' | 'sidebar' }) {
   const {language,setLanguage} = useStaffLanguage();
-  const sidebar = variant === 'sidebar';
-  return <label className={`${sidebar ? 'relative w-full min-w-0 block' : 'flex items-center gap-1'} text-xs font-semibold text-jaman-navy`}>
+  // The sidebar shows all three at once: one tap, no drop-down to open.
+  if (variant === 'sidebar') return <div role="group" aria-label="Staff interface language" className="flex flex-col lg:flex-row w-full min-w-0 rounded-lg border border-jaman-border bg-white p-0.5">
+    {LANGUAGES.map(l => <button key={l.value} type="button" lang={l.value} aria-pressed={language === l.value} aria-label={l.label} onClick={() => setLanguage(l.value)}
+      className={`flex-1 min-w-0 h-9 rounded-md text-xs font-semibold cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-jaman-navy ${language === l.value ? 'bg-jaman-navy text-white' : 'text-slate-600 hover:bg-jaman-cream'}`}>
+      <span className="hidden lg:inline">{l.label}</span><span className="lg:hidden">{l.short}</span>
+    </button>)}
+  </div>;
+  return <label className="flex items-center gap-1 text-xs font-semibold text-jaman-navy">
     <span className="sr-only">Staff interface language</span>
-    {sidebar && <Languages size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-jaman-saffron pointer-events-none" />}
-    <select aria-label="Staff interface language" value={language} onChange={e => setLanguage(e.target.value as StaffLanguage)} className={sidebar
-      ? 'min-h-11 w-full min-w-0 appearance-none rounded-xl border border-jaman-border bg-jaman-cream pl-10 pr-9 py-2 text-[13px] font-semibold text-jaman-navy cursor-pointer hover:bg-white hover:border-jaman-saffron/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jaman-navy'
-      : 'min-h-11 max-w-full rounded-xl border border-jaman-border bg-white px-2'}>
-      <option value="en">English</option><option value="gu">ગુજરાતી</option><option value="hi">हिन्दी</option>
+    <select aria-label="Staff interface language" value={language} onChange={e => setLanguage(e.target.value as StaffLanguage)} className="min-h-11 max-w-full rounded-xl border border-jaman-border bg-white px-2">
+      {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
     </select>
-    {sidebar && <ChevronDown size={15} aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />}
   </label>;
 }

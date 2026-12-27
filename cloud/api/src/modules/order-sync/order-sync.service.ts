@@ -18,6 +18,7 @@ import { MANAGER_ROLES } from '../entity-sync/entity-authority';
 import { WhatsAppOutboundWebhookService } from '../whatsapp-outbound/whatsapp-outbound-webhook.service';
 import { OrderSyncEventDto, orderSyncEventSchema } from './dto/push-order-sync.dto';
 import { OrderSyncAdmission } from './order-sync-admission';
+import { isCatalogueReward, isHighDiscount } from './discount-policy';
 
 const CATCH_UP_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1000; // 24h
 const CATCH_UP_MAX_ROWS = 500;
@@ -284,6 +285,10 @@ export class OrderSyncService {
 
           // A push based on an older version of the order must not overwrite header fields another device has since changed.
           const staleHeader = !!existing && evt.baseSyncVersion !== undefined && evt.baseSyncVersion < existing.syncVersion;
+          // A counter always sends the whole bill, so a reward missing from it was taken off there; keeping it would block payment.
+          if (mergedMeta && existing?.source !== 'QR' && !staleHeader && device.type === 'POS' && !incomingMeta.loyaltyRedemption) delete mergedMeta.loyaltyRedemption;
+          // An erased guest stays erased: a device that has not heard yet must not bring the name or number back.
+          if (mergedMeta && priorMeta.customerErased) for (const key of ['customerPhone', 'customerName', 'loyaltyRedemption']) delete mergedMeta[key];
           if (staleHeader) {
             await tx.syncConflict.create({
               data: {
@@ -465,10 +470,11 @@ export class OrderSyncService {
           // with a real coupon/loyalty discount above ~Rs.5, since a KIOSK device never attaches
           // a staff session. The percentage check was unaffected -- paise cancels out on both
           // sides of that ratio.
-          const subtotalForDiscountCheck = evt.subtotal || existing?.subtotal || 0;
-          const isHighDiscountAmount = (amountPaise: number) =>
-            amountPaise > 50_000 || (subtotalForDiscountCheck > 0 && amountPaise / subtotalForDiscountCheck > 0.25);
-          const highDiscountIntroduced = isHighDiscountAmount(evt.discountAmount ?? 0) && !isHighDiscountAmount(existing?.discountAmount ?? 0);
+          const bill = { subtotal: evt.subtotal || existing?.subtotal || 0, taxAmount: evt.taxAmount || 0, items: evt.items };
+          // A discount accepted only because it was a reward is not approved any more once the reward comes off the bill.
+          const rewardTakenOff = !!priorMeta.loyaltyRedemption && !mergedMeta?.loyaltyRedemption;
+          const highDiscountIntroduced = isHighDiscount(evt.discountAmount ?? 0, bill) && (rewardTakenOff || !isHighDiscount(existing?.discountAmount ?? 0, bill))
+            && !(await isCatalogueReward(tx, device.restaurantId, evt.externalOrderId, evt.discountAmount ?? 0, evt.meta));
           const creditSettlementIntroduced = evt.paymentMethod === 'CREDIT' && existing?.paymentMethod !== 'CREDIT' && PAYMENT_AUTHORITATIVE_DEVICE_TYPES.has(device.type);
           const requiresManagerEvidence = takesBack || highDiscountIntroduced || creditSettlementIntroduced;
 

@@ -4,7 +4,7 @@ import { db, PrintQueueRepository } from '@jamanvaar/database';
 import { PrintJob, PrintJobStatus } from '@jamanvaar/types';
 import { sound, ModalBackdrop, useDialogFocus } from '@jamanvaar/ui';
 import { PosPrinterService } from '../../services/printerService';
-import { Printer, X, RotateCcw, CheckCircle2, AlertTriangle, Clock, FileText, Sparkles } from 'lucide-react';
+import { Printer, X, RotateCcw, CheckCircle2, AlertTriangle, Clock, FileText } from 'lucide-react';
 
 export const PosPrintQueueModal: React.FC = () => {
   const { isPrintQueueOpen, setIsPrintQueueOpen } = usePosStore();
@@ -95,7 +95,7 @@ export const PosPrintQueueModal: React.FC = () => {
               className="px-2.5 py-1 rounded-lg bg-jaman-saffron hover:bg-[#EA580C] text-xs font-bold text-white flex items-center gap-1 shadow-sm transition-all active:scale-95 cursor-pointer"
               title="Send diagnostic test slip to default receipt printer"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5" />
               <span>Test Print</span>
             </button>
 

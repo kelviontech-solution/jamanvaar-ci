@@ -141,6 +141,7 @@ export const KdsSignInScreen: React.FC<{
     <JAMANVAARStartup appName="Kitchen Display (KDS)" appType="KDS" minDurationMs={1200}>
       <JamanvaarAuthLayout
         appIdentity="KDS"
+        focused
         appTitle="Kitchen Display System"
         appSubtitle="Kitchen Stations & Line Cook Display"
         restaurantName={kdsDb.restaurant?.name}

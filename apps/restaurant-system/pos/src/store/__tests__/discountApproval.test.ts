@@ -46,9 +46,15 @@ describe('JAMANVAAR POS — SEC-013/MED-08 discount manager-approval threshold',
   });
 
   it('flags a fixed bill-level discount over ₹500', () => {
-    const items = [makeItem('a', 1000, 1)];
+    const items = [makeItem('a', 2000, 1)];
     expect(isHighDiscount({ scope: 'BILL', type: 'FIXED', value: 501 }, items)).toBe(true);
     expect(isHighDiscount({ scope: 'BILL', type: 'FIXED', value: 500 }, items)).toBe(false);
+  });
+
+  it('flags a fixed discount worth more than a quarter of the bill: the cloud refuses that sale without an approval', () => {
+    const items = [makeItem('a', 200, 1)];
+    expect(isHighDiscount({ scope: 'BILL', type: 'FIXED', value: 100 }, items)).toBe(true);
+    expect(isHighDiscount({ scope: 'BILL', type: 'FIXED', value: 50 }, items)).toBe(false);
   });
 
   it('MED-08: catches an ITEMS-scope discount that stays under ₹500 per item but exceeds ₹500 in total impact', () => {

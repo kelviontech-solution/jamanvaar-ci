@@ -1352,6 +1352,17 @@ export async function saveDisplayScale(percent: number): Promise<number> {
   return (await request<{ displayScalePercent: number }>('/api/v1/tenant/me/display', { method: 'PATCH', body: { displayScalePercent: percent } })).displayScalePercent;
 }
 
+// ---- Who serves table orders ----------------------------------------------------------------------
+
+/** False: the kitchen/counter serves tables even when a Captain app is set up. */
+export async function fetchCaptainServesTables(): Promise<boolean> {
+  return (await request<{ captainServesTables: boolean }>('/api/v1/tenant/me/table-service')).captainServesTables;
+}
+
+export async function saveCaptainServesTables(captainServesTables: boolean): Promise<boolean> {
+  return (await request<{ captainServesTables: boolean }>('/api/v1/tenant/me/table-service', { method: 'PATCH', body: { captainServesTables } })).captainServesTables;
+}
+
 // ---- WhatsApp ordering connector (docs/integrations/JAMANVAAR_WHATSAPP_CONNECTOR_IMPLEMENTATION_PLAN.md) ----
 
 export interface WhatsAppChannelStatus {

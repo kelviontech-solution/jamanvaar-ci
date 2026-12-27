@@ -149,10 +149,12 @@ describe('device-local Display Button settings', () => {
 describe('POS sidebar language picker', () => {
   it('retains the same three languages, persisted choice, and shared language updates', () => {
     render(<><StaffLanguagePicker variant="sidebar" /><StaffLanguagePicker /></>);
-    const selects = [...host.querySelectorAll('select')];
-    expect([...selects[0].options].map(o=>o.value)).toEqual(['en','gu','hi']);
-    act(() => { selects[0].value='gu'; selects[0].dispatchEvent(new Event('change',{bubbles:true})); });
-    expect(localStorage.getItem('jamanvaar_staff_language')).toBe('gu'); expect(selects[1].value).toBe('gu');
-    expect(selects[0].getAttribute('aria-label')).toBe('Staff interface language');
+    const buttons = [...host.querySelectorAll('button')];
+    const select = host.querySelector('select')!;
+    expect(buttons.map(b=>b.lang)).toEqual(['en','gu','hi']);
+    act(() => { buttons[1].click(); });
+    expect(localStorage.getItem('jamanvaar_staff_language')).toBe('gu'); expect(select.value).toBe('gu');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Staff interface language');
   });
 });

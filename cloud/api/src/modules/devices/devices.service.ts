@@ -549,7 +549,7 @@ export class DevicesService {
     const [update, extension, restaurant, captainHandlesService] = await Promise.all([
       this.latestUpdateFor(updated.type, updated.appVersion, updated.osPlatform),
       this.activeExtensionFor(updated),
-      this.prisma.runAsTenant(device.restaurantId, (tx) => tx.restaurant.findUnique({ where: { id: device.restaurantId }, select: { displayScalePercent: true } })),
+      this.prisma.runAsTenant(device.restaurantId, (tx) => tx.restaurant.findUnique({ where: { id: device.restaurantId }, select: { displayScalePercent: true, captainServesTables: true } })),
       device.type === 'KDS' ? this.prisma.runAsTenant(device.restaurantId, async tx => {
         const entitled = await tx.applicationEntitlement.findFirst({where:{restaurantId:device.restaurantId,appCode:'CAPTAIN',enabled:true,subscription:{status:{in:['ACTIVE','TRIAL']},expiresAt:{gt:new Date()}}},select:{id:true}});
         if (!entitled) return false;
@@ -566,8 +566,9 @@ export class DevicesService {
       deviceId: device.id,
       // The station this KDS screen was assigned by Restaurant Admin (null: it chooses).
       station: updated.kitchenStation ?? null,
-      // Service handoff follows this branch's actual Captain deployment, not a seeded local PRO license.
-      ...(captainHandlesService !== undefined ? { captainHandlesService } : {}),
+      // Service handoff follows this branch's actual Captain deployment, not a seeded local PRO license,
+      // and the restaurant can switch it off for every kitchen screen at once from POS Admin.
+      ...(captainHandlesService !== undefined ? { captainHandlesService: captainHandlesService && restaurant?.captainServesTables !== false } : {}),
       // A deactivated branch locks its terminals just as an MDM lock does (BUG-048).
       locked: updated.isLocked || branchInactive,
       lockCode: updated.isLocked ? 'DEVICE_LOCKED' : branchInactive ? 'BRANCH_INACTIVE' : null,

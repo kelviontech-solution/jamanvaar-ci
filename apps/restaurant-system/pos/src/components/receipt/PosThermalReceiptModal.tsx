@@ -6,7 +6,8 @@ import { PosPrinterService } from '../../services/printerService';
 import { EBillService } from '@jamanvaar/api';
 import { sendReceipt, whatsappReceipt } from '../../cloud/cloudClient';
 import { ThermalReceiptView } from '@jamanvaar/ui';
-import { X, Printer, Phone, Mail, CheckCircle2, AlertTriangle, Download, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Printer, Phone, Mail, CheckCircle2, AlertTriangle, Download, RotateCcw, ChevronDown, ChevronUp, UserPlus } from 'lucide-react';
+import { PosReceiptCustomer } from './PosReceiptCustomer';
 
 export const PosThermalReceiptModal: React.FC = () => {
   const {
@@ -29,6 +30,7 @@ export const PosThermalReceiptModal: React.FC = () => {
   const [shareToast, setShareToast] = useState('');
   const [sendError, setSendError] = useState('');
   const [phonePromptOpen, setPhonePromptOpen] = useState(false);
+  const [customerOpen, setCustomerOpen] = useState(false);
   const [inputPhone, setInputPhone] = useState('');
   const [isSendingDigital, setIsSendingDigital] = useState(false);
   const [pendingChannel, setPendingChannel] = useState<'WHATSAPP' | 'SMS'>('WHATSAPP');
@@ -42,6 +44,7 @@ export const PosThermalReceiptModal: React.FC = () => {
     if (!isReceiptOpen || !lastCompletedOrder) return;
     hasInteracted.current = false;
     setShowFullReceipt(false);
+    setCustomerOpen(false);
     setPrintStatus('IDLE');
     setErrorMessage('');
   }, [isReceiptOpen, lastCompletedOrder?.id]);
@@ -373,6 +376,14 @@ export const PosThermalReceiptModal: React.FC = () => {
           </div>
         )}
 
+        {customerOpen && !order.customerPhone && (
+          <PosReceiptCustomer
+            order={order}
+            onAttached={(updated) => { usePosStore.getState().setLastCompletedOrder(updated); setCustomerOpen(false); }}
+            onClose={() => setCustomerOpen(false)}
+          />
+        )}
+
         {/* Bottom Actions Bar */}
         <div className="bg-white border-t border-jaman-border p-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
           {/* Digital Receipt Options */}
@@ -408,6 +419,18 @@ export const PosThermalReceiptModal: React.FC = () => {
             >
               <Download className="w-3.5 h-3.5" />
               <span>Save TXT</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!!order.customerPhone}
+              aria-expanded={customerOpen}
+              onClick={() => { hasInteracted.current = true; setPhonePromptOpen(false); setCustomerOpen((open) => !open); }}
+              className="p-2.5 rounded-xl bg-white border border-jaman-border text-jaman-navy hover:border-jaman-saffron text-xs font-bold flex items-center gap-1.5 transition-colors disabled:bg-jaman-cream disabled:hover:border-jaman-border max-w-[160px]"
+              title={order.customerPhone ? 'Customer on this bill' : 'Add this customer to CRM'}
+            >
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{order.customerPhone ? order.customerName || order.customerPhone : 'CRM'}</span>
             </button>
           </div>
 

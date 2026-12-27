@@ -18,6 +18,7 @@ import { Request, Response } from 'express';
 import { User } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { displayScaleSchema } from './dto/display-scale.dto';
+import { tableServiceSchema } from './dto/table-service.dto';
 import { TenantAuthService } from './tenant-auth.service';
 import {
   createTenantStaffUserSchema,
@@ -316,6 +317,35 @@ export class TenantMeController {
       details: { displayScalePercent: body.displayScalePercent }
     });
     return { displayScalePercent: updated.displayScalePercent };
+  }
+
+  /** Who serves table orders, for every kitchen screen of this restaurant. */
+  @Get('me/table-service')
+  async tableService(@CurrentTenantUser() user: User) {
+    return this.prisma.runAsTenant(user.restaurantId, (tx) =>
+      tx.restaurant.findUniqueOrThrow({ where: { id: user.restaurantId }, select: { captainServesTables: true } })
+    );
+  }
+
+  /** Owner or manager: change it. Kitchen screens pick it up with their next heartbeat. */
+  @Patch('me/table-service')
+  @UsePipes(new ZodValidationPipe(tableServiceSchema))
+  async setTableService(@Body() body: ReturnType<typeof tableServiceSchema.parse>, @CurrentTenantUser() user: User) {
+    if (user.role !== 'OWNER' && user.role !== 'MANAGER') {
+      throw new ForbiddenException('Only an owner or manager can change who serves tables.');
+    }
+    const updated = await this.prisma.runAsTenant(user.restaurantId, (tx) =>
+      tx.restaurant.update({ where: { id: user.restaurantId }, data: { captainServesTables: body.captainServesTables }, select: { captainServesTables: true } })
+    );
+    await this.audit.log({
+      actorType: 'TENANT',
+      actorId: user.id,
+      restaurantId: user.restaurantId,
+      action: 'TABLE_SERVICE_CHANGED',
+      category: 'SETTINGS',
+      details: { captainServesTables: body.captainServesTables }
+    });
+    return updated;
   }
 
   @Get('me/entitlements')

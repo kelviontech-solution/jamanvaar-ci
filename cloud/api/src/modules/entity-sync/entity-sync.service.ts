@@ -1,3 +1,4 @@
+import { isAutomaticStockChange, splitBranchMenuEdit } from './branch-menu-edit';
 import { rememberAppearance } from '../operations/appearance-history';
 import { mergeCustomerLoyalty, CustomerAccount } from './customer-loyalty-merge';
 import { randomUUID } from 'node:crypto';
@@ -81,6 +82,25 @@ export class EntitySyncService {
     return this.pushEventsForRestaurant(device.restaurantId, entityType, events, device.id, device.branchId, device.type);
   }
 
+  /** The dish changes in this push that only say an ingredient ran out or is back (see isAutomaticStockChange). */
+  async automaticStockEvents(device: Device, events: EntitySyncEventDto[]): Promise<EntitySyncEventDto[]> {
+    const ids = events.map((e) => e.externalId);
+    const rows = await this.prisma.runAsTenant(device.restaurantId, (tx) =>
+      tx.syncedEntity.findMany({
+        where: {
+          restaurantId: device.restaurantId,
+          OR: [
+            { entityType: 'MENU_ITEM', externalId: { in: ids } },
+            { entityType: 'BRANCH_MENU_OVERRIDE', externalId: { in: ids.map((id) => `${device.branchId}:${id}`) } }
+          ]
+        },
+        select: { entityType: true, externalId: true, payload: true }
+      })
+    );
+    const find = (type: string, id: string) => (rows.find((r) => r.entityType === type && r.externalId === id)?.payload as Record<string, unknown> | undefined) ?? null;
+    return events.filter((e) => isAutomaticStockChange(e.payload, find('MENU_ITEM', e.externalId), find('BRANCH_MENU_OVERRIDE', `${device.branchId}:${e.externalId}`)));
+  }
+
   /**
    * The same upsert `pushEvents` does, without requiring a real Device row — used by Super
    * Admin (BUG-015) to push a restaurant's menu on its behalf. Lands in the identical
@@ -115,6 +135,7 @@ export class EntitySyncService {
       const existingByExternalId = new Map(
         (await tx.syncedEntity.findMany({ where: { restaurantId, entityType, externalId: { in: events.map((e) => e.externalId) } } })).map((row) => [row.externalId, row])
       );
+      let multiBranch: boolean | undefined;
       for (let evt of events) {
         await tx.$executeRaw`SAVEPOINT entity_event`;
         try {
@@ -125,15 +146,21 @@ export class EntitySyncService {
           if (BRANCH_ENTITY_TYPES.has(entityType) && deviceBranchId && evt.payload.deleted !== true && typeof evt.payload.branchId !== 'string') {
             evt = { ...evt, payload: { ...evt.payload, branchId: deviceBranchId } };
           }
-          if (entityType === 'MENU_ITEM' && deviceBranchId && evt.payload.deleted !== true && typeof evt.payload.price === 'number') {
-            // A branch terminal that received this branch's price and pushes the dish back must not turn it into the base price.
+          let branchOverride: Record<string, unknown> | null = null;
+          if (entityType === 'MENU_ITEM' && deviceBranchId && evt.payload.deleted !== true) {
+            multiBranch ??= (await tx.branch.count({ where: { restaurantId } })) > 1;
+            const stored = existingByExternalId.get(evt.externalId) ?? null;
             const ov = await tx.syncedEntity.findUnique({ where: { restaurantId_entityType_externalId: { restaurantId, entityType: 'BRANCH_MENU_OVERRIDE', externalId: `${deviceBranchId}:${evt.externalId}` } } });
-            const ovPayload = ov?.payload as { price?: number } | undefined;
-            if (ovPayload && typeof ovPayload.price === 'number' && ovPayload.price === evt.payload.price) {
-              const base = await tx.syncedEntity.findUnique({ where: { restaurantId_entityType_externalId: { restaurantId, entityType: 'MENU_ITEM', externalId: evt.externalId } } });
-              const basePrice = (base?.payload as { price?: number } | undefined)?.price;
-              if (typeof basePrice === 'number') evt = { ...evt, payload: { ...evt.payload, price: basePrice } };
-            }
+            const split = splitBranchMenuEdit({
+              pushed: evt.payload,
+              base: (stored?.payload as Record<string, unknown> | undefined) ?? null,
+              override: (ov?.payload as Record<string, unknown> | undefined) ?? null,
+              fromCounter: deviceType === 'POS',
+              multiBranch,
+              upToDate: evt.baseSyncVersion !== undefined && evt.baseSyncVersion === stored?.syncVersion
+            });
+            evt = { ...evt, payload: split.payload };
+            branchOverride = split.override;
           }
           if (entityType === 'MENU_ITEM' && deviceBranchId && evt.payload.deleted !== true) {
             // Counted branch portions are changed through their scoped stock API. A pulled branch view cannot overwrite restaurant defaults.
@@ -196,7 +223,7 @@ export class EntitySyncService {
             evt = { ...evt, payload: mergeCustomerLoyalty(existing.payload as unknown as CustomerAccount, evt.payload as unknown as CustomerAccount) as unknown as Record<string, unknown> };
           }
           if (existing && entityType === 'COUPON') evt = { ...evt, payload: { ...evt.payload, usageCount: Math.max(Number((existing.payload as any).usageCount) || 0, Number(evt.payload.usageCount) || 0) } };
-          if (existing && JSON.stringify(existing.payload) === JSON.stringify(evt.payload)) {
+          if (existing && !branchOverride && JSON.stringify(existing.payload) === JSON.stringify(evt.payload)) {
             results.push({ externalId: evt.externalId, status: 'ok', syncVersion: existing.syncVersion });
             continue;
           }
@@ -254,6 +281,15 @@ export class EntitySyncService {
                 }
               });
 
+          if (branchOverride && deviceBranchId) {
+            const externalId = `${deviceBranchId}:${evt.externalId}`;
+            const payload = { ...branchOverride, id: externalId, branchId: deviceBranchId, itemId: evt.externalId, updatedAt: new Date().toISOString() } as any;
+            await tx.syncedEntity.upsert({
+              where: { restaurantId_entityType_externalId: { restaurantId, entityType: 'BRANCH_MENU_OVERRIDE', externalId } },
+              create: { restaurantId, deviceId: deviceId ?? null, entityType: 'BRANCH_MENU_OVERRIDE', externalId, payload },
+              update: { payload, syncVersion: { increment: 1 } }
+            });
+          }
           const change = sensitiveChange(entityType, (existing?.payload as Record<string, unknown> | null) ?? null, evt.payload);
           if (change) {
             await this.audit.log({ actorType: deviceId ? 'TENANT' : 'SYSTEM', actorId: deviceId, restaurantId, action: `SYNC_${entityType}_CHANGED`, category: 'SYNC', details: { entityId: evt.externalId, deviceType: deviceType ?? null, ...change } as never }, tx);
@@ -355,17 +391,17 @@ export class EntitySyncService {
       // This branch's own price and availability, applied on the way out: POS, Kiosk and Captain of the branch receive the dish
       // as the branch sells it, with no change to any device. The restaurant-wide record itself is never modified.
       const overrides = await this.prisma.runAsTenant(restaurantId, (tx) => tx.syncedEntity.findMany({ where: { restaurantId, entityType: 'BRANCH_MENU_OVERRIDE' }, select: { payload: true } }));
-      const mine = new Map<string, { price?: number; isAvailable?: boolean;stockQuantity?:number }>();
+      const mine = new Map<string, { price?: number; isAvailable?: boolean;stockQuantity?:number; soldOutReason?: string }>();
       for (const o of overrides) {
-        const p = o.payload as { branchId?: string; itemId?: string; price?: number; isAvailable?: boolean;stockQuantity?:number } | null;
-        if (p && p.branchId === branchId && typeof p.itemId === 'string') mine.set(p.itemId, { price: p.price, isAvailable: p.isAvailable,stockQuantity:p.stockQuantity });
+        const p = o.payload as { branchId?: string; itemId?: string; price?: number; isAvailable?: boolean;stockQuantity?:number; soldOutReason?: string } | null;
+        if (p && p.branchId === branchId && typeof p.itemId === 'string') mine.set(p.itemId, { price: p.price, isAvailable: p.isAvailable,stockQuantity:p.stockQuantity, soldOutReason: p.soldOutReason });
       }
       const applied = page.map((e) => {
         const o = mine.get(e.externalId);
         const p = e.payload as Record<string, unknown> | null;
         if (!p || p.deleted === true) return e;
         const hidden = Array.isArray(p.branchIds) && p.branchIds.length > 0 && !p.branchIds.includes(branchId);
-        return { ...e, payload: { ...p, ...(hidden ? { deleted: true } : {}), ...(typeof o?.price === 'number' ? { price: o.price } : {}), ...(typeof o?.isAvailable === 'boolean' ? { isAvailable: o.isAvailable } : {}),...(typeof o?.stockQuantity==='number'?{stockQuantity:o.stockQuantity}:{}),...(typeof (o?.stockQuantity??p.stockQuantity)==='number'&&(o?.stockQuantity??Number(p.stockQuantity))<=0?{isAvailable:false}:{}) } };
+        return { ...e, payload: { ...p, ...(hidden ? { deleted: true } : {}), ...(typeof o?.price === 'number' ? { price: o.price } : {}), ...(typeof o?.isAvailable === 'boolean' ? { isAvailable: o.isAvailable, soldOutReason: o.isAvailable ? undefined : o.soldOutReason ?? (p.soldOutReason as string | undefined) } : {}),...(typeof o?.stockQuantity==='number'?{stockQuantity:o.stockQuantity}:{}),...(typeof (o?.stockQuantity??p.stockQuantity)==='number'&&(o?.stockQuantity??Number(p.stockQuantity))<=0?{isAvailable:false}:{}) } };
       });
       return { entities: applied, ...metadata };
     }

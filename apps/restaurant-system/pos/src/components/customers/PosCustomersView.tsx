@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import { ModalBackdrop, useConfirm } from '@jamanvaar/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
@@ -11,6 +12,7 @@ const PROFILE_TAGS = ['VIP', 'REGULAR', 'CORPORATE', 'FAMILY', 'VEGAN', 'JAIN'];
 export const PosCustomersView: React.FC = () => {
   const { setSelectedCustomer, setActiveTab, currentUser } = usePosStore();
   const canEditPoints = isManagerOrAboveRole(currentUser);
+  const seesMoney = useSeesMoney();
   const [search, setSearch] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newName, setNewName] = useState('');
@@ -153,8 +155,8 @@ export const PosCustomersView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-hidden select-none">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-4 shrink-0">
-        <div>
+      <div className="flex flex-wrap items-center justify-between xl:justify-end gap-4 mb-4 shrink-0">
+        <div className="xl:sr-only">
           <h1 className="text-xl sm:text-2xl font-extrabold text-jaman-navy flex items-center gap-2">
             <Users className="w-6 h-6 text-jaman-saffronText" />
             <span>Customer Directory & CRM</span>
@@ -334,10 +336,10 @@ export const PosCustomersView: React.FC = () => {
               <div className="bg-jaman-cream p-3.5 rounded-2xl border border-jaman-border space-y-2">
                 <span className="text-[11px] font-bold uppercase text-slate-500 block">Lifetime dining intelligence</span>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="bg-white p-2 rounded-xl border border-slate-200">
+                  {seesMoney && (<div className="bg-white p-2 rounded-xl border border-slate-200">
                     <span className="text-[10px] text-slate-500 block font-bold">Total Spent</span>
                     <strong className="font-mono text-emerald-700">{formatINR(detailCustomer.totalSpend || detailTotalSpend)}</strong>
-                  </div>
+                  </div>)}
                   <div className="bg-white p-2 rounded-xl border border-slate-200">
                     <span className="text-[10px] text-slate-500 block font-bold">Visits</span>
                     <strong className="font-mono text-jaman-navy">{detailCustomer.totalVisits || detailOrders.length}</strong>
