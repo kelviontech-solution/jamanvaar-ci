@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { WelcomeScreenPresentation } from '@jamanvaar/types';
-import { DEFAULT_KIOSK_WELCOME_BACKGROUND, resolveMenuImage, welcomeLandscapeUrl, WelcomeImageCache } from '@jamanvaar/utils';
+import { DEFAULT_KIOSK_WELCOME_BACKGROUND, resolveMenuImage, welcomeLandscapeUrl, WelcomeImageCache, WelcomeVideoCache } from '@jamanvaar/utils';
 
 /** One cached portrait/landscape image lifecycle for kiosk welcome and language screens. */
-export function useKioskBackground(settings: WelcomeScreenPresentation, backgroundUrl: string, preview: boolean, retainSources: string[] = []) {
+export function useKioskBackground(settings: WelcomeScreenPresentation, backgroundUrl: string, preview: boolean, retainSources: string[] = [], videoUrl?: string, retainVideoSources: string[] = []) {
   const container = useRef<HTMLElement>(null),
     [landscape, setLandscape] = useState(false);
   useEffect(() => {
@@ -85,5 +85,41 @@ export function useKioskBackground(settings: WelcomeScreenPresentation, backgrou
     objectPosition: `${settings.backgroundPositionX ?? 50}% ${settings.backgroundPositionY ?? 50}%`,
     transform: `scale(${settings.backgroundZoom ?? 1})`
   };
-  return { container, image, fallback, imageStyle, onImageError };
+
+  // The video layer. There is no bundled default video to fall back to the way images have one --
+  // on any failure (download, decode, codec) this just clears back to undefined, and the caller
+  // keeps showing the poster image underneath, which is always already resolved above.
+  const wideVideoSource = settings.backgroundLandscapeVideoUrl || videoUrl,
+    selectedVideoSource = landscape ? wideVideoSource : videoUrl;
+  const [video, setVideo] = useState<string | undefined>(undefined),
+    videoFailed = useRef(false),
+    videoRequest = useRef(0),
+    ownedVideoUrls = useRef<string[]>([]);
+  const retainedVideoKey = JSON.stringify(retainVideoSources);
+  useEffect(() => {
+    let active = true;
+    const urls: string[] = [];
+    const request = ++videoRequest.current;
+    ownedVideoUrls.current = urls;
+    videoFailed.current = false;
+    setVideo(undefined);
+    if (!selectedVideoSource) return;
+    if (preview) { setVideo(selectedVideoSource); return; }
+    void WelcomeVideoCache.source(selectedVideoSource).then((source) => {
+      if (active && !videoFailed.current) {
+        if (source.startsWith('blob:')) urls.push(source);
+        setVideo(source);
+      } else if (source.startsWith('blob:')) URL.revokeObjectURL(source);
+    });
+    const retained = [...new Set([selectedVideoSource, ...(JSON.parse(retainedVideoKey) as string[])])];
+    void WelcomeVideoCache.retain(retained);
+    return () => {
+      active = false;
+      if (videoRequest.current === request) ++videoRequest.current;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [selectedVideoSource, preview, retainedVideoKey]);
+  const onVideoError = () => { videoFailed.current = true; setVideo(undefined); };
+
+  return { container, image, fallback, imageStyle, onImageError, video, onVideoError };
 }

@@ -6,7 +6,7 @@ import {checkBranchService} from './branchService';
 import { DeviceCommandRunner, AppUpdate, type AppUpdateOffer } from '@jamanvaar/sync';
 import { KioskWelcomeScreen, KioskLanguageScreen, registerNativeUpdateGuard } from '@jamanvaar/ui';
 import { KioskConfigurationRepository } from '@jamanvaar/database';
-import { normalizeIndianPhone, welcomePresentation, languageScreenPresentation, kioskScreenBackgroundSources, welcomeBackgroundUrl, WelcomeImageCache, resolveMenuImage } from '@jamanvaar/utils';
+import { normalizeIndianPhone, welcomePresentation, languageScreenPresentation, kioskScreenBackgroundSources, kioskScreenBackgroundVideoSources, welcomeBackgroundUrl, welcomeBackgroundVideoUrl, WelcomeImageCache, resolveMenuImage } from '@jamanvaar/utils';
 import { kioskActivationError } from './activationErrors';
 import { resetTerminal, deviceFetch } from './cloud/cloudClient';
 import { syncKioskConfiguration } from '@jamanvaar/sync';
@@ -2472,6 +2472,8 @@ export default function KioskUserApp() {
         settings={welcomeSettings}
         retainSources={kioskScreenBackgroundSources(welcomeSettings,WelcomeScreenSettingsRepository.getSettings().customBackgrounds)}
         backgroundUrl={welcomeBackgroundUrl(welcomeSettings, WelcomeScreenSettingsRepository.getSettings().customBackgrounds)}
+        videoUrl={resolveMenuImage(welcomeBackgroundVideoUrl(welcomeSettings, WelcomeScreenSettingsRepository.getSettings().customBackgrounds), { apiBase: TERMINAL_API_BASE })}
+        retainVideoSources={kioskScreenBackgroundVideoSources(welcomeSettings, WelcomeScreenSettingsRepository.getSettings().customBackgrounds)}
         restaurantName={db.restaurant.name}
         logoUrl={kioskSettings.logoUrl}
         accentColor={kioskSettings.accentColor}

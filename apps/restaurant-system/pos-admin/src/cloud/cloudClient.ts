@@ -1502,11 +1502,24 @@ export async function fetchCloudKiosks(): Promise<CloudKiosk[]> {
 }
 
 export interface WelcomeDesignCatalog {
-  designs: Array<{ id: string; name: string; category: string; imageUrl: string; landscapeImageUrl: string; thumbnailUrl: string }>;
+  designs: Array<{ id: string; name: string; category: string; imageUrl: string; landscapeImageUrl: string; thumbnailUrl: string; videoUrl?: string; durationSeconds?: number }>;
   maxDesigns: number;
 }
 export async function fetchWelcomeDesignCatalog(): Promise<WelcomeDesignCatalog> {
   return jsonOrThrowCloud<WelcomeDesignCatalog>(await deviceFetch('/api/v1/devices/me/welcome-designs'), 'Welcome designs');
+}
+
+export interface UploadedWelcomeVideo { id: string; url: string; sizeBytes: number; durationSeconds: number; width: number; height: number }
+/** data is the raw data:video/mp4;base64,... URL read from the file -- validated client-side first
+ *  (readWelcomeVideoFile), then verified again server-side (real magic bytes, size, duration). */
+export async function uploadWelcomeVideo(data: string, meta: { durationSeconds: number; width: number; height: number }): Promise<UploadedWelcomeVideo> {
+  return jsonOrThrowCloud<UploadedWelcomeVideo>(
+    await deviceFetch('/api/v1/devices/me/welcome-video', { method: 'POST', body: JSON.stringify({ data, ...meta }) }),
+    'Welcome video upload'
+  );
+}
+export async function deleteWelcomeVideo(id: string): Promise<void> {
+  await jsonOrThrowCloud(await deviceFetch(`/api/v1/devices/me/welcome-video/${encodeURIComponent(id)}`, { method: 'DELETE' }), 'Welcome video delete');
 }
 
 export type KioskCommandType = 'REQUEST_SYNC' | 'REQUEST_DIAGNOSTICS' | 'RESTART_APP' | 'CLEAR_CACHE' | 'LOCK' | 'UNLOCK' | 'FORCE_LOGOUT';

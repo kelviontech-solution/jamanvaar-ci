@@ -289,10 +289,14 @@ export class ActivationKeysService {
   async quotaPreview(input:{restaurantId:string;branchId?:string;appCode:AppCode}) {
     return this.prisma.runAsPlatform(async tx => {
       const requested=await this.appEntitlements.resolve(tx,input.restaurantId,input.appCode,input.branchId);
-      const app = ['POS_ADMIN','QR_ORDERING'].includes(input.appCode) ? await this.grantingDeviceApp(tx,input.restaurantId,'POS_ADMIN',input.branchId) : input.appCode;
+      // KIOSK_ADMIN is retired as its own device/login: like QR_ORDERING, it always redeems as
+      // POS_ADMIN (the merged Restaurant Admin console), so its quota must be previewed against
+      // whichever of POS_ADMIN/KIOSK_ADMIN/QR_ORDERING is actually granting the seat -- not against
+      // a KIOSK_ADMIN device-quota row that generate() never checks when it issues the real key.
+      const app = ['POS_ADMIN','QR_ORDERING','KIOSK_ADMIN'].includes(input.appCode) ? await this.grantingDeviceApp(tx,input.restaurantId,'POS_ADMIN',input.branchId) : input.appCode;
       const preview=await this.appEntitlements.deviceQuotaPreview(tx,input.restaurantId,app,input.branchId);
-      // QR consoles register as POS_ADMIN. Preview exactly the seat redemption will consume.
-      return {...preview,requestedAppCode:input.appCode,...(!requested.enabled&&input.appCode==='QR_ORDERING'?{enabled:false,available:false,reason:requested.reason}:{})};
+      // QR and Kiosk consoles register as POS_ADMIN. Preview exactly the seat redemption will consume.
+      return {...preview,requestedAppCode:input.appCode,...(!requested.enabled&&(input.appCode==='QR_ORDERING'||input.appCode==='KIOSK_ADMIN')?{enabled:false,available:false,reason:requested.reason}:{})};
     });
   }
 

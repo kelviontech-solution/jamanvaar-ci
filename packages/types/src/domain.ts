@@ -865,6 +865,17 @@ export interface WelcomeScreenPresentation {
    *  (/language-selection-bg.png) so an existing install sees no change until an admin picks one. */
   backgroundImageUrl?: string;
   backgroundLandscapeImageUrl?: string;
+  /** Missing/'IMAGE' preserves every existing install's behavior exactly -- backgroundImageUrl
+   *  stays the only thing read. 'VIDEO' is additive: the video fields below are read instead,
+   *  and backgroundImageUrl (when present on the same background) still serves as the poster
+   *  frame shown while the video downloads or if it ever fails to play. */
+  backgroundMediaType?: 'IMAGE' | 'VIDEO';
+  /** A real HTTPS URL into kiosk media storage -- never inlined as a data: URL, unlike images.
+   *  A video is too large to ride inline inside this same JSON config sync channel; the kiosk
+   *  downloads it once from this URL and caches it locally (see WelcomeVideoCache), the same
+   *  offline-first guarantee backgroundImageUrl already has. */
+  backgroundVideoUrl?: string;
+  backgroundLandscapeVideoUrl?: string;
   backgroundId?: string;
   backgroundFit?: 'cover' | 'contain';
   backgroundPositionX?: number;
@@ -876,7 +887,14 @@ export interface WelcomeScreenPresentation {
 }
 
 export interface WelcomeScreenSettings extends WelcomeScreenPresentation {
-  customBackgrounds?: Array<{ id: string; name: string; imageUrl: string; width: number; height: number }>;
+  customBackgrounds?: Array<{
+    id: string; name: string; imageUrl: string; width: number; height: number;
+    /** Missing/'IMAGE': imageUrl is the full inline background, exactly as before.
+     *  'VIDEO': imageUrl is just the poster/thumbnail frame; the real clip is videoUrl. */
+    mediaType?: 'IMAGE' | 'VIDEO';
+    videoUrl?: string;
+    durationSeconds?: number;
+  }>;
   /** Overrides are carried in the existing authenticated branch configuration. */
   deviceOverrides?: Record<string, WelcomeScreenPresentation>;
 }

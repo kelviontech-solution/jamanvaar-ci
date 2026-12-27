@@ -3,6 +3,10 @@ import { z } from 'zod';
 const language = z.enum(['en', 'hi', 'gu', 'mr', 'ta', 'te', 'kn']);
 const text = z.string().max(2000);
 const image = z.string().max(4_000_000).refine(v => !v || /^https?:\/\//i.test(v) || /^\/(?!\/)/.test(v) || /^data:image\/(png|jpeg|webp);base64,/i.test(v), 'Use an HTTP(S), local asset, PNG, JPEG or WebP image.');
+// A welcome video is never inlined as a data: URL (see WelcomeScreenPresentation.backgroundVideoUrl)
+// -- it's always a real URL into kiosk media storage, same shape as a relative/absolute image URL
+// minus the data: URL branch, which a multi-MB video is deliberately never small enough to need.
+const video = z.string().max(2000).refine(v => !v || /^https?:\/\//i.test(v) || /^\/(?!\/)/.test(v), 'Use an HTTP(S) or local video URL.');
 const display = z.object({
   allowedOrderTypes: z.array(z.enum(['DINE_IN','TAKEAWAY'])).min(1).max(2).refine(v => new Set(v).size === v.length).optional(),
   defaultTableId: z.string().max(128).optional(),
@@ -20,14 +24,23 @@ const welcomePresentation = z.object({
   showHeritageArtwork: z.boolean(), showPromoBanner: z.boolean(), promoBannerText: z.string().max(200).optional(),
   backgroundImageUrl: image.optional(), backgroundId: z.string().max(100).optional(),
   backgroundLandscapeImageUrl: image.optional(),
+  // 'IMAGE'/missing changes nothing for an existing install -- only the two video fields below are
+  // new, and they're read only when backgroundMediaType is 'VIDEO' (see welcomeBackgroundVideoUrl).
+  backgroundMediaType: z.enum(['IMAGE', 'VIDEO']).optional(),
+  backgroundVideoUrl: video.optional(), backgroundLandscapeVideoUrl: video.optional(),
   backgroundFit: z.enum(['cover', 'contain']).optional(), backgroundPositionX: z.number().min(0).max(100).optional(),
   backgroundPositionY: z.number().min(0).max(100).optional(), backgroundZoom: z.number().min(1).max(1.8).optional(),
   restaurantName: z.string().max(160).optional(), logoUrl: image.optional(), overlayOpacity: z.number().min(0).max(0.85).optional()
 }).strict();
 const welcome = welcomePresentation.extend({
-  customBackgrounds: z.array(z.object({ id: z.string().max(100).regex(/^custom-[a-z0-9-]+$/i), name: z.string().min(1).max(80),
+  // id was custom-<uuid> for every existing install (client-generated for an image); a server-
+  // issued KioskWelcomeVideo row id is a bare uuid with no such prefix, so this now accepts either
+  // shape rather than forcing a fake prefix onto a real database id.
+  customBackgrounds: z.array(z.object({ id: z.string().max(100).regex(/^[a-z0-9-]+$/i), name: z.string().min(1).max(80),
     imageUrl: z.string().max(620000).regex(/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/),
-    width: z.number().int().min(1).max(1920), height: z.number().int().min(1).max(1920) }).strict()).max(3).refine(v => new Set(v.map(b => b.id)).size === v.length, 'Custom background IDs must be unique.').optional(),
+    width: z.number().int().min(1).max(1920), height: z.number().int().min(1).max(1920),
+    mediaType: z.enum(['IMAGE', 'VIDEO']).optional(), videoUrl: video.optional(), durationSeconds: z.number().min(0).max(60).optional()
+  }).strict()).max(3).refine(v => new Set(v.map(b => b.id)).size === v.length, 'Custom background IDs must be unique.').optional(),
   deviceOverrides: z.record(z.string().min(1).max(128), welcomePresentation).refine(v => Object.keys(v).length <= 100, 'Too many kiosk overrides.').optional()
 }).strict();
 const receipt = z.object({

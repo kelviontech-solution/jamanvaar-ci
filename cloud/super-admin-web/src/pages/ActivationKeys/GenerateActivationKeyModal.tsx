@@ -87,13 +87,17 @@ export function GenerateActivationKeyModal({
       const expiresAt = new Date(Date.now() + Number(expiryDays) * 24 * 60 * 60 * 1000).toISOString();
       const key = await api.post<{ id: string; code: string }>('/api/v1/activation-keys', {
         restaurantId,
-        allowedDeviceType: deviceType === 'QR_ORDERING' ? 'POS_ADMIN' : deviceType,
+        // KIOSK_ADMIN is a retired device/login type: kiosk fleet & self-ordering management was
+        // merged into the same POS_ADMIN console (same app, same URL). A key "for" it must still be
+        // issued as POS_ADMIN -- an actual KIOSK_ADMIN-typed key can never be redeemed by any client,
+        // since the merged admin console always activates itself as POS_ADMIN.
+        allowedDeviceType: deviceType === 'QR_ORDERING' || deviceType === 'KIOSK_ADMIN' ? 'POS_ADMIN' : deviceType,
         expiresAt,
         branchId: branchId || undefined,
-        // Without this, a QR console key is submitted as a plain POS_ADMIN key with no label and
-        // renders in the activation keys list as "RESTAURANT ADMIN CONSOLE" -- identical to, and
+        // Without this, a QR/Kiosk console key is submitted as a plain POS_ADMIN key with no label
+        // and renders in the activation keys list as "RESTAURANT ADMIN CONSOLE" -- identical to, and
         // so indistinguishable from, a real Restaurant Admin key. It isn't missing, just unlabeled.
-        label: label.trim() || (deviceType === 'QR_ORDERING' ? 'QR Ordering Console' : undefined)
+        label: label.trim() || (deviceType === 'QR_ORDERING' ? 'QR Ordering Console' : deviceType === 'KIOSK_ADMIN' ? 'Kiosk Admin Console' : undefined)
       });
       setCreatedCode(key.code);
       setCreatedKeyId(key.id);
@@ -233,14 +237,15 @@ export function GenerateActivationKeyModal({
                   id="key-label"
                   type="text"
                   maxLength={80}
-                  placeholder={deviceType === 'QR_ORDERING' ? 'Defaults to "QR Ordering Console"' : 'e.g. Counter 1, Kitchen wall'}
+                  placeholder={deviceType === 'QR_ORDERING' ? 'Defaults to "QR Ordering Console"' : deviceType === 'KIOSK_ADMIN' ? 'Defaults to "Kiosk Admin Console"' : 'e.g. Counter 1, Kitchen wall'}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                 />
-                {deviceType === 'QR_ORDERING' && !label.trim() && (
+                {(deviceType === 'QR_ORDERING' || deviceType === 'KIOSK_ADMIN') && !label.trim() && (
                   <p style={{ fontSize: 12, color: 'var(--jv-text-muted)', margin: '4px 0 0' }}>
-                    Left blank, this key is labeled "QR Ordering Console" in the activation keys list — otherwise it would
-                    look identical to a regular Restaurant Admin key and be easy to mistake for missing.
+                    Left blank, this key is labeled "{deviceType === 'QR_ORDERING' ? 'QR Ordering Console' : 'Kiosk Admin Console'}" in the activation keys
+                    list — otherwise it would look identical to a regular Restaurant Admin key and be easy to mistake for missing.
+                    It still activates as the one Restaurant Admin console — kiosk management has no separate login.
                   </p>
                 )}
               </div>

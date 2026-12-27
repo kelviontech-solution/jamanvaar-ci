@@ -1,6 +1,6 @@
 import { PlanReview } from '../Subscriptions/PlanReview';
 import {onboardingKeyTypes} from '../../lib/planAccess';
-import { KIOSK_ADMIN_URL, ownerPortal } from '../../lib/appUrls';
+import { ownerPortal } from '../../lib/appUrls';
 // Deep import, not the '@jamanvaar/ui' barrel (see layout/ProtectedLayout.tsx).
 import { printElement } from '../../../../../packages/ui/src/printElement';
 import { CopyButton } from '../../components/CopyButton';
@@ -607,7 +607,10 @@ export function OnboardRestaurantPage() {
               {
                 restaurantId: rId,
                 subscriptionId: sId,
-                allowedDeviceType: type === 'QR_ORDERING' ? 'POS_ADMIN' : type,
+                // KIOSK_ADMIN is a retired device/login type — kiosk management now lives inside the
+                // same POS_ADMIN console (same app, same URL). A key "for" KIOSK_ADMIN must still be
+                // issued as POS_ADMIN, or it is a dead credential no client can ever redeem.
+                allowedDeviceType: type === 'QR_ORDERING' || type === 'KIOSK_ADMIN' ? 'POS_ADMIN' : type,
                 expiresAt: keyExpiresAt
               }
             );
@@ -657,7 +660,7 @@ export function OnboardRestaurantPage() {
           {
             restaurantId,
             subscriptionId,
-            allowedDeviceType: type === 'QR_ORDERING' ? 'POS_ADMIN' : type,
+            allowedDeviceType: type === 'QR_ORDERING' || type === 'KIOSK_ADMIN' ? 'POS_ADMIN' : type,
             expiresAt: keyExpiresAt
           }
         );
@@ -681,7 +684,10 @@ export function OnboardRestaurantPage() {
   }
 
   function getHandoverWhatsAppText(): string {
-    const hasKioskAdmin = provisionedKeys.some((k) => k.deviceType === 'KIOSK_ADMIN');
+    // requestedType, not deviceType: a key "for" kiosk admin is now always issued and
+    // redeemed as POS_ADMIN (kiosk management is merged into the one Restaurant Admin
+    // console) — there is no separate device type or portal left to detect.
+    const hasKioskAdmin = provisionedKeys.some((k) => k.requestedType === 'KIOSK_ADMIN') || modulesForm.applications.includes('KIOSK_ADMIN');
     const lines = [
       `*WELCOME TO JAMANVAAR RESTAURANT PLATFORM*`,
       `Namaste ${owner.ownerName},`,
@@ -689,7 +695,6 @@ export function OnboardRestaurantPage() {
       ``,
       `*YOUR ${portal.name.toUpperCase()} CREDENTIALS:*`,
       `• ${portal.name} login: ${portal.url}`,
-      ...(hasKioskAdmin ? [`• Kiosk Admin Portal: ${KIOSK_ADMIN_URL}`] : []),
       // Was `restaurantId` — the internal UUID, not the customer-facing code every login screen
       // and terminal activation flow actually asks for (see OwnerHandover.tsx's own use of
       // restaurantCode). The two handover paths disagreed on which "Restaurant ID" means.
@@ -721,7 +726,7 @@ export function OnboardRestaurantPage() {
       onlyQr ? `3. Publish your menu, set up table QRs and test guest ordering in QR Admin.` : `3. Verify your enabled products, menu and connected terminals.`,
       ...(hasKioskAdmin
         ? [
-            `4. To manage your self-order kiosks, open Restaurant Admin (${KIOSK_ADMIN_URL}) and enter your KIOSK_ADMIN key.`,
+            `4. Self-order kiosk setup (fleet, menu, combos) is available right inside ${portal.name} — no separate login or key is needed.`,
             `5. For assistance, contact KELVIONTECH Platform Support.`
           ]
         : [`4. For assistance, contact KELVIONTECH Platform Support.`])
@@ -1530,10 +1535,12 @@ export function OnboardRestaurantPage() {
                 </div>
               </label>
 
-              {/* Kiosk Admin previously had no checkbox anywhere in this
-                  wizard — there was no ActivationKeyDeviceType/DeviceType
-                  value for it to redeem as, so it could never be issued a
-                  key at all regardless of UI. */}
+              {/* Only shown when this plan has KIOSK_ADMIN but not POS_ADMIN (e.g. a pure
+                  kiosk-only restaurant) — onboardingKeyTypes() hides it otherwise, since kiosk
+                  management is part of the same Restaurant Admin console covered by the
+                  POS_ADMIN checkbox above; a second key there would be a duplicate, not an
+                  addition. Still issued as a real POS_ADMIN-typed key (see allowedDeviceType
+                  translation below) so it's the restaurant's one working admin credential. */}
               <label className="device-key-option" style={onboardingKeyTypes(modulesForm.applications).includes('KIOSK_ADMIN')?undefined:{display:'none'}}>
                 <input
                   type="checkbox"
@@ -1541,8 +1548,8 @@ export function OnboardRestaurantPage() {
                   onChange={() => handleDeviceTypeToggle('KIOSK_ADMIN')}
                 />
                 <div>
-                  <div className="device-key-option-label">Kiosk Admin Terminal</div>
-                  <div className="device-key-option-desc">Kiosk Fleet & Self-Ordering Configuration ({KIOSK_ADMIN_URL})</div>
+                  <div className="device-key-option-label">Restaurant Admin Console (Kiosk)</div>
+                  <div className="device-key-option-desc">Owner management console for kiosk fleet & self-ordering ({portal.url})</div>
                 </div>
               </label>
 
@@ -1762,20 +1769,6 @@ export function OnboardRestaurantPage() {
                   </div>
                 </div>
 
-                {/* Kiosk Admin (:5173) is a separate console from Restaurant
-                    Admin (:5176) — a Kiosk-entitled restaurant was only ever
-                    handed the 5176 URL, leaving the owner with no way to find
-                    where to redeem their KIOSK_ADMIN key (BUG-002). */}
-                {provisionedKeys.some((k) => k.deviceType === 'KIOSK_ADMIN') && (
-                  <div className="credential-item">
-                    <span className="credential-label">Kiosk Admin Portal URL</span>
-                    <div className="credential-value">
-                      <span>{KIOSK_ADMIN_URL}</span>
-                      <CopyButton text={KIOSK_ADMIN_URL} label="" title={"Copy " + 'Kiosk Admin Portal URL'} style={{minHeight:36,padding:"6px 9px"}} />
-                    </div>
-                  </div>
-                )}
-
                 <div className="credential-item">
                   <span className="credential-label">Owner Login Email</span>
                   <div className="credential-value">
@@ -1900,9 +1893,7 @@ export function OnboardRestaurantPage() {
                           ? 'QR ORDERING CONSOLE'
                           : k.deviceType === 'ANY' || k.deviceType === 'POS_ADMIN'
                             ? 'RESTAURANT ADMIN CONSOLE'
-                            : k.deviceType === 'KIOSK_ADMIN'
-                              ? 'KIOSK ADMIN CONSOLE'
-                              : `${k.deviceType} TERMINAL`}
+                            : `${k.deviceType} TERMINAL`}
                       </div>
                       <div
                         className="device-qr-wrapper"

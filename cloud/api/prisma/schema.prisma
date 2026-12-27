@@ -196,6 +196,7 @@ model Restaurant {
   menuPublications          MenuPublication[]
   menuSnapshots             MenuSnapshot[]
   menuImages                MenuImage[]
+  kioskWelcomeVideos        KioskWelcomeVideo[]
   qrBranding                QrBranding?
   syncedEntities            SyncedEntity[]
   orderPaymentEntries       OrderPaymentEntry[]
@@ -2070,6 +2071,31 @@ model MenuImage {
 
   @@id([restaurantId, hash])
   @@index([hash])
+}
+
+/// A restaurant-uploaded looping welcome-screen video (see WelcomeScreenPresentation.backgroundVideoUrl).
+/// Content-addressed like MenuImage, but its own table: a dish photo's lifecycle follows its dish,
+/// while a welcome video is managed directly from the Kiosk Welcome Screen picker and is what a
+/// Super Admin "which restaurants use video, how much storage" report queries.
+model KioskWelcomeVideo {
+  id              String     @id @default(uuid())
+  hash            String
+  restaurantId    String
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  contentType     String
+  size            Int
+  durationSeconds Float
+  width           Int
+  height          Int
+  data            Bytes
+  createdAt       DateTime   @default(now())
+  // Soft-deleted when removed from the admin's background picker -- kept, not hard-deleted, so a
+  // storage/usage report still reflects what a restaurant actually uploaded, not just what is
+  // currently selected.
+  deletedAt       DateTime?
+
+  @@unique([restaurantId, hash])
+  @@index([restaurantId, deletedAt])
 }
 
 /// The menu as it was when the restaurant published it. Customers read this, never the live draft entities.

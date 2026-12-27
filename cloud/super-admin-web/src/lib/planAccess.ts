@@ -60,7 +60,17 @@ export function planFeatureSummary(plan: Plan, applications: readonly AppCode[] 
 }
 export const productNames = (apps: readonly AppCode[]) => apps.map((app) => APP_CODE_LABELS[app]);
 export function onboardingKeyTypes(apps: readonly AppCode[]) {
-  return apps.filter((app) => app !== 'WHATSAPP_ORDERING' && !(app === 'QR_ORDERING' && (apps.includes('POS_ADMIN') || apps.includes('KIOSK_ADMIN'))));
+  // KIOSK_ADMIN was retired as its own device/login (kiosk management was merged into the
+  // Restaurant Admin console — same app, same URL, same key). A plan that includes both
+  // POS_ADMIN and KIOSK_ADMIN must still issue only ONE admin key: the POS_ADMIN one already
+  // covers kiosk management once it's redeemed. Without this, onboarding minted a second
+  // "Kiosk Admin Console" key that no client can ever redeem (every console always activates
+  // as POS_ADMIN), handing the owner a dead credential that looks like a working one.
+  return apps.filter((app) =>
+    app !== 'WHATSAPP_ORDERING' &&
+    !(app === 'QR_ORDERING' && (apps.includes('POS_ADMIN') || apps.includes('KIOSK_ADMIN'))) &&
+    !(app === 'KIOSK_ADMIN' && apps.includes('POS_ADMIN'))
+  );
 }
 /** Explicit editor action; does not silently rewrite existing subscriptions or plan records. */
 export function qrOnlyFeatures(flags: Record<string, boolean>) {

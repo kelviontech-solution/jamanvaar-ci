@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, WelcomeScreenSettingsRepository } from '@jamanvaar/database';
 import { KioskWelcomeScreen, KioskLanguageScreen, VirtualKeyboard } from '@jamanvaar/ui';
-import { welcomePresentation, welcomeBackgroundUrl, languageScreenPresentation, resolveMenuImage } from '@jamanvaar/utils';
+import { welcomePresentation, welcomeBackgroundUrl, welcomeBackgroundVideoUrl, languageScreenPresentation, resolveMenuImage } from '@jamanvaar/utils';
 import { LANGUAGE_OPTIONS } from '@jamanvaar/i18n';
 import { KioskWelcomeScreenPanel } from '../settings/KioskWelcomeScreenPanel';
 import { KioskContentPanel } from '../settings/KioskContentPanel';
@@ -103,6 +103,10 @@ export function ChannelMenuPreview({ branchId, kiosks, journey,initialChannel='K
     presentation = welcomePresentation(settings, terminal === 'branch' ? undefined : terminal),
     language = languageScreenPresentation(presentation);
   const background = welcomeBackgroundUrl(presentation, settings.customBackgrounds || []),
+    // Same reasoning as KioskWelcomeScreenPanel's selectedVideoUrl: a relative /api/... path
+    // resolves against this app's own dev-server origin by default, which breaks the actual
+    // video fetch (not just a cosmetic thumbnail) -- it must be resolved against the real API.
+    backgroundVideo = resolveMenuImage(welcomeBackgroundVideoUrl(presentation, settings.customBackgrounds || []), { apiBase: import.meta.env.VITE_CLOUD_API_BASE_URL || 'http://localhost:4000' }),
     langBackground = welcomeBackgroundUrl(language, settings.customBackgrounds || []);
   const total = (menu?.items || []).reduce((n, i) => n + i.price * (cart[i.id] || 0), 0);
   const button = 'min-h-11 rounded-xl border px-4 py-3 font-bold text-sm';
@@ -175,7 +179,7 @@ export function ChannelMenuPreview({ branchId, kiosks, journey,initialChannel='K
             style={journey ? { height: 690, maxHeight: '80dvh', overflowY: 'auto' } : undefined}
           >
             {journey && step === 0 && (
-              <KioskWelcomeScreen preview settings={presentation} backgroundUrl={background} restaurantName={db.restaurant.name} onStart={() => setStep(1)} />
+              <KioskWelcomeScreen preview settings={presentation} backgroundUrl={background} videoUrl={backgroundVideo} restaurantName={db.restaurant.name} onStart={() => setStep(1)} />
             )}
             {journey && step === 1 && (
               <KioskLanguageScreen

@@ -13,6 +13,7 @@ export class PlatformWelcomeDesignsController {
   constructor(private readonly designs: WelcomeDesignsService) {}
   @Get() catalog() { return this.designs.catalog(); }
   @Post() add(@Body() body: unknown, @CurrentPlatformUser() actor: PlatformUser) { return this.designs.add(body, actor); }
+  @Post('video') addVideo(@Body() body: unknown, @CurrentPlatformUser() actor: PlatformUser) { return this.designs.addVideo(body, actor); }
 }
 @Controller('api/v1/devices/me/welcome-designs')
 @UseGuards(DeviceAuthGuard)
@@ -23,6 +24,10 @@ export class DeviceWelcomeDesignsController {
 @Controller('api/v1/public/welcome-designs')
 export class PublicWelcomeDesignsController {
   constructor(private readonly designs: WelcomeDesignsService) {}
+  @Get(':id/video') async video(@Param('id') id: string, @Res() res: Response) {
+    const video = await this.designs.video(id);
+    res.set({ 'Content-Type': video.contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(video.data);
+  }
   @Get(':id/:variant') async image(@Param('id') id: string, @Param('variant') variant: string, @Res() res: Response) {
     const image = await this.designs.image(id, variant);
     res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(image);

@@ -16,6 +16,10 @@ const LARGE: Array<{ test: RegExp; limit: number }> = [
   { test: /^\/api\/v1\/tenant\/qr-page\/images$/, limit: 2 * MB },
   { test: /^\/api\/v1\/platform\/settings\/kiosk-welcome\/designs$/, limit: 2 * MB },
   { test: /^\/api\/v1\/(devices\/me|tenant\/me)\/backups(\/|$)/, limit: 20 * MB },
+  // A 40 MB video (KIOSK_WELCOME_VIDEO_MAX_BYTES) travels as base64 JSON, like every other upload
+  // in this API -- about 55 MB of JSON for 40 MB of video.
+  { test: /^\/api\/v1\/devices\/me\/welcome-video(\/|$)/, limit: 60 * MB },
+  { test: /^\/api\/v1\/platform\/settings\/kiosk-welcome\/designs\/video/, limit: 60 * MB },
   { test: /^\/api\/v1\/entity-sync\//, limit: 20 * MB },
   { test: /^\/api\/v1\/master-catalog\/(upload-image|import-starter-library|items|categories)/, limit: 8 * MB },
   { test: /^\/api\/v1\/tenant\/menu-sync/, limit: 4 * MB },

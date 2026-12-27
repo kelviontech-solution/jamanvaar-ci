@@ -30,6 +30,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { ApplicationsModule } from './modules/applications/applications.module';
 import { SupportModule } from './modules/support/support.module';
 import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
+import { KioskWelcomeMediaModule } from './modules/kiosk-welcome-media/kiosk-welcome-media.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
 import { BackupsModule } from './modules/backups/backups.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -118,6 +119,7 @@ import { validateEnv } from './config/env.validation';
     ApplicationsModule,
     SupportModule,
     PlatformSettingsModule,
+    KioskWelcomeMediaModule,
     LicensingModule,
     BackupsModule,
     ReportsModule,

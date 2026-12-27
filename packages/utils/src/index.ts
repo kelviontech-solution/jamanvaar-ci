@@ -21,4 +21,5 @@ export * from './outstanding_bill';
 export * from './tax_rate';
 export * from './kiosk_welcome';
 export * from './welcome_image_cache';
+export * from './welcome_video_cache';
 export * from './receipt_layout';
