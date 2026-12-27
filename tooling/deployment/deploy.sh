@@ -15,7 +15,10 @@ set -uo pipefail
 if [ -z "${DEPLOY_DETACHED:-}" ]; then
   LOG=$HOME/deploy-latest.log
   DEPLOY_DETACHED=1 nohup bash "$0" "$@" > "$LOG" 2>&1 < /dev/null &
-  exec tail -n +1 -f --pid=$! "$LOG"
+  pid=$!
+  tail -n +1 -f --pid=$pid "$LOG"   # not exec: this shell must stay to collect the finished deploy, or tail never ends
+  wait $pid
+  exit $?
 fi
 
 REPO=${KIOSK_DIR:-$HOME/kiosk}
