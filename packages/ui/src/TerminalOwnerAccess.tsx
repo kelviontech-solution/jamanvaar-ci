@@ -90,7 +90,8 @@ export interface TerminalLogoutButtonProps {
   deviceType: TerminalDeviceType;
   restaurantName: string;
   deviceId: string | null;
-  deviceToken?: string | null;
+  /** This terminal's credential, or how to recover it (it may only live in an httpOnly cookie after a reload). */
+  deviceToken?: string | null | (() => Promise<string>);
   /** Clears this terminal's local pairing and reloads (the app's own resetTerminal). Called after the server releases it. */
   onLoggedOut: () => void;
   className?: string;
@@ -113,7 +114,8 @@ export const TerminalLogoutButton: React.FC<TerminalLogoutButtonProps> = ({ apiB
     setBusy(true);
     setError('');
     try {
-      const result = await checkTerminalOwner({ apiBase, deviceType, restaurantCode: code, password, deviceId, deviceToken });
+      const token = typeof deviceToken === 'function' ? await deviceToken() : deviceToken;
+      const result = await checkTerminalOwner({ apiBase, deviceType, restaurantCode: code, password, deviceId, deviceToken: token });
       if (result.kind !== 'THIS_TERMINAL') {
         setError(`Wrong Restaurant ID or password for ${restaurantName}.`);
         return;

@@ -43,6 +43,7 @@ import './ai-assistant.css';
 import { AiRestaurantAccess } from './AiRestaurantAccess';
 import type { Plan } from '../../api/types';
 import { useAdminConfirm } from '../../components/ui';
+import { planBilled } from '../../utils/planFee';
 
 export function AiAssistantPage() {
   const { can } = useAuth();
@@ -139,7 +140,7 @@ export function AiAssistantPage() {
   }, []);
   const priceOf = (tier: 'CORE' | 'PRO') => {
     const p = plans.filter((x) => x.tier === tier && x.status === 'ACTIVE').sort((a, b) => a.priceMonthly - b.priceMonthly)[0];
-    return p ? `₹${(p.priceMonthly / 100).toLocaleString('en-IN')}` : 'no active plan';
+    return p ? planBilled(p) : 'no active plan';
   };
   const [proactiveAlerts, setProactiveAlerts] = useState(true);
   const [coreTeaser, setCoreTeaser] = useState(true);
@@ -746,8 +747,8 @@ export function AiAssistantPage() {
                   onChange={(e) => setEditTier(e.target.value as any)}
                   style={{ height: 40, borderRadius: 6, border: '1px solid var(--jv-border-hover)', padding: '0 10px', width: '100%' }}
                 >
-                  <option value="PRO">PRO Plan (₹7,000/mo)</option>
-                  <option value="CORE">CORE Plan (₹5,000/mo)</option>
+                  <option value="PRO">PRO Plan</option>
+                  <option value="CORE">CORE Plan</option>
                 </select>
               </div>
 

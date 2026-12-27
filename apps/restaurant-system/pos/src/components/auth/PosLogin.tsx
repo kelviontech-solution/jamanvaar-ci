@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { usePosStore } from '../../store/posStore';
 import { db, StaffRepository } from '@jamanvaar/database';
 import { JamanvaarAuthLayout, TerminalLogoutButton } from '@jamanvaar/ui';
-import { posOwnerLogin, CloudApiError, TERMINAL_API_BASE, getPosDeviceId, getPosDeviceToken, resetTerminal } from '../../cloud/cloudClient';
+import { posOwnerLogin, CloudApiError, TERMINAL_API_BASE, getPosDeviceId, resolvePosDeviceToken, resetTerminal } from '../../cloud/cloudClient';
 import {
   Unlock,
   Delete,
@@ -269,7 +269,7 @@ export const PosLogin: React.FC = () => {
       {/* Log this terminal out of its restaurant (for a terminal connected to the wrong one). Needs that restaurant's own
           owner/manager ID + password, so staff cannot disconnect a counter by accident. */}
       <div className="flex justify-center pt-1">
-        <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="POS" restaurantName={db.restaurant.name || 'this restaurant'} deviceId={getPosDeviceId()} deviceToken={getPosDeviceToken()} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
+        <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="POS" restaurantName={db.restaurant.name || 'this restaurant'} deviceId={getPosDeviceId()} deviceToken={resolvePosDeviceToken} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
       </div>
 
       {/* Owner/manager password escape hatch — not a day-to-day shortcut around the PIN pad above,

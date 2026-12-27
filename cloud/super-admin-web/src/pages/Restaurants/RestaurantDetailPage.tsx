@@ -20,6 +20,7 @@ import type {
   PlatformPaymentPage
 } from '../../api/types';
 import { ENTITLEMENT_LABELS, type EntitlementKey } from '../../api/types';
+import { describeDevice, seatUsage, type SeatPreview } from './deviceSeats';
 import { APP_CODES, APP_CODE_LABELS, type AppCode, type ApplicationEntitlement, type FeatureCatalog, type RestaurantModulePricing } from '../../api/types';
 import {
   Badge,
@@ -87,6 +88,7 @@ import {
   Upload,
   Utensils
 } from 'lucide-react';
+import { planBilled, planFee } from '../../utils/planFee';
 
 /** A kiosk/POS Staff Mode PIN holder (STAFF_USER) -- never the hash, just who exists. */
 interface StaffUser {
@@ -336,6 +338,8 @@ export function RestaurantDetailPage() {
   const [reportsData, setReportsData] = useState<RestaurantReport | null>(null);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [appEntitlements, setAppEntitlements] = useState<ApplicationEntitlement[] | null>(null);
+  // Seat use per product, as the server's activation gate counts it. Null while loading; a missing entry means it could not be read.
+  const [seatPreviews, setSeatPreviews] = useState<SeatPreview[] | null>(null);
   const [modulesPricing, setModulesPricing] = useState<RestaurantModulePricing | null>(null);
   const [savingAppCode, setSavingAppCode] = useState<AppCode | null>(null);
   const [impactPrompt, setImpactPrompt] = useState<{ appCode: AppCode; message: string } | null>(null);
@@ -500,6 +504,17 @@ export function RestaurantDetailPage() {
   }, [id]);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (!id || tab !== 'plan') return;
+    let active = true;
+    setSeatPreviews(null);
+    const codes = ['POS', 'POS_ADMIN', 'CAPTAIN', 'KDS', 'KIOSK', 'KIOSK_ADMIN'] as const;
+    void Promise.all(codes.map((appCode) =>
+      api.get<SeatPreview>(`/api/v1/activation-keys/quota-preview?restaurantId=${encodeURIComponent(id)}&appCode=${appCode}`).catch(() => ({ appCode, unknown: true as const }))
+    )).then((rows) => { if (active) setSeatPreviews(rows as SeatPreview[]); });
+    return () => { active = false; };
+  }, [id, tab, restaurant]);
 
   // Lazy load tab data
   useEffect(() => {
@@ -691,9 +706,10 @@ export function RestaurantDetailPage() {
 
   function handleRevokeDevice(deviceId: string, type: string) {
     if (!restaurant) return;
+    const who = describeDevice(restaurant.devices.find((d) => d.id === deviceId), restaurant.branches);
     setConfirmAction({
       title: `Revoke ${type} Terminal?`,
-      message: 'This terminal session will be disconnected. The cashier will be logged out and cannot operate until re-activated.',
+      message: `${who}. This terminal session will be disconnected. The cashier will be logged out and cannot operate until re-activated.`,
       tone: 'danger',
       action: async () => {
         await api.delete(`/api/v1/devices/${deviceId}`);
@@ -708,11 +724,11 @@ export function RestaurantDetailPage() {
     const isLocking = !currentLocked;
     setConfirmAction({
       title: `${isLocking ? 'Lock' : 'Unlock'} Terminal?`,
-      message: isLocking ? (
+      message: `${describeDevice(restaurant.devices.find((d) => d.id === deviceId), restaurant.branches)}. ` + (isLocking ? (
         'Remotely locks the POS/Captain display screen. Staff will see a security lock banner and cannot ring orders until unlocked.'
       ) : (
         'Clears the security lock and restores active operation on this terminal.'
-      ),
+      )),
       tone: isLocking ? 'danger' : 'primary',
       action: async () => {
         await api.patch(`/api/v1/devices/${deviceId}/lock`, {
@@ -961,7 +977,7 @@ export function RestaurantDetailPage() {
             </Badge>
             <Badge tone={isPro ? 'gold' : 'neutral'}>
               {activeSub?.plan
-                ? `${activeSub.plan.name} (₹${(activeSub.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo)`
+                ? `${activeSub.plan.name} (${planBilled(activeSub.plan)})`
                 : 'No Active Plan'}
             </Badge>
             {restaurant.activationKeys.some((k) => k.status === 'ACTIVE') && (
@@ -980,7 +996,7 @@ export function RestaurantDetailPage() {
             )}
           </div>
           <p className="page-subtitle">
-            {[restaurant.city, restaurant.state, restaurant.country].filter(Boolean).join(', ')} • {restaurant.branches.length} Branch{restaurant.branches.length > 1 ? 'es' : ''} • {restaurant.devices.length} Registered Terminal{restaurant.devices.length > 1 ? 's' : ''}
+            {[restaurant.city, restaurant.state, restaurant.country].filter(Boolean).join(', ')} • {restaurant.branches.length} Branch{restaurant.branches.length > 1 ? 'es' : ''} • {seatUsage(restaurant.devices).text}
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
             {restaurant.restaurantCode ? (
@@ -1110,7 +1126,7 @@ export function RestaurantDetailPage() {
                 <dt>Branches</dt>
                 <dd style={{ fontWeight: 700 }}>{restaurant.branches.length}</dd>
                 <dt>Registered Terminals</dt>
-                <dd style={{ fontWeight: 700 }}>{restaurant.devices.length}</dd>
+                <dd style={{ fontWeight: 700 }}>{seatUsage(restaurant.devices).text}</dd>
                 <dt>Master Owner</dt>
                 <dd>{owner ? `${owner.fullName} (${owner.email})` : 'No owner on record'}</dd>
                 <dt>Platform Authority</dt>
@@ -1505,7 +1521,7 @@ export function RestaurantDetailPage() {
                   <td><span className="mono" style={{ fontWeight: 700 }}>{b.code}</span></td>
                   <td>{b.address || '—'}</td>
                   <td>{b.timezone}</td>
-                  <td>{restaurant.devices.filter((d) => d.branchId === b.id).length} Terminals</td>
+                  <td>{seatUsage(restaurant.devices.filter((d) => d.branchId === b.id)).text}</td>
                   <td><Badge tone={statusTone(b.status)}>{b.status}</Badge></td>
                 </tr>
               ))}
@@ -1550,9 +1566,9 @@ export function RestaurantDetailPage() {
                   <div style={{ marginTop: 4 }}><Badge tone={activeSub.plan.tier === 'PRO' ? 'gold' : 'neutral'}>{activeSub.plan.tier}</Badge></div>
                 </div>
                 <div>
-                  <span className="muted" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>Price (Monthly)</span>
+                  <span className="muted" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>Plan Price</span>
                   <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--jv-accent-text)', marginTop: 4 }}>
-                    ₹{(activeSub.plan.priceMonthly / 100).toLocaleString('en-IN')}
+                    {planFee(activeSub.plan)}
                   </div>
                 </div>
                 <div>
@@ -1581,7 +1597,7 @@ export function RestaurantDetailPage() {
                   </div>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>{s.plan.name}</div>
                   <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                    {s.plan.tier} · ₹{(s.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo · expires {new Date(s.expiresAt).toLocaleDateString('en-IN')}
+                    {s.plan.tier} · {planBilled(s.plan)} · expires {new Date(s.expiresAt).toLocaleDateString('en-IN')}
                   </div>
                 </Card>
               ))}
@@ -1633,7 +1649,7 @@ export function RestaurantDetailPage() {
                   e.g. when apps are bundled into the plan's own price instead of billed separately. */}
               {activeSub?.plan && (
                 <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--jv-border)', fontSize: 12, color: 'var(--jv-text-muted)' }}>
-                  This restaurant is actually billed <strong style={{ color: 'var(--jv-text)' }}>₹{(activeSub.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo</strong> for
+                  This restaurant is actually billed <strong style={{ color: 'var(--jv-text)' }}>{planBilled(activeSub.plan)}</strong> for
                   the <strong>{activeSub.plan.name}</strong> plan — the figure above is never charged; it only totals what each enabled
                   app would cost bought individually, for comparison.
                 </div>
@@ -1695,12 +1711,19 @@ export function RestaurantDetailPage() {
                           <div style={{ fontSize: 11.5, color: 'var(--jv-text-muted)', marginTop: 2 }}>{featureCatalog[code].description}</div>
                         )}
                         <div style={{ fontSize: 12, color: 'var(--jv-text-muted)', marginTop: 2 }}>
-                          {deviceCount} device{deviceCount === 1 ? '' : 's'} active
+                          {deviceCount} device{deviceCount === 1 ? '' : 's'} registered
                           {/* A quota of exactly 0 is a real, deliberate "no devices allowed" setting —
                               falsy like "no quota set", so it used to render nothing, identical to
                               an unlimited/unset quota (SA-09). */}
                           {row?.deviceQuota !== null && row?.deviceQuota !== undefined ? ` · quota ${row.deviceQuota}` : ''}
                         </div>
+                        {row?.source && (
+                          <div style={{ fontSize: 11, color: 'var(--jv-text-muted)', marginTop: 2 }}>
+                            {row.source === 'PLAN'
+                              ? `${enabled ? 'Included' : 'Not included'} by the ${activeSub?.plan.name ?? 'current'} plan`
+                              : `${enabled ? 'Switched on' : 'Switched off'} for this restaurant, different from the plan default`}
+                          </div>
+                        )}
                         {enabled && allActiveSubs.length > 1 && (
                           <div style={{ fontSize: 11, color: 'var(--jv-text-muted)', marginTop: 2 }}>
                             Granted by: {(row?.grantingSubscriptionIds ?? [])
@@ -1772,19 +1795,21 @@ export function RestaurantDetailPage() {
             <div style={{ padding: 18, background: 'var(--jv-surface-subtle)', borderRadius: 12, border: '1px solid var(--jv-border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>Devices &amp; Terminals</span>
-                <span style={{ fontWeight: 800, color: 'var(--jv-accent-text)' }}>
-                  {restaurant.devices.length} / {activeSub?.plan.maxDevices || 3}
-                </span>
+                <span style={{ fontWeight: 800, color: 'var(--jv-accent-text)' }}>{seatUsage(restaurant.devices).text}</span>
               </div>
-              <div style={{ width: '100%', height: 8, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${Math.min(100, (restaurant.devices.length / (activeSub?.plan.maxDevices || 3)) * 100)}%`,
-                    height: '100%',
-                    background: '#E66817'
-                  }}
-                />
-              </div>
+              <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                Seats are limited per product. Every device that is not revoked holds one, online or not.
+              </p>
+              {seatPreviews === null ? <SkeletonTable rows={3} cols={2} /> : seatPreviews.filter((p) => 'unknown' in p || p.enabled || p.current > 0).map((p) => (
+                <div key={p.appCode} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, padding: '3px 0' }}>
+                  <span>{APP_CODE_LABELS[p.appCode]}</span>
+                  {'unknown' in p ? <span>Unknown</span> : (
+                    <span style={{ fontWeight: 700, color: p.quota !== null && p.current > p.quota ? 'var(--jv-error-text, #b91c1c)' : 'var(--jv-text)' }}>
+                      {p.current} of {p.quota ?? 'unlimited'}{p.quota !== null && p.current > p.quota ? ` · over by ${p.current - p.quota}` : p.quota !== null && p.current === p.quota ? ' · full' : ''}
+                    </span>
+                  )}
+                </div>
+              ))}
             </div>
 
             <div style={{ padding: 18, background: 'var(--jv-surface-subtle)', borderRadius: 12, border: '1px solid var(--jv-border)' }}>
@@ -1868,7 +1893,7 @@ export function RestaurantDetailPage() {
       {/* TAB 7: DEVICES & KEYS */}
       {tab === 'devices' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <Card style={{padding:20}}><h2>Connect a device ? {selectedBranch?.name}</h2><ol><li>Choose the product and check available device slots.</li><li>Create a one-time pairing code and enter it on that device?s activation screen.</li><li>Refresh this page to confirm the device joined this branch.</li></ol><Button variant="ghost" onClick={load}>Refresh connection status</Button><p>Existing unassigned codes are available in Advanced key management.</p><Link to="/activation-keys">Advanced key management</Link></Card>
+          <Card style={{padding:20}}><h2>Connect a device — {selectedBranch?.name}</h2><ol><li>Choose the product and check available device slots.</li><li>Create a one-time pairing code and enter it on that device’s activation screen.</li><li>Refresh this page to confirm the device joined this branch.</li></ol><Button variant="ghost" onClick={load}>Refresh connection status</Button><p>Existing unassigned codes are available in Advanced key management.</p><Link to="/activation-keys">Advanced key management</Link></Card>
           {/* Activation Keys */}
           <Card>
             <div className="detail-card-title" style={{ padding: '18px 22px 0' }}>
@@ -1961,7 +1986,7 @@ export function RestaurantDetailPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Type</th>
+                    <th>Device</th>
                     <th>Branch</th>
                     <th>Status</th>
                     <th>Last Seen</th>
@@ -1977,8 +2002,9 @@ export function RestaurantDetailPage() {
                         <Link to={`/devices/${d.id}`} className="table-link">
                           {d.type}
                         </Link>
+                        <div style={{ fontWeight: 500, fontSize: 11.5, color: 'var(--jv-text-muted)' }}>{d.name ? `${d.name} · ` : ''}ID …{d.id.slice(-6)}</div>
                       </td>
-                      <td>{d.branch?.name || '—'}</td>
+                      <td>{restaurant.branches.find((b) => b.id === d.branchId)?.name || 'Unassigned'}</td>
                       <td><Badge tone={statusTone(d.status)} pulse={d.status === 'ACTIVE'}>{d.status}</Badge></td>
                       <td>{d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString('en-IN') : 'Never'}</td>
                       <td>

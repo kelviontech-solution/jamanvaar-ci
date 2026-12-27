@@ -10,7 +10,9 @@ export type LoginDto = z.infer<typeof loginSchema>;
 
 export const verifyOtpSchema = z.object({
   otpToken: z.string().min(1),
-  otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code')
+  otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  /** False keeps the sign-in only until the browser is closed. Absent means remember, as before. */
+  rememberMe: z.boolean().optional()
 });
 export type VerifyOtpDto = z.infer<typeof verifyOtpSchema>;
 

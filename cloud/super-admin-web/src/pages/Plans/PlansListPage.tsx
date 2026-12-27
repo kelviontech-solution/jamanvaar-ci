@@ -18,6 +18,7 @@ import { Package, Plus } from 'lucide-react';
 import '../../components/shared.css';
 import { PlanFormModal } from './PlanFormModal';
 import { useAuth } from '../../auth/AuthContext';
+import { planMonthly } from '../../utils/planFee';
 
 type PlanStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
@@ -225,7 +226,7 @@ export function PlansListPage() {
                           </div>
                         </td>
                         <td style={{ fontWeight: 800, fontFamily: 'monospace', color: 'var(--jv-text)' }}>
-                          ₹{(p.priceMonthly / 100).toLocaleString('en-IN')}
+                          {planMonthly(p)}{p.priceYearly ? ' avg' : ''}
                         </td>
                         <td style={{ fontFamily: 'monospace' }}>
                           {p.priceYearly ? `₹${(p.priceYearly / 100).toLocaleString('en-IN')}` : '—'}

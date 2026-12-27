@@ -223,7 +223,7 @@ export function SyncMonitorPage() {
                   {logs.map((log) => (
                     <tr key={log.id} style={{ borderBottom: '1px solid var(--jv-border-subtle)' }}>
                       <td style={{ padding: '14px' }}>
-                        <strong style={{ color: 'var(--jv-text)' }}>{log.entityType}</strong>
+                        <strong style={{ color: 'var(--jv-text)' }}>{log.entityType}</strong>{' '}
                         <span style={{ color: 'var(--jv-text-muted)', fontSize: 11, marginLeft: 6 }}>
                           <code>{log.action}</code>
                         </span>
@@ -246,7 +246,7 @@ export function SyncMonitorPage() {
                         {(log.payloadSize / 1024).toFixed(1)} KB
                       </td>
                       <td style={{ padding: '14px', color: 'var(--jv-text-muted)' }}>
-                        {new Date(log.timestamp).toLocaleTimeString('en-IN')}
+                        {new Date(log.timestamp).toLocaleString('en-IN')}
                       </td>
                     </tr>
                   ))}

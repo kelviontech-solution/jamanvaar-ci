@@ -9,13 +9,15 @@ import { API_BASE } from '../../cloud/cloudClient';
 
 interface PosProductCardProps {
   item: MenuItem;
+  /** Shown only when another tile has the same name and price. */
+  hint?: string;
 }
 
 /**
  * A dish tile for the counter grid: tap anywhere to add one. Quantity is adjusted in the order panel, so the tile
  * only shows what a cashier needs to pick fast: the dish, its price, and how many are already on the order.
  */
-export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
+export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) => {
   const { quickAddOrCustomize, setCustomizingItem, cart } = usePosStore();
   const lastTapRef = useRef<number>(0);
 
@@ -79,7 +81,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
         type="button"
         onClick={handleAdd}
         disabled={!item.isAvailable}
-        aria-label={item.isAvailable ? `Add ${item.name}, ₹${item.price}${inCartCount > 0 ? `, ${inCartCount} in order` : ''}` : `${item.name}, out of stock`}
+        aria-label={item.isAvailable ? `Add ${item.name}${hint ? ` (${hint})` : ''}, ₹${item.price}${inCartCount > 0 ? `, ${inCartCount} in order` : ''}` : `${item.name}${hint ? ` (${hint})` : ''}, out of stock`}
         className={`w-full flex flex-col text-left rounded-2xl select-none cursor-pointer active:scale-[0.98] transition-transform disabled:cursor-not-allowed ${
           showImages ? 'gap-2' : 'min-h-[96px] p-3 justify-between gap-3'
         }`}
@@ -103,6 +105,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
             {item.name}
           </span>
         </span>
+        {hint && <span className={`text-[11px] text-slate-500 leading-snug line-clamp-2 ${showImages ? 'px-3' : ''}`} title={hint}>{hint}</span>}
 
         <span className={`flex items-end justify-between gap-2 min-h-[28px] ${showImages ? 'px-3 pb-3' : ''}`}>
           <span className="flex items-center gap-1.5 min-w-0">
@@ -134,7 +137,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item }) => {
           type="button"
           onClick={handleCustomize}
           title="Customize size, crust, spice, add-ons"
-          aria-label={`Customize ${item.name}`}
+          aria-label={`Customize ${item.name}${hint ? ` (${hint})` : ''}`}
           className="absolute bottom-2 right-2 w-9 h-9 rounded-xl bg-jaman-cream hover:bg-[#FFF4ED] text-slate-500 hover:text-jaman-saffronText flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
         >
           <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />

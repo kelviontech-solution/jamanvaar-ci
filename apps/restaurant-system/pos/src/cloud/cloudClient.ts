@@ -9,7 +9,7 @@ import { fetchWithDeadline } from '@jamanvaar/api';
  */
 
 import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/business';
-import { DeviceGate, EndpointResolver, CloudApiError, parseJsonResponse, createDeviceCloudClient, getDevicePublicKeyJwk, signDeviceRequest } from '@jamanvaar/sync';
+import { DeviceGate, EndpointResolver, CloudApiError, parseJsonResponse, createDeviceCloudClient, isOwnTerminalUnverified, TERMINAL_NOT_VERIFIED_MESSAGE, getDevicePublicKeyJwk, signDeviceRequest } from '@jamanvaar/sync';
 import { MenuRepository, PrinterRepository, InventoryRepository, RestaurantIdentityRepository, TenantIsolation } from '@jamanvaar/database';
 
 export const API_BASE = import.meta.env.VITE_CLOUD_API_BASE_URL ?? 'http://localhost:4000';
@@ -30,6 +30,7 @@ export { CloudApiError };
 
 export const isPosDeviceConnected = client.isDeviceConnected;
 export const getPosDeviceToken = client.getDeviceToken;
+export const resolvePosDeviceToken = client.resolveDeviceToken;
 export const getPosRestaurantId = client.getRestaurantId;
 export const getPosDeviceId = (): string | null => { try { return localStorage.getItem(DEVICE_ID_KEY); } catch { return null; } };
 
@@ -94,13 +95,14 @@ export async function posOwnerLogin(
       restaurantCode,
       password,
       deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
-      deviceToken: getPosDeviceToken() || undefined,
+      deviceToken: (await client.resolveDeviceToken()) || undefined,
       deviceType: 'POS',
       adminOnly: true
     })
   });
   const data = await parseJsonResponse(res);
   if (!res.ok) throw new CloudApiError(data?.message ?? `Sign-in failed (${res.status})`, res.status);
+  if (isOwnTerminalUnverified(data, client.getRestaurantId())) throw new CloudApiError(TERMINAL_NOT_VERIFIED_MESSAGE, 409);
   if (data.status !== 'LOGIN_SUCCESS') return { matchesThisRestaurant: false };
   return { matchesThisRestaurant: true, accessToken: data.accessToken, user: data.user };
 }

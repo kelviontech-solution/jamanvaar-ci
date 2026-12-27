@@ -1,7 +1,7 @@
 import { ModalBackdrop, useConfirm } from '@jamanvaar/ui';
 import React, { useState, useEffect } from 'react';
 import { usePosStore } from '../../store/posStore';
-import { db, OrderRepository, TableRepository } from '@jamanvaar/database';
+import { db, OrderRepository, TableRepository, hasKitchenWorkPending, isPaidTableAwaitingRelease, paidKitchenLabel } from '@jamanvaar/database';
 import { DiningTable } from '@jamanvaar/types';
 import { X, Plus, ArrowRightLeft, Merge, CreditCard, CheckCircle2, Trash2 } from 'lucide-react';
 
@@ -19,7 +19,7 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
     setLastCompletedOrder,
     setIsReceiptOpen
   } = usePosStore();
-  const { notify, confirmDialog } = useConfirm();
+  const { notify, confirm, confirmDialog } = useConfirm();
 
   const [transferTargetId, setTransferTargetId] = useState('');
   const [mergeTargetId, setMergeTargetId] = useState('');
@@ -28,6 +28,9 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
 
   const activeOrder = table.currentOrderId ? OrderRepository.getOrderById(table.currentOrderId) : null;
   const otherTables = db.tables.filter((t) => t.id !== table.id);
+  // Paid, but not yet ready for new guests: only the release step applies -- nothing to add, move or collect.
+  const paid = isPaidTableAwaitingRelease(table, activeOrder);
+  const foodDue = paid && hasKitchenWorkPending(activeOrder!, db.kots);
 
   // Escape closes this drawer like any other dialog in the app.
   useEffect(() => {
@@ -69,6 +72,18 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
     onClose();
   };
 
+  const handleRelease = async () => {
+    if (foodDue && !(await confirm({
+      title: 'Food is still due at this table',
+      message: `Table ${table.tableNumber} is paid, but the kitchen has not marked every dish served. Free it only if these guests have their food or have left.`,
+      confirmLabel: 'Free the table',
+      cancelLabel: 'Keep it held',
+      tone: 'danger'
+    }))) return;
+    TableRepository.updateTableStatus(table.id, 'AVAILABLE');
+    onClose();
+  };
+
   const handleMarkAvailable = () => {
     TableRepository.updateTableStatus(table.id, 'AVAILABLE');
     onClose();
@@ -84,7 +99,7 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase text-jaman-saffronText">{table.zone || 'Dining Area'}</span>
               <span className="text-[10px] font-extrabold bg-white/20 text-white px-2 py-0.5 rounded-full uppercase">
-                {table.status}
+                {paid ? (paidKitchenLabel(activeOrder!, db.kots) ?? 'Paid · Clear table') : table.status}
               </span>
             </div>
             <h2 className="text-2xl font-black text-white mt-0.5">
@@ -98,6 +113,7 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
 
           <button
             onClick={onClose}
+            aria-label="Close table"
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
@@ -223,6 +239,11 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
               )}
 
               {/* Action Operations Grid */}
+              {paid ? (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900">
+                  {foodDue ? 'This bill is paid and the kitchen still has food to serve. The table stays held.' : 'This bill is paid. Confirm when the table is ready for the next guests.'}
+                </div>
+              ) : (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={handleAddItems}
@@ -256,6 +277,7 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
                   <span>Vacate Table</span>
                 </button>
               </div>
+              )}
             </div>
           ) : (
             <div className="bg-white border border-jaman-border rounded-2xl p-6 text-center space-y-3">
@@ -282,7 +304,18 @@ export const PosTableDrawer: React.FC<PosTableDrawerProps> = ({ table, onClose }
         </div>
 
         {/* Drawer Footer CTA */}
-        {activeOrder && (
+        {paid && (
+          <div className="bg-white border-t border-jaman-border p-4 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleRelease()}
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm uppercase tracking-wider cursor-pointer"
+            >
+              Table ready for next guests
+            </button>
+          </div>
+        )}
+        {activeOrder && !paid && (
           <div className="bg-white border-t border-jaman-border p-4 shrink-0">
             <button
               onClick={handleSettle}

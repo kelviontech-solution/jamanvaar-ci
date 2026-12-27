@@ -172,7 +172,7 @@ export class ReportsService {
     const outstandingPaise = invoiceTotals.filter((i) => ['ISSUED', 'PAST_DUE', 'DRAFT'].includes(i.status))
       .reduce((sum, i) => sum + (i._sum.totalAmount ?? 0), 0);
     const mrrPaise = mrrSubscriptions.reduce((sum, s) => sum + ReportsService.monthlyEquivalentPaise(s.plan), 0);
-    const arrPaise = mrrPaise * 12;
+    const arrPaise = mrrSubscriptions.reduce((sum, s) => sum + ReportsService.annualValuePaise(s.plan), 0);
 
     return {
       restaurants: {
@@ -230,8 +230,11 @@ export class ReportsService {
     // actually exist now — stale the moment a plan's price changes, and silently wrong for any
     // tier beyond those two. Derived here from the live Plan catalog instead, also split by
     // product family so a KIOSK plan never borrows a RESTAURANT plan's average price or vice versa.
-    const planPrices = await this.prisma.platformDb.plan.groupBy({ by: ['productFamily', 'tier'], _avg: { priceMonthly: true } });
-    const priceByFamilyTier = new Map(planPrices.map((p) => [`${p.productFamily}:${p.tier}`, Math.round((p._avg.priceMonthly ?? 0) / 100)]));
+    // The monthly equivalent, not the stored priceMonthly: a yearly plan's stored figure is a rounded placeholder (₹420).
+    const plans = await this.prisma.platformDb.plan.findMany({ select: { productFamily: true, tier: true, priceMonthly: true, priceYearly: true } });
+    const byFamilyTier = new Map<string, number[]>();
+    for (const p of plans) byFamilyTier.set(`${p.productFamily}:${p.tier}`, [...(byFamilyTier.get(`${p.productFamily}:${p.tier}`) ?? []), ReportsService.monthlyEquivalentPaise(p)]);
+    const priceByFamilyTier = new Map([...byFamilyTier].map(([key, paise]) => [key, Math.round(paise.reduce((a, b) => a + b, 0) / paise.length) / 100]));
     return {
       period: { from: from?.toISOString() ?? null, to: to?.toISOString() ?? null },
       byPlan: totals.map((t) => ({
@@ -268,6 +271,11 @@ export class ReportsService {
    * or expired, which already has its own separate "past due" signal elsewhere in the product).
    */
   static readonly MRR_SUBSCRIPTION_STATUSES = ['ACTIVE', 'PAST_DUE'] as const;
+
+  /** A year of one subscription. Taken from the yearly price itself: 12 × a rounded monthly figure drifts by paise. */
+  static annualValuePaise(plan: { priceMonthly: number; priceYearly: number | null }): number {
+    return plan.priceYearly ?? plan.priceMonthly * 12;
+  }
 
   static monthlyEquivalentPaise(plan: { priceMonthly: number; priceYearly: number | null }): number {
     return plan.priceYearly != null ? Math.round(plan.priceYearly / 12) : plan.priceMonthly;

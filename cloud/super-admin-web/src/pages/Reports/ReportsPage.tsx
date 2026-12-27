@@ -78,7 +78,7 @@ function MiniBarChart({
 interface SummaryData {
   restaurants: { total: number; active: number; suspended: number };
   branches: { total: number };
-  devices: { total: number; active: number; offline: number };
+  devices: { total: number; active: number; offline: number; revoked?: number; pending?: number; neverSeen?: number };
   subscriptions: { total: number; active: number };
   revenue: { mrr: number; arr: number; collectedRevenue: number; outstandingReceivables: number };
 }
@@ -370,10 +370,10 @@ export function ReportsPage() {
                 <Laptop2 className="w-5 h-5 text-purple-600" />
               </div>
               <div className="kpi-meta">
-                <span className="kpi-label">Hardware Terminals</span>
+                <span className="kpi-label">Terminals checking in</span>
                 <span className="kpi-value">{summary.devices.active}</span>
                 <span className="kpi-sub">
-                  {summary.devices.offline} offline · {summary.devices.total} registered
+                  {summary.devices.offline} offline{summary.devices.neverSeen ? ` · ${summary.devices.neverSeen} never seen` : ''}{summary.devices.pending ? ` · ${summary.devices.pending} pending` : ''}{summary.devices.revoked ? ` · ${summary.devices.revoked} revoked` : ''} · {summary.devices.total} in all
                 </span>
               </div>
             </Card>
@@ -425,7 +425,7 @@ export function ReportsPage() {
                           tier, not any one plan's actual listed price -- labeled "avg" so it never
                           reads as a specific plan's price again. */}
                       {p.priceMonthly !== null && (
-                        <span className="plan-price-tag">avg ₹{p.priceMonthly.toLocaleString('en-IN')}/mo</span>
+                        <span className="plan-price-tag">avg ₹{p.priceMonthly.toLocaleString('en-IN', { maximumFractionDigits: 2 })}/mo</span>
                       )}
                     </div>
                   </Card>

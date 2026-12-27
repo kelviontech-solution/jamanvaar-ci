@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DiningTable, Order } from '@jamanvaar/types';
-import { TableRepository } from '@jamanvaar/database';
+import { db, TableRepository, paidKitchenLabel, isPaidTableAwaitingRelease } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
 import { Plus, Grid, Users, Edit2, Trash2, QrCode, ChevronDown, Check } from 'lucide-react';
 
@@ -243,7 +243,7 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
             </span>
           </div>
           <span className="text-[11px] text-slate-600 font-bold block">
-            {tables.filter((t) => t.status === 'OCCUPIED').reduce((acc, t) => acc + (t.capacity || 4), 0)} Seated Guests
+            {tables.filter((t) => t.status === 'OCCUPIED' || isPaidTableAwaitingRelease(t, orders.find((o) => o.id === t.currentOrderId))).reduce((acc, t) => acc + (t.capacity || 4), 0)} Seated Guests
           </span>
         </div>
 
@@ -315,6 +315,12 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
                 o.orderStatus !== 'CANCELLED'
             );
 
+            // Paid, but the party has not been served and cleared yet: the table is not vacant.
+            const heldOrder = orders.find((o) => o.id === tbl.currentOrderId);
+            const heldLabel = isPaidTableAwaitingRelease(tbl, heldOrder)
+              ? paidKitchenLabel(heldOrder!, db.kots) ?? 'Paid · Clear table'
+              : null;
+
             // Status Pill Config
             let statusBadge = {
               bg: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
@@ -337,7 +343,7 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
               statusBadge = {
                 bg: 'bg-amber-50 text-amber-800 border-amber-200',
                 dot: 'bg-amber-500',
-                label: 'Cleaning'
+                label: heldLabel ?? 'Cleaning'
               };
             }
 

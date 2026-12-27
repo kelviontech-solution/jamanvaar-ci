@@ -5,6 +5,7 @@ import {
   OrderRepository,
   KOTRepository,
   TableRepository,
+  isPaidTableAwaitingRelease,
   AuditRepository,
   InventoryRepository,
   db,
@@ -309,6 +310,8 @@ interface CaptainState {
   serveReadyForTable: (tableNumber: string) => number;
   markEntireKotServed: (kotId: string) => void;
   requestBill: (tableNumber: string, splitNote?: string) => boolean;
+  /** Confirms a paid table is ready for the next guests. */
+  releaseTable: (tableNumber: string) => boolean;
   setCartItemSeat: (itemId: string, seat: number | undefined) => void;
 
   // Messaging & Requests
@@ -1290,6 +1293,23 @@ export const useCaptainStore = create<CaptainState>((set, get) => {
       kotId
     });
     pushNow();
+  },
+
+  releaseTable: (tableNumber) => {
+    const table = captainDb.tables.find((t) => t.tableNumber === tableNumber);
+    const order = table?.currentOrderId ? captainDb.orders.find((o) => o.id === table.currentOrderId) : undefined;
+    if (!table || !isPaidTableAwaitingRelease(table, order)) return false;
+    if (!TableRepository.updateTableStatus(table.id, 'AVAILABLE')) return false;
+    saveHeld(tableNumber, []);
+    AuditRepository.log({
+      action: 'TABLE_RELEASED',
+      category: 'ORDER',
+      details: `Table #${tableNumber} marked ready by ${get().currentCaptain?.name ?? 'Captain'}`,
+      username: get().currentCaptain?.name || 'Captain'
+    });
+    get().refreshState();
+    pushNow();
+    return true;
   },
 
   requestBill: (tableNumber, splitNote) => {

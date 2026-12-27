@@ -20,9 +20,9 @@ describe('Restaurant Detail: header plan badge shows the real subscription price
     expect(src).not.toMatch(/CORE PLAN \(₹5,000\)/);
   });
 
-  it('the header badge derives its price from activeSub.plan.priceMonthly', () => {
+  it('the header badge derives its price from the subscribed plan, as billed (yearly plans are not billed monthly)', () => {
     const headerSection = src.slice(src.indexOf("{/* Header */}"), src.indexOf("{/* Header */}") + 2000);
     expect(headerSection).toMatch(/activeSub\?\.plan/);
-    expect(headerSection).toMatch(/priceMonthly/);
+    expect(headerSection).toMatch(/planBilled\(activeSub\.plan\)/);
   });
 });

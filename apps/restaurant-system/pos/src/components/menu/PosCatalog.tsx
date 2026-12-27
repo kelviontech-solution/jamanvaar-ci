@@ -4,6 +4,7 @@ import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
 import { db } from '@jamanvaar/database';
 import { sound } from '@jamanvaar/ui';
 import { PosProductCard } from './PosProductCard';
+import { menuItemHints } from './menuItemHints';
 import { PosCustomizationModal } from './PosCustomizationModal';
 import { PosMenuManagerModal } from './PosMenuManagerModal';
 import { useCategoryGroups } from './useCategoryGroups';
@@ -184,6 +185,8 @@ export const PosCatalog: React.FC = () => {
     });
   }, [selectedCategory, displayCategoryGroups, dietaryFilter, searchQuery, db.menuItems]);
 
+  const itemHints = menuItemHints(filteredMenuItems, db.combos, db.menuItems);
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent space-y-2 select-none min-w-0">
       <CashierSpeedBar />
@@ -281,7 +284,7 @@ export const PosCatalog: React.FC = () => {
         {filteredMenuItems.length > 0 ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(172px,1fr))] gap-3 pb-1">
             {filteredMenuItems.map((item) => (
-              <PosProductCard key={item.id} item={item} />
+              <PosProductCard key={item.id} item={item} hint={itemHints.get(item.id)} />
             ))}
           </div>
         ) : (

@@ -44,6 +44,7 @@ import '../Dashboard/dashboard.css';
 import './billing.css';
 import { useAdminConfirm } from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
+import { planBilled } from '../../utils/planFee';
 
 type InvoiceFilterStatus = 'ALL' | 'ISSUED' | 'PAID' | 'PAST_DUE' | 'VOID';
 
@@ -1465,7 +1466,7 @@ export function BillingPage() {
               >
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} (₹{(p.priceMonthly / 100).toLocaleString('en-IN')}/mo)
+                    {p.name} ({planBilled(p)})
                   </option>
                 ))}
               </select>

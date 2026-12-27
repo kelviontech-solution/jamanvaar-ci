@@ -25,6 +25,8 @@ import { CurrentPlatformUser } from '../../common/decorators/current-platform-us
 import { CurrentPlatformSession } from '../../common/decorators/current-platform-session.decorator';
 
 const REFRESH_COOKIE = 'jamanvaar_platform_refresh';
+/** Present when "Remember session" was off, so token rotation keeps the cookie a browser-session cookie. */
+const SESSION_ONLY_COOKIE = 'jamanvaar_platform_session_only';
 
 @Controller('api/v1/platform-auth')
 export class PlatformAuthController {
@@ -33,14 +35,20 @@ export class PlatformAuthController {
     private readonly config: ConfigService
   ) {}
 
-  private setRefreshCookie(res: Response, token: string, expiresAt: Date) {
-    res.cookie(REFRESH_COOKIE, token, {
+  private cookieOptions() {
+    return {
       httpOnly: true,
       secure: this.config.get('NODE_ENV') === 'production',
-      sameSite: 'lax',
-      expires: expiresAt,
+      sameSite: 'lax' as const,
       path: '/api/v1/platform-auth'
-    });
+    };
+  }
+
+  private setRefreshCookie(res: Response, token: string, expiresAt: Date, remember: boolean) {
+    // Without `expires` the browser drops the cookie when it closes; the server-side session limits are unchanged.
+    res.cookie(REFRESH_COOKIE, token, { ...this.cookieOptions(), ...(remember ? { expires: expiresAt } : {}) });
+    if (remember) res.clearCookie(SESSION_ONLY_COOKIE, { path: '/api/v1/platform-auth' });
+    else res.cookie(SESSION_ONLY_COOKIE, '1', this.cookieOptions());
   }
 
   /** Step 1: email + password. Success does not sign in yet — it emails a 6-digit code and hands back an otpToken for verify-otp. */
@@ -58,7 +66,7 @@ export class PlatformAuthController {
   @PublicAuthThrottle()
   @UsePipes(new ZodValidationPipe(verifyOtpSchema))
   async verifyOtp(
-    @Body() body: { otpToken: string; otp: string },
+    @Body() body: { otpToken: string; otp: string; rememberMe?: boolean },
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response
   ) {
@@ -67,7 +75,7 @@ export class PlatformAuthController {
       ip: req.ip,
       location: describeLocation(req.ip, req.headers)
     });
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, body.rememberMe !== false);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -87,7 +95,7 @@ export class PlatformAuthController {
       throw new UnauthorizedException('Missing refresh token');
     }
     const result = await this.authService.refresh(refreshToken, { userAgent: req.headers['user-agent'], ip: req.ip, location: describeLocation(req.ip, req.headers) });
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, !req.cookies?.[SESSION_ONLY_COOKIE]);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -104,6 +112,7 @@ export class PlatformAuthController {
       await this.authService.logout(refreshToken, user.id);
     }
     res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/platform-auth' });
+    res.clearCookie(SESSION_ONLY_COOKIE, { path: '/api/v1/platform-auth' });
     return { success: true };
   }
 }

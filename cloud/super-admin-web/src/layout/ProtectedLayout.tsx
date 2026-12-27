@@ -266,6 +266,8 @@ export function ProtectedLayout() {
   const [platformHealth, setPlatformHealth] = useState<'checking' | 'online' | 'degraded'>('checking');
 
   useEffect(() => {
+    // Nothing to poll before sign-in or after sign-out; asking would only collect 401s.
+    if (status !== 'authenticated') return;
     let cancelled = false;
     const check = () => {
       api
@@ -283,7 +285,7 @@ export function ProtectedLayout() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, []);
+  }, [status]);
 
   // Dark/light theme toggle — resolves the *effective* theme (accounting for
   // 'system') so the icon always shows what clicking it will switch to next,

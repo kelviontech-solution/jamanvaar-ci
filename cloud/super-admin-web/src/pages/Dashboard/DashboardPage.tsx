@@ -148,7 +148,7 @@ export function DashboardPage() {
                     <span className="mrr-arr-tag">
                       Annual Run Rate (ARR): <strong>₹{(summary.arr || summary.mrr * 12).toLocaleString('en-IN')}</strong>
                     </span>
-                    <span className="mrr-sub-note">Calculated across all active subscriptions</span>
+                    <span className="mrr-sub-note">Active and past-due subscriptions. Annual plans count as a twelfth of the yearly price each month.</span>
                   </div>
                 </div>
               </Card>
@@ -252,18 +252,18 @@ export function DashboardPage() {
                 <div className="telemetry-tile-top">
                   <span className="telemetry-tile-title">Cloud API Gateway</span>
                   <Badge tone={summary.operations?.platformHealth?.apiStatus === 'UP' ? 'success' : 'error'}>
-                    ● {summary.operations?.platformHealth?.apiStatus ?? 'UP'}
+                    ● {summary.operations?.platformHealth?.apiStatus ?? 'Unknown'}
                   </Badge>
                 </div>
                 <div className="telemetry-tile-body">
                   <div className="telemetry-tile-metric">
-                    {summary.operations?.platformHealth?.apiStatus === 'UP' ? '100%' : '—'}
+                    {summary.operations?.platformHealth?.apiStatus === 'UP' ? 'Up' : '—'}
                     <span className={`telemetry-unit ${summary.operations?.platformHealth?.apiStatus === 'UP' ? 'telemetry-unit-ok' : 'telemetry-unit-bad'}`}>
-                      {summary.operations?.platformHealth?.apiStatus === 'UP' ? 'Healthy' : 'Degraded'}
+                      {summary.operations?.platformHealth?.apiStatus === 'UP' ? 'Responding now' : 'Degraded'}
                     </span>
                   </div>
                   <span className="telemetry-tile-sub">
-                    Uptime: {Math.floor((summary.operations?.platformHealth?.uptimeSeconds ?? 120) / 60)}m • Port 4000
+                    Uptime: {Math.floor((summary.operations?.platformHealth?.uptimeSeconds ?? 120) / 60)}m
                   </span>
                 </div>
               </div>

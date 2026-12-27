@@ -12,7 +12,7 @@ import { KioskWelcomeScreenPanel } from './components/settings/KioskWelcomeScree
 import { SettingsScopeNotice } from './components/settings/SettingsScopeNotice';
 import { KioskComboPanel } from './components/settings/KioskComboPanel';
 import React, { useEffect, useState, useMemo } from 'react';
-import { AuditRepository, CouponRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository } from '@jamanvaar/database';
+import { AuditRepository, CouponRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository, OrderRepository, isPaidTableAwaitingRelease } from '@jamanvaar/database';
 import { NetworkStatusService } from '@jamanvaar/api';
 import { ImageCache, collectMenuImageUrls } from '@jamanvaar/utils';
 import { PosAdminLoginScreen } from './components/auth/PosAdminLoginScreen';
@@ -602,7 +602,8 @@ export default function PosAdminApp() {
 
   const activeShift = shifts.find((s) => s.status === 'OPEN') || shifts[0];
   const pendingKotsCount = kots.filter((k: any) => k.status === 'PREPARING').length;
-  const occupiedTablesCount = tables.filter((t: any) => t.status === 'OCCUPIED').length;
+  // A paid table still waiting on its food is occupied too: the party has not left.
+  const occupiedTablesCount = tables.filter((t: any) => t.status === 'OCCUPIED' || isPaidTableAwaitingRelease(t, t.currentOrderId ? OrderRepository.getOrderById(t.currentOrderId) : null)).length;
   const lowStockCount = inventoryItems.filter(
     (i: any) => i.status === 'LOW_STOCK' || i.status === 'OUT_OF_STOCK'
   ).length;

@@ -3,10 +3,11 @@
  * points at (never live_db.json, never the local offline-runtime data) —
  * safe to run repeatedly against a scratch dev database.
  */
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, createHash, randomInt } from 'crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { shouldSeedDemoData } from '../src/config/seed-options';
+import { generateRestaurantCode } from '../src/modules/restaurants/restaurant-code.util';
 
 const prisma = new PrismaClient();
 
@@ -411,7 +412,7 @@ async function seedInPlatformContext(tx: Prisma.TransactionClient) {
 
   console.log('--- Seed complete ---');
   console.log(`Plans: ${corePlan.name} + JAMANVAAR PRO + JAMANVAAR QR + KIOSK STANDARD + KIOSK PRO`);
-  console.log(demo ? `Demo restaurant: ${demo.demoRestaurant.name} (${demo.demoRestaurant.id})` : 'Demo restaurant: not created (production, or SEED_DEMO_DATA=false)');
+  console.log(demo ? `Demo restaurant: ${demo.demoRestaurant.name} (Restaurant Code ${demo.demoRestaurant.restaurantCode})` : 'Demo restaurant: not created (production, or SEED_DEMO_DATA=false)');
   if (superAdminWasReset) {
     console.log('');
     console.log('Super Admin password RESET via SEED_RESET_SUPER_ADMIN_PASSWORD — save it now, it is not stored or shown again:');
@@ -430,14 +431,16 @@ async function seedInPlatformContext(tx: Prisma.TransactionClient) {
     if (demoOwnerActivatedNow && demoOwnerPassword) {
       console.log('');
       console.log('Demo restaurant owner ACTIVE via SEED_DEMO_OWNER_PASSWORD — save this password now, it is not stored or shown again:');
-      console.log(`  restaurantId: ${demoRestaurant.id}`);
+      console.log(`  Restaurant Code: ${demoRestaurant.restaurantCode}  (type this on POS / KDS / Captain sign-in)`);
+      console.log(`  restaurantId: ${demoRestaurant.id}  (internal id, API use only)`);
       console.log(`  email:        owner@demo.jamanvaar.app`);
       console.log(`  password:     ${demoOwnerPassword}`);
       console.log('  This is the account POS Admin / Captain / POS device-connect screens should log in with.');
     } else if (demoOwnerActivationToken) {
       console.log('');
       console.log('Demo restaurant owner invitation — save this token now, it is not stored or shown again:');
-      console.log(`  restaurantId: ${demoRestaurant.id}`);
+      console.log(`  Restaurant Code: ${demoRestaurant.restaurantCode}  (type this on POS / KDS / Captain sign-in)`);
+      console.log(`  restaurantId: ${demoRestaurant.id}  (internal id, API use only)`);
       console.log(`  email:        owner@demo.jamanvaar.app`);
       console.log(`  token:        ${demoOwnerActivationToken}`);
       console.log('  Redeem it via POST /api/v1/tenant-auth/set-initial-password, or re-run this seed with');
@@ -588,6 +591,17 @@ async function seedDemoTenant(tx: Prisma.TransactionClient, corePlan: { id: stri
       country: 'India'
     }
   });
+
+  // Terminals sign in with the JM… restaurant code, not the database id, so the demo restaurant needs one.
+  // Its mobile is a placeholder, flagged as such; an existing code is never replaced.
+  if (!demoRestaurant.restaurantCode) {
+    const placeholderMobile = `9${Array.from({ length: 9 }, () => randomInt(0, 10)).join('')}`;
+    demoRestaurant.restaurantCode = generateRestaurantCode(placeholderMobile);
+    await tx.restaurant.update({
+      where: { id: demoRestaurant.id },
+      data: { restaurantCode: demoRestaurant.restaurantCode, mobile: placeholderMobile, restaurantCodeIsFallback: true }
+    });
+  }
 
   const demoBranch = await tx.branch.upsert({
     where: { restaurantId_code: { restaurantId: demoRestaurant.id, code: 'MAIN' } },

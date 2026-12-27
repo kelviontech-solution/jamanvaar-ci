@@ -48,12 +48,8 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
 
   const choose = async (table: DiningTable) => {
     sound.play('click');
-    if (table.status === 'OCCUPIED' && table.currentOrderId) {
-      const result = loadOrderFromTable(table);
-      if (!result.ok) { await notify({ title: 'Cannot open this table yet', message: result.reason }); return; }
-    } else {
-      setSelectedTable(table);
-    }
+    const result = table.status === 'OCCUPIED' && table.currentOrderId ? loadOrderFromTable(table) : setSelectedTable(table);
+    if (!result.ok) { await notify({ title: 'Cannot open this table yet', message: result.reason }); return; }
     onChosen?.();
   };
 
@@ -86,7 +82,8 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
         >
           {visible.map((t) => {
             const hold = t.status === 'AVAILABLE' && !t.currentOrderId ? tableHold(db.reservations, t, new Date()) : undefined;
-            const st = hold ? STATUS.RESERVED : STATUS[t.status] ?? STATUS.BLOCKED;
+            const paidHeld = t.status === 'CLEANING' && Boolean(t.currentOrderId);
+              const st = hold ? STATUS.RESERVED : paidHeld ? { ...STATUS.CLEANING, label: 'Paid · Not free' } : STATUS[t.status] ?? STATUS.BLOCKED;
             const selected = selectedTable?.id === t.id;
             const label = hold ? holdLabel(hold) : st.label;
             return (

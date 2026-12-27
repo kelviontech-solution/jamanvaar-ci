@@ -24,6 +24,8 @@ export interface OtpChallenge {
   otpToken: string;
   maskedEmail: string;
   expiresInSeconds: number;
+  /** Absent from older servers. */
+  delivery?: 'SENT' | 'NOT_SENT' | 'RECENTLY_REQUESTED';
 }
 
 interface AuthContextValue {
@@ -35,8 +37,8 @@ interface AuthContextValue {
   /** Step 1: email + password. Does not sign in — emails a 6-digit code and returns the challenge to hand to verifyOtp/resendOtp. */
   requestLogin: (email: string, password: string) => Promise<OtpChallenge>;
   /** Step 2: the code from that email. Only this call actually starts a session. */
-  verifyOtp: (otpToken: string, otp: string) => Promise<void>;
-  resendOtp: (otpToken: string) => Promise<{ maskedEmail: string }>;
+  verifyOtp: (otpToken: string, otp: string, rememberMe?: boolean) => Promise<void>;
+  resendOtp: (otpToken: string) => Promise<{ maskedEmail: string; delivery?: OtpChallenge['delivery'] }>;
   logout: () => Promise<void>;
   /** True once an idle timeout (not an explicit sign-out) is what ended the session — the login
    * page reads this once to explain why it's showing again. */
@@ -67,10 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return api.post<OtpChallenge>('/api/v1/platform-auth/login', { email, password });
   }, []);
 
-  const verifyOtp = useCallback(async (otpToken: string, otp: string) => {
+  const verifyOtp = useCallback(async (otpToken: string, otp: string, rememberMe = true) => {
     const result = await api.post<{ accessToken: string; user: PlatformUser }>(
       '/api/v1/platform-auth/verify-otp',
-      { otpToken, otp }
+      { otpToken, otp, rememberMe }
     );
     setAccessToken(result.accessToken);
     setUser(result.user);
@@ -78,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resendOtp = useCallback(async (otpToken: string) => {
-    return api.post<{ maskedEmail: string }>('/api/v1/platform-auth/resend-otp', { otpToken });
+    return api.post<{ maskedEmail: string; delivery?: OtpChallenge['delivery'] }>('/api/v1/platform-auth/resend-otp', { otpToken });
   }, []);
 
   // A revoked or expired session must land on the login screen, not leave a page full of errors.

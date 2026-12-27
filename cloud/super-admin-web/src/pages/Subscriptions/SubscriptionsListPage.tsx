@@ -20,6 +20,7 @@ import { AssignSubscriptionModal } from './AssignSubscriptionModal';
 import { RenewSubscriptionModal } from './RenewSubscriptionModal';
 import { ChangePlanModal } from './ChangePlanModal';
 import { useAuth } from '../../auth/AuthContext';
+import { planFee } from '../../utils/planFee';
 
 type SubStatusFilter = 'ALL' | 'ACTIVE' | 'SUSPENDED' | 'TRIAL' | 'PAST_DUE' | 'EXPIRED';
 
@@ -228,8 +229,8 @@ export function SubscriptionsListPage() {
           style={{ height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid var(--jv-border)', fontSize: 13, background: 'var(--jv-surface-card)' }}
         >
           <option value="ALL">All Tiers</option>
-          <option value="CORE">CORE (₹5,000)</option>
-          <option value="PRO">PRO (₹7,000)</option>
+          <option value="CORE">CORE</option>
+          <option value="PRO">PRO</option>
           <option value="ENTERPRISE">ENTERPRISE</option>
         </select>
 
@@ -360,7 +361,7 @@ export function SubscriptionsListPage() {
                           </div>
                         </td>
                         <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-                          ₹{(s.plan.priceMonthly / 100).toLocaleString('en-IN')}/mo
+                          {planFee(s.plan)}
                         </td>
                         <td>
                           <Badge tone={statusTone(s.status)} pulse={s.status === 'ACTIVE'}>

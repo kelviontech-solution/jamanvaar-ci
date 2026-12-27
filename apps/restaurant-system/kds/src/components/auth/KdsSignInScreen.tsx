@@ -3,7 +3,7 @@ import { verifyPinWithSync, getAssignedStation } from '@jamanvaar/sync';
 import { db, kdsDb, StaffRepository, getTerminalId } from '@jamanvaar/database';
 import { SessionPersistence } from '@jamanvaar/business';
 import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, TerminalLogoutButton } from '@jamanvaar/ui';
-import { kdsOwnerLogin, releaseKdsTerminal, CloudApiError, TERMINAL_API_BASE, getKdsDeviceId, getKdsDeviceTokenForLogout, resetTerminal } from '../../cloud/cloudClient';
+import { kdsOwnerLogin, releaseKdsTerminal, CloudApiError, TERMINAL_API_BASE, getKdsDeviceId, resolveKdsDeviceToken, resetTerminal } from '../../cloud/cloudClient';
 import { Delete, AlertTriangle, KeyRound } from 'lucide-react';
 
 /**
@@ -229,7 +229,7 @@ export const KdsSignInScreen: React.FC<{
           </div>
 
           <div className="flex justify-center">
-            <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="KDS" restaurantName={kdsDb.restaurant?.name || 'this restaurant'} deviceId={getKdsDeviceId()} deviceToken={getKdsDeviceTokenForLogout()} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
+            <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="KDS" restaurantName={kdsDb.restaurant?.name || 'this restaurant'} deviceId={getKdsDeviceId()} deviceToken={resolveKdsDeviceToken} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
           </div>
           {!ownerPanelOpen ? (
             <button

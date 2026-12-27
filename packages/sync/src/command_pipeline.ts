@@ -1,4 +1,4 @@
-import { db, BusinessDayAccountingService, OrderRepository, projectTableBillState } from '@jamanvaar/database';
+import { db, BusinessDayAccountingService, OrderRepository, projectTableBillState, freeTableAfterPayment } from '@jamanvaar/database';
 import { KOTRecord, KOTStatus } from '@jamanvaar/types';
 import { lanMeshSync } from './lan_mesh_sync';
 import { generateUUID } from '@jamanvaar/utils';
@@ -271,9 +271,7 @@ export class RestaurantCommandPipeline {
           if (order.tableNumber) {
             const table = db.tables.find((t) => t.tableNumber === order.tableNumber);
             if (table) {
-              table.status = 'AVAILABLE';
-              table.currentOrderId = undefined;
-              table.currentGuests = undefined;
+              freeTableAfterPayment(table, order, db.kots);
               lanMeshSync.broadcast('TABLE_UPDATED', table);
             }
           }

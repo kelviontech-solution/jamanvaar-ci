@@ -1,9 +1,9 @@
 import { OrderSummaryCards } from '@jamanvaar/ui';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Order } from '@jamanvaar/types';
-import { formatINR, formatTime, getOrderSource, ORDER_SOURCE_LABELS } from '@jamanvaar/utils';
+import { formatINR, formatTime, getOrderSource, ORDER_SOURCE_LABELS, restaurantGstRate, taxLabels } from '@jamanvaar/utils';
 import { DayOrdersService, DateFilterPreset } from '@jamanvaar/business';
-import { OrderRepository, ReceiptRepository, isUnpaidOpenOrder } from '@jamanvaar/database';
+import { db, paidKitchenLabel, OrderRepository, ReceiptRepository, isUnpaidOpenOrder } from '@jamanvaar/database';
 import { Search, ChevronLeft, ChevronRight, FileSpreadsheet, Printer, ShoppingBag, Users, UserCheck, Flame, Sparkles, X } from 'lucide-react';
 import { OrderDetailModal } from '../OrderDetailModal';
 import { voidBillingOrder } from '../billing/billingCommands';
@@ -651,10 +651,11 @@ export const OrdersModule: React.FC<OrdersModuleProps> = ({
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs col-span-2 sm:col-span-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">GST TAX (5%)</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">{taxLabels(restaurantGstRate(db.taxGroups)).total.toUpperCase()} CHARGED</span>
               <span className="mt-1 block text-2xl font-bold tabular-nums text-jaman-navy">
                 {formatINR(currentDaySummary.tax)}
               </span>
+              {!restaurantGstRate(db.taxGroups) && <span className="block text-[11px] font-semibold text-slate-500">No default GST is set in Customisations &amp; Tax.</span>}
             </div>
           </div>
 
@@ -837,7 +838,9 @@ export const OrdersModule: React.FC<OrdersModuleProps> = ({
                       <td className="p-3.5">
                         <span
                           className={`px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
-                            ord.orderStatus === 'COMPLETED'
+                            paidKitchenLabel(ord, db.kots)
+                              ? 'bg-amber-100 text-amber-800'
+                              : ord.orderStatus === 'COMPLETED'
                               ? 'bg-emerald-100 text-emerald-800'
                               : ord.orderStatus === 'CANCELLED'
                               ? 'bg-rose-100 text-rose-800'
@@ -846,7 +849,7 @@ export const OrdersModule: React.FC<OrdersModuleProps> = ({
                               : 'bg-blue-100 text-blue-800'
                           }`}
                         >
-                          {ord.orderStatus}
+                          {paidKitchenLabel(ord, db.kots) ?? ord.orderStatus}
                         </span>
                       </td>
                       <td className="p-3.5 text-right">

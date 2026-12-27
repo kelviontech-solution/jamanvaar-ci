@@ -451,9 +451,23 @@ export class ApplicationEntitlementsService {
     await assertBranchProduct(tx, restaurantId, branchId, appCode);
     const preview = await this.deviceQuotaPreview(tx, restaurantId, appCode, branchId);
     if (preview.branchQuota !== null && preview.branchCurrent >= preview.branchQuota)
-      throw new ConflictException(`This branch allows ${preview.branchQuota} ${appCode} devices. Revoke an unused device or review the branch allocation.`);
+      throw new ConflictException(`This branch allows ${preview.branchQuota} ${appCode} devices. Revoke an unused device or review the branch allocation.${await this.seatHolders(tx, restaurantId, appCode, branchId)}`);
     if (preview.quota !== null && preview.current >= preview.quota)
-      throw new ConflictException(`This restaurant allows ${preview.quota} ${appCode} devices. Revoke an unused device or review the plan.`);
+      throw new ConflictException(`This restaurant allows ${preview.quota} ${appCode} devices. Revoke an unused device or review the plan.${await this.seatHolders(tx, restaurantId, appCode)}`);
+  }
+
+  /** Which terminals hold the seats and how to free one, so the person at the new device can act on the refusal. */
+  private async seatHolders(tx: TxClient, restaurantId: string, appCode: AppCode, branchId?: string | null): Promise<string> {
+    const types = appCode === 'QR_ORDERING' ? ['POS_ADMIN' as DeviceType] : await this.deviceTypesForEntitlement(tx, restaurantId, appCode);
+    const holders = await tx.device.findMany({
+      where: { restaurantId, type: { in: types }, status: { not: 'REVOKED' }, ...(branchId ? { branchId } : {}) },
+      select: { id: true, name: true, type: true, lastSeenAt: true },
+      orderBy: { lastSeenAt: { sort: 'asc', nulls: 'first' } },
+      take: 6
+    });
+    if (!holders.length) return '';
+    const list = holders.map((d) => `${d.name || d.type} (ID …${d.id.slice(-6)}, ${d.lastSeenAt ? `last seen ${d.lastSeenAt.toISOString().slice(0, 10)}` : 'never seen'})`).join('; ');
+    return ` In use, longest silent first: ${list}. To replace one, revoke it in Super Admin → the restaurant → Devices, then activate again.`;
   }
 
   /** Read-only projection shared with the activation gate; no client-side quota arithmetic. */

@@ -172,7 +172,7 @@ export class DashboardService {
         offlineDevices,
         newRestaurantsThisMonth,
         mrr: mrrPaise / 100,
-        arr: (mrrPaise * 12) / 100,
+        arr: activeSubsWithPlan.reduce((sum, s) => sum + ReportsService.annualValuePaise(s.plan), 0) / 100,
         pendingInvoices: pendingInvoicesCount,
         overdueInvoices: overdueInvoicesCount,
         pendingInvoiceAmount: pendingPaise / 100,

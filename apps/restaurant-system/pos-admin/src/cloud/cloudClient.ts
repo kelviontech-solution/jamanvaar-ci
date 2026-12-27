@@ -798,6 +798,11 @@ export function fetchTenantDashboard(query:{branchId?:string;period?:string;sour
  */
 /** Which AppCodes (POS_ADMIN, KIOSK_ADMIN, ...) this restaurant has enabled right now — used to gate this console's own nav. */
 export async function fetchMyEnabledApps(): Promise<AppCode[]> {
+  // After a reload only the session cookie exists. Restoring the access token first avoids a certain-to-fail 401.
+  if (!accessToken && isCloudConnected()) {
+    refreshInFlight ??= refreshAccessToken().finally(() => { refreshInFlight = null; });
+    await refreshInFlight;
+  }
   const data = await request<{ enabledApps: AppCode[] }>('/api/v1/tenant/me/applications');
   return data.enabledApps;
 }

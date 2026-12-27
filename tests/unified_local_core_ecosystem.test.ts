@@ -6,7 +6,8 @@ import {
   captainDb,
   kdsDb,
   JamanvaarLocalCore,
-  BusinessDayAccountingService
+  BusinessDayAccountingService,
+  TableRepository
 } from '../packages/database/src';
 import {
   RestaurantCommandPipeline,
@@ -206,8 +207,14 @@ describe('JAMANVAAR — Unified Multi-App Restaurant Ecosystem Suite', () => {
     expect(payRes.success).toBe(true);
     expect(payRes.data.paymentStatus).toBe('SUCCESS');
 
+    // Paid in advance of the food: the table is held for this bill until staff release it.
     table8 = db.tables.find((t) => t.tableNumber === '8');
+    expect(table8?.status).toBe('CLEANING');
+    expect(table8?.currentOrderId).toBe(order.id);
+
+    TableRepository.updateTableStatus(table8!.id, 'AVAILABLE');
     expect(table8?.status).toBe('AVAILABLE');
+    expect(table8?.currentOrderId).toBeUndefined();
   });
 
   it('5. Device Fleet & QR Pairing: Generates short-lived tokens and registers new devices', () => {

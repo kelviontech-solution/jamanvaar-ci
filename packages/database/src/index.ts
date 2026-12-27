@@ -26,6 +26,7 @@ export * from './operating_profile';
 export * from './kitchen_stations';
 export * from './table_sync';
 export * from './table_state';
+export * from './table_settlement';
 export * from './collection_sync';
 export * from './inventory_sync';
 export * from './menu_authoring';

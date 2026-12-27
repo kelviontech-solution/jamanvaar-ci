@@ -121,7 +121,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-xs space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cooking Now</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider" title="One ticket per kitchen station for each round sent">Cooking Now</span>
             <span className="w-2.5 h-2.5 rounded-full bg-brand"></span>
           </div>
           <div className="text-2xl font-bold text-brand font-mono">
@@ -272,6 +272,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
                       <span className="text-[11px] font-bold text-brand block uppercase">
                         {kot.station || 'Main Kitchen'}
                       </span>
+                      <span className="text-[11px] text-slate-500 block">{kot.tableNumber ? 'Dine-in' : 'No table'} · Order {kot.orderNumber}</span>
                     </div>
                     {kot.orderType === 'KIOSK' && (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 uppercase">Kiosk</span>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Utensils, ShoppingBag, Bike, Ticket } from 'lucide-react';
 import { usePosStore } from '../../store/posStore';
 import { PosTableGrid } from './PosTablePickerModal';
@@ -8,7 +8,14 @@ import { PosTableGrid } from './PosTablePickerModal';
  * billing workspace; choosing a table (or switching to a takeaway-style order) reveals the menu.
  */
 export const PosTableSelectionScreen: React.FC = () => {
-  const { setOrderType, setActiveTab } = usePosStore() as any;
+  const { setOrderType, setActiveTab, floorNotice, setFloorNotice } = usePosStore() as any;
+
+  useEffect(() => {
+    if (!floorNotice) return;
+    const timer = setTimeout(() => setFloorNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [floorNotice, setFloorNotice]);
+
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-white rounded-2xl border border-jaman-border overflow-hidden" data-testid="pos-table-selection">
       <div className="px-5 pt-4 pb-3 border-b border-jaman-border flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -41,6 +48,12 @@ export const PosTableSelectionScreen: React.FC = () => {
           </button>
         </div>
       </div>
+      {floorNotice && (
+        <div role="status" className="mx-5 mt-3 shrink-0 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3">
+          <span>{floorNotice}</span>
+          <button type="button" onClick={() => setFloorNotice(null)} className="underline cursor-pointer shrink-0">Dismiss</button>
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto p-5">
         <PosTableGrid large />
       </div>

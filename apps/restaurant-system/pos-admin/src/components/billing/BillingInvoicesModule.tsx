@@ -1228,7 +1228,7 @@ export const BillingInvoicesModule: React.FC<BillingInvoicesModuleProps> = ({
                       <th className="p-2.5">Item Description</th>
                       <th className="p-2.5 text-center">Qty</th>
                       <th className="p-2.5 text-right">Rate</th>
-                      <th className="p-2.5 text-right">Tax (5%)</th>
+                      <th className="p-2.5 text-right">Tax</th>
                       <th className="p-2.5 text-right">Line Total</th>
                     </tr>
                   </thead>
@@ -1243,7 +1243,7 @@ export const BillingInvoicesModule: React.FC<BillingInvoicesModuleProps> = ({
                         </td>
                         <td className="p-2.5 text-center tabular-nums font-bold">{it.quantity}</td>
                         <td className="p-2.5 text-right tabular-nums">₹{it.unitPrice}</td>
-                        <td className="p-2.5 text-right tabular-nums text-brand">₹{Math.round((it.totalPrice || it.unitPrice * it.quantity) * 0.05)}</td>
+                        <td className="p-2.5 text-right tabular-nums text-brand">{it.snapshot?.lineTax !== undefined ? `₹${it.snapshot.lineTax / 100}` : '—'}</td>
                         <td className="p-2.5 text-right font-mono font-bold text-jaman-navy">
                           ₹{it.totalPrice || it.unitPrice * it.quantity}
                         </td>

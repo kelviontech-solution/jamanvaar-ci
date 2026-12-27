@@ -4,7 +4,7 @@ const qrRequestsApi=async<T,>(path:string,method='GET',body?:unknown):Promise<T>
 import React, { useState, useMemo } from 'react';
 import { usePosStore } from '../../store/posStore';
 import { commitOrderReturn, commitVerifiedOnlineCollection } from '../../services/financialActions';
-import { db, OrderRepository, BusinessDayRepository, summarizeStations, RiderRepository } from '@jamanvaar/database';
+import { paidKitchenLabel, db, OrderRepository, BusinessDayRepository, summarizeStations, RiderRepository } from '@jamanvaar/database';
 import { SyncOutboxEngine } from '@jamanvaar/sync';
 import { Order, OrderStatus } from '@jamanvaar/types';
 import { formatINR, getOrderSource, restaurantGstRate, taxLabels } from '@jamanvaar/utils';
@@ -425,7 +425,9 @@ export const PosOrdersView: React.FC = () => {
                       </div>
                       <span
                         className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full inline-block ${
-                          order.orderStatus === 'COMPLETED'
+                          paidKitchenLabel(order, db.kots)
+                            ? 'bg-amber-100 text-amber-800'
+                            : order.orderStatus === 'COMPLETED'
                             ? 'bg-emerald-100 text-emerald-800'
                             : order.orderStatus === 'PREPARING'
                             ? 'bg-amber-100 text-amber-800'
@@ -434,19 +436,8 @@ export const PosOrdersView: React.FC = () => {
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {order.orderStatus}
+                        {paidKitchenLabel(order, db.kots) ?? order.orderStatus}
                       </span>
-                      {/* POS audit Phase 2 #3: orderStatus flips to COMPLETED the moment payment
-                          settles, regardless of whether the kitchen has actually finished the
-                          dishes -- paymentStatus and kitchen progress are genuinely separate
-                          facts the single badge above was hiding. Shown only when they disagree,
-                          so the common case (both actually done) stays uncluttered. */}
-                      {order.orderStatus === 'COMPLETED' &&
-                        order.items.some((it) => it.kitchenStatus === 'PENDING' || it.kitchenStatus === 'PREPARING') && (
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full inline-block bg-amber-100 text-amber-800 mt-1">
-                            Kitchen: preparing
-                          </span>
-                        )}
                     </div>
 
                     {isPendingOnlineQr && <p className="text-xs font-bold text-amber-700">Online payment pending — awaiting verification</p>}
