@@ -85,7 +85,12 @@ export class EntitySyncController {
       }));
       const staff = current ? current.payload as Record<string, unknown> : null;
       if (!claim || !staff || staff.deleted === true || staff.isActive === false || staff.roleId !== claim.role || (device.branchId && staff.branchId && staff.branchId !== device.branchId)) {
-        throw new ForbiddenException({ code: 'STAFF_ADMINISTRATION_REQUIRED', message: 'Sign in as a manager before changing menu or tax settings.' });
+        // Selling the last portion is not a menu edit: those events go through, everything else waits for a manager.
+        const automatic = entityType === 'MENU_ITEM' ? await this.entitySync.automaticStockEvents(device, body.events) : [];
+        if (!automatic.length) throw new ForbiddenException({ code: 'STAFF_ADMINISTRATION_REQUIRED', message: 'Sign in as a manager before changing menu or tax settings.' });
+        const accepted = await this.entitySync.pushEvents(device, entityType, automatic);
+        const waiting = body.events.filter((e) => !automatic.includes(e)).map((e) => ({ externalId: e.externalId, status: 'error' as const, error: 'STAFF_ADMINISTRATION_REQUIRED: Sign in as a manager before changing menu or tax settings.' }));
+        return { ...accepted, results: [...accepted.results, ...waiting] };
       }
     }
     return this.entitySync.pushEvents(device, entityType, body.events);

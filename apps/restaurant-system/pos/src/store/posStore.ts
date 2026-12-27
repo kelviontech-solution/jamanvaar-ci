@@ -379,7 +379,10 @@ export function isHighDiscount(
   cartItems: CartItem[]
 ): boolean {
   if (params.type === 'PERCENTAGE' && params.value > 25) return true;
-  return computeDiscountImpactRupees(params, cartItems) > 500;
+  const impact = computeDiscountImpactRupees(params, cartItems);
+  // The cloud refuses an unapproved discount above a quarter of the bill, however it was typed in: ₹100 off ₹200 is 50%.
+  const billTotal = cartItems.reduce((sum, it) => sum + it.itemTotal, 0);
+  return impact > 500 || (params.type === 'FIXED' && billTotal > 0 && impact > billTotal * 0.25);
 }
 
 // Robust Indian Restaurant Tax, Discount & Round-off Calculation

@@ -347,10 +347,12 @@ function applyPaymentAndTotals(local: Order, remote: CloudSyncedOrder): void {
     if (m.tableReleasedAt && (!local.tableReleasedAt || m.tableReleasedAt > local.tableReleasedAt)) local.tableReleasedAt = m.tableReleasedAt;
     if (m.paymentConfirmation) local.paymentConfirmation = m.paymentConfirmation;
     // C-09: the cloud erased this customer on request -- drop their identity from the local copy too.
-    if ((m as { customerErased?: boolean }).customerErased) { local.customerPhone = undefined; local.customerName = undefined; }
+    if ((m as { customerErased?: boolean }).customerErased) { local.customerPhone = undefined; local.customerName = undefined; local.loyaltyRedemption = undefined; }
     if (m.customerPhone !== undefined) local.customerPhone = m.customerPhone;
     if (m.customerName !== undefined) local.customerName = m.customerName;
     if (m.loyaltyRedemption) local.loyaltyRedemption = m.loyaltyRedemption;
+    // The reward was taken off at another counter: its discount is gone, so keeping it here would only block payment.
+    else if (local.loyaltyRedemption && local.paymentStatus !== 'SUCCESS' && local.discountAmount !== local.loyaltyRedemption.discountAmount) local.loyaltyRedemption = undefined;
     if (m.loyaltyPointsEarned !== undefined) local.loyaltyPointsEarned = m.loyaltyPointsEarned;
     if (m.loyaltyPointsRedeemed !== undefined) local.loyaltyPointsRedeemed = m.loyaltyPointsRedeemed;
     if (m.loyaltyRefundApplied !== undefined) local.loyaltyRefundApplied = m.loyaltyRefundApplied;

@@ -143,6 +143,7 @@ export const SegmentBuilderModal: React.FC<SegmentBuilderModalProps> = ({ isOpen
           </div>
         ) : (
           <div className="space-y-2">
+            <p className="text-[11px] text-slate-500">Only guests who agreed to WhatsApp offers are counted. Record it on the customer's profile when they say yes.</p>
             {segments.map((seg) => {
               const count = SegmentRepository.matching(seg).length;
               return (

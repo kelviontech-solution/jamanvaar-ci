@@ -344,7 +344,7 @@ export class QrCrmService {
         const meta = { ...((order.meta as Record<string, unknown>) ?? {}) };
         const matches = [meta.customerPhone, meta.verifiedCustomerId].some((v) => typeof v === 'string' && isValidIndianPhone(v) && normalizeIndianPhone(v) === phone);
         if (!matches) continue;
-        delete meta.customerPhone; delete meta.customerName; delete meta.verifiedCustomerId;
+        delete meta.customerPhone; delete meta.customerName; delete meta.verifiedCustomerId; delete meta.loyaltyRedemption;
         meta.customerErased = true;
         const seq = await nextSyncSequence(tx, device.restaurantId);
         await tx.syncedOrder.update({ where: { id: order.id }, data: { meta: meta as Prisma.InputJsonValue, seq, syncVersion: { increment: 1 } } });

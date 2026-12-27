@@ -17,7 +17,7 @@ export const InventoryItemSync = new CollectionSync<InventoryItem>(
   },
   item => {
     const openingStock = item.openingStock ?? item.currentStock;
-    const currentStock = openingStock + movementTotal(item.id);
+    const currentStock = Math.round((openingStock + movementTotal(item.id)) * 1e6) / 1e6;
     return { ...item, openingStock, currentStock, status: currentStock <= 0 ? 'OUT_OF_STOCK' : currentStock <= item.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK' };
   }
 );

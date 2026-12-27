@@ -1096,9 +1096,12 @@ export class OrderRepository {
 
     if (order.customerPhone && (!order.loyaltyRefundApplied || options)) {
       const customer = CustomerRepository.getByPhone(order.customerPhone);
-      if (!order.serverQrLoyalty && customer && (order.loyaltyPointsEarned !== undefined || order.loyaltyPointsRedeemed)) {
-        const reversed = Math.floor((order.loyaltyPointsEarned ?? 0) * cumulativeRefund / order.totalAmount) - Math.floor((order.loyaltyPointsEarned ?? 0) * previousRefund / order.totalAmount);
-        CustomerRepository.recordLoyaltyEvent(customer, `refund:${order.id}${options ? `:${options.idempotencyKey}` : ''}`, -reversed + (isFullRefund ? order.loyaltyPointsRedeemed ?? 0 : 0), -refundAmount, isFullRefund ? -1 : 0);
+      // The guest's own ledger knows what this bill earned and used even when another counter took the payment.
+      const earned = order.loyaltyPointsEarned ?? customer?.loyaltyLedger?.[`earn:${order.id}`]?.points;
+      const redeemed = order.loyaltyPointsRedeemed || -(customer?.loyaltyLedger?.[`redeem:${order.id}`]?.points ?? 0);
+      if (!order.serverQrLoyalty && customer && (earned !== undefined || redeemed)) {
+        const reversed = Math.floor((earned ?? 0) * cumulativeRefund / order.totalAmount) - Math.floor((earned ?? 0) * previousRefund / order.totalAmount);
+        CustomerRepository.recordLoyaltyEvent(customer, `refund:${order.id}${options ? `:${options.idempotencyKey}` : ''}`, -reversed + (isFullRefund ? redeemed : 0), -refundAmount, isFullRefund ? -1 : 0);
         order.loyaltyRefundApplied = true;
       }
     }
@@ -1801,6 +1804,7 @@ export class CustomerRepository {
       if (!order.customerPhone || (normalizeIndianPhone(order.customerPhone) || order.customerPhone) !== key) continue;
       order.customerPhone = undefined;
       order.customerName = undefined;
+      order.loyaltyRedemption = undefined;
       ordersScrubbed++;
     }
     for (const c of db.complaints) {
@@ -4204,7 +4208,8 @@ export class InventoryRepository {
     if (item) {
       // BUG-045: no Math.max(0, ...) - overselling shows up as a NEGATIVE balance (the real
       // shortfall) instead of silently vanishing.
-      item.currentStock = item.currentStock + data.quantityDelta;
+      // Rounded to a millionth of a unit: adding decimals otherwise leaves tails such as -1.2000000000000004 kg.
+      item.currentStock = Math.round((item.currentStock + data.quantityDelta) * 1e6) / 1e6;
       item.status = item.currentStock <= 0 ? 'OUT_OF_STOCK' : item.currentStock <= item.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK';
       if (data.type === 'RESTOCK' || data.type === 'PURCHASE' || data.type === 'TRANSFER_IN') {
         item.lastRestockedAt = movement.timestamp;

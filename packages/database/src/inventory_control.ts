@@ -546,6 +546,9 @@ export class InventoryControl {
     const transferId = uid('xfer');
     const reason = input.reason?.trim() || `Transfer: ${fromItem.name} (${fromItem.unit}) to ${toItem.name}`;
     const costImpact = round2(input.quantity * fromItem.costPerUnit);
+    // The cost travels with the stock: the receiving item's rate becomes the average of what it held and what arrived.
+    const heldQty = Math.max(0, toItem.currentStock);
+    const newCost = round2((heldQty * toItem.costPerUnit + input.quantity * fromItem.costPerUnit) / (heldQty + converted));
 
     return db.transaction(() => {
       InventoryRepository.recordMovement({
@@ -574,6 +577,7 @@ export class InventoryControl {
         reason: `${reason} (in)`,
         performedBy: input.performedBy
       });
+      InventoryRepository.updateItem(toItem.id, { costPerUnit: newCost }, input.performedBy);
       AuditRepository.log({
         action: 'STOCK_TRANSFERRED',
         category: 'INVENTORY',

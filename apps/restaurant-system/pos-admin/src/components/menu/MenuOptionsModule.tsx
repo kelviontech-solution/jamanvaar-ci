@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { ModifierGroup, ModifierOption } from '@jamanvaar/types';
 import { db, ModifierAuthoring, newAuthoringId } from '@jamanvaar/database';
 import { Plus, Trash2, Pencil, ArrowUp, ArrowDown, Send, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { fetchMenuDraftStatus, publishMenuToGuests, MenuPublishRefused, qrApi, type MenuDraftStatus } from '../../cloud/cloudClient';
+import { fetchCloudBranches, fetchMenuDraftStatus, publishMenuToGuests, MenuPublishRefused, qrApi, type MenuDraftStatus } from '../../cloud/cloudClient';
 import { MenuSyncReview } from './MenuSyncReview';
+import { activeAdminBranch } from '../../adminBranchScope';
 
 interface Props {
   showToast: (message: string) => void;
@@ -183,7 +184,15 @@ const BranchMenuPanel: React.FC<{ showToast: (m: string) => void; onChanged: () 
   const [error, setError] = useState('');
 
   useEffect(() => {
-    qrApi<Array<{ id: string; name: string }>>('/api/v1/restaurant/qr/branches').then((b) => { setBranches(b); if (b.length > 1) setBranchId(b[0].id); }).catch((e) => setError(e instanceof Error ? e.message : 'Could not load branches'));
+    // The restaurant's own list, not the QR one: that is limited to the open workspace, so it always held a single branch and hid this
+    // panel, while the "All restaurant" view does not open this page at all. The open branch's settings are the ones shown and changed.
+    fetchCloudBranches().then((all) => {
+      const active = all.filter((b) => b.status === 'ACTIVE');
+      if (active.length < 2) return;
+      const open = activeAdminBranch && activeAdminBranch !== 'all' ? active.filter((b) => b.id === activeAdminBranch) : active;
+      setBranches(open);
+      if (open.length) setBranchId(open[0].id);
+    }).catch((e) => setError(e instanceof Error ? e.message : 'Could not load branches'));
   }, []);
   useEffect(() => {
     if (!branchId) return;
@@ -192,7 +201,7 @@ const BranchMenuPanel: React.FC<{ showToast: (m: string) => void; onChanged: () 
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load'));
   }, [branchId]);
 
-  if (branches.length < 2) return null; // one branch: nothing to vary
+  if (!branches.length) return null; // one branch: nothing to vary
 
   const save = async (itemId: string, body: { price?: number | null; isAvailable?: boolean | null }) => {
     try {

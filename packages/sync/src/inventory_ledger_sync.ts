@@ -156,7 +156,7 @@ export class InventoryLedgerSync {
     if (!item) return true; // history is kept; there is no local item to adjust
 
     // Overselling shows as a negative balance (the real shortfall), exactly as for a local sale.
-    item.currentStock = item.currentStock + r.quantityDelta;
+    item.currentStock = Math.round((item.currentStock + r.quantityDelta) * 1e6) / 1e6;
     item.status = item.currentStock <= 0 ? 'OUT_OF_STOCK' : item.currentStock <= item.minStockLevel ? 'LOW_STOCK' : 'IN_STOCK';
     if (r.type === 'RESTOCK' || r.type === 'PURCHASE') item.lastRestockedAt = r.occurredAt;
     item.updatedAt = r.occurredAt;

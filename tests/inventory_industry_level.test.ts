@@ -129,6 +129,13 @@ describe('Inventory industry-level pass', () => {
       expect(movements).toHaveLength(2);
       expect(movements.find((m) => m.type === 'TRANSFER_OUT')?.itemId).toBe(paneer);
       expect(movements.find((m) => m.type === 'TRANSFER_IN')?.itemId).toBe(paneerAtBar);
+      const rate = InventoryRepository.getItemById(paneer)!.costPerUnit;
+      expect(rate).toBeGreaterThan(0);
+      expect(InventoryRepository.getItemById(paneerAtBar)!.costPerUnit).toBe(rate);
+      // a second transfer at a new rate averages the two, so the total stock value does not change
+      InventoryRepository.updateItem(paneer, { costPerUnit: rate + 40 });
+      InventoryControl.transferStock({ fromItemId: paneer, toItemId: paneerAtBar, quantity: 1, performedBy: 'Manager' });
+      expect(InventoryRepository.getItemById(paneerAtBar)!.costPerUnit).toBe(rate + 10);
     });
 
     it('refuses to transfer more than is available, changing nothing', () => {
