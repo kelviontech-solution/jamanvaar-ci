@@ -48,8 +48,12 @@ on_error() {
   local line=$1; trap - ERR
   log "FAILED at line $line"
   [ -n "$ALERT_TO" ] || ALERT_TO=$(docker exec "$DB" psql -U postgres -d jamanvaar -AtqR, -c "select email from \"PlatformUser\" where role='PLATFORM_OWNER' and status='ACTIVE'" 2>/dev/null || true)
-  printf 'The %s database job failed on %s at %s.\n\nLast log lines:\n%s\n' "$MODE" "$(hostname)" "$(date -u +%FT%TZ)" "$(tail -5 "$OUT/backup.log")" \
-    | helper "$NET" mail "JAMANVAAR: database backup problem ($MODE)" 2>>"$OUT/backup.log" || log "could not send the alert email"
+  local action='Review the backup job logs and confirm the latest verified off-site copy. Keep the previous good copy.'
+  if [ "$MODE" = restore-test ]; then
+    action='Recovery test failed. Keep all existing copies and investigate the test restore before relying on this backup.'
+  fi
+  printf 'JAMANVAAR / Infrastructure alert\n\nDatabase job failed: %s\nServer: %s\nTime: %s UTC\nStep: line %s\n\n%s\n\nThis alert covers the platform database. Restaurant sync and device backups have separate checks.\n' "$MODE" "$(hostname)" "$(date -u +%F' '%T)" "$line" "$action" \
+    | helper "$NET" mail "JAMANVAAR: platform database $MODE failed - action required" 2>>"$OUT/backup.log" || log "could not send the alert email"
   exit 1
 }
 

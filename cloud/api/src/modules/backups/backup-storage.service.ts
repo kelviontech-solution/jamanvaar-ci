@@ -70,6 +70,7 @@ export class BackupStorageService {
     return {
       storageMode: (s3 ? 's3' : 'local') as 's3' | 'local',
       offsite: s3,
+      localMirror:s3 && this.config.get<string>('BACKUP_KEEP_LOCAL_MIRROR')==='true',
       encryptionEnabled: encrypted,
       encryptionRequired,
       configurationReady: !configurationError,
@@ -171,6 +172,15 @@ export class BackupStorageService {
     const storageKey = `restaurants/${restaurantId}/${Date.now()}-${checksumSha256.slice(0, 12)}.json.gz${key ? '.enc' : ''}`;
 
     await this.put(storageKey, stored, key ? 'application/octet-stream' : 'application/json', !key, { restaurantId, checksumSha256 });
+    if(this.s3Configured()){
+      const copy=await this.downloadRaw(storageKey);
+      if(!copy.equals(stored))throw new ServiceUnavailableException('Off-site backup read-back failed');
+      if(this.config.get<string>('BACKUP_KEEP_LOCAL_MIRROR')==='true'){
+        const file=this.localPath(storageKey);
+        await fs.mkdir(dirname(file),{recursive:true});
+        await fs.writeFile(file,stored,{mode:0o600});
+      }
+    }
     return { storageKey, sizeBytes: stored.byteLength, checksumSha256, encrypted: key !== null };
   }
 
@@ -209,7 +219,7 @@ export class BackupStorageService {
     if (!storageKey) return;
     if (this.s3Configured()) {
       await this.getClient().send(new DeleteObjectCommand({ Bucket: this.config.get<string>('BACKUP_S3_BUCKET')!, Key: storageKey }));
-      return;
+      if(this.config.get<string>('BACKUP_KEEP_LOCAL_MIRROR')!=='true')return;
     }
     await fs.rm(this.localPath(storageKey), { force: true });
   }

@@ -1,8 +1,10 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { Button } from '../../components/ui';
 
 export type Schedule = { hour: number; weekday: number; hourly: boolean; monthly: boolean };
 export type Health = {
+  offsite?: boolean;
   timezone: string;
   policy: Schedule;
   defaultPolicy: Schedule;
@@ -18,6 +20,9 @@ export type Health = {
     lastSeenAt?: string;
     lastSyncAt?: string;
     lastBackupAt?: string;
+    lastLocalRecoveryAt?: string;
+    lastClosingRecoveryAt?: string;
+    localRecoveryIssue?: boolean;
     backupIssue?: 'SIZE' | 'CAPTURE' | 'UPLOAD' | null;
     backupPendingSince?: string;
     backupPending?: number;
@@ -54,20 +59,20 @@ export type ExportReport = {
 };
 export type Change = { group: string; previous: number; current: number; changes: { change: string; id: string }[] };
 const date = (d?: string) =>
-  d
-    ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
-    : 'None';
+  d ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'None';
 const size = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB');
 
 export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: string) => void }) {
-  const [tab, setTab] = useState('Restaurants');
+  const [tab, setTab] = useState('Active');
   const [query, setQuery] = useState('');
+  const active = rows.filter((r) => !r.deletedAt);
   const groups: Record<string, Health[]> = {
-    Restaurants: rows,
-    Protected: rows.filter((r) => r.protected),
-    Overdue: rows.filter((r) => r.alerts.some((x) => x.toLowerCase().includes('overdue'))),
-    Failed: rows.filter((r) => r.alerts.some((a) => a.includes('failed'))),
-    'Restore tested': rows.filter((r) => r.tested),
+    Active: active,
+    'Needs attention': active.filter((r) => r.alerts.length || !r.protected),
+    Protected: active.filter((r) => r.protected && !r.alerts.length),
+    Overdue: active.filter((r) => r.alerts.some((x) => x.toLowerCase().includes('overdue'))),
+    Failed: active.filter((r) => r.alerts.some((a) => a.includes('failed'))),
+    'Restore tested': active.filter((r) => r.tested),
     Deleted: rows.filter((r) => r.deletedAt)
   };
   const visible = groups[tab].filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -83,21 +88,17 @@ export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: s
         ))}
       </div>
       <p>
-        Protected requires verified daily and weekly cloud copies. Restore tested applies to the latest daily copy. Counts include
-        archived accounts.
+        Protected means daily and weekly copies are verified and no alerts are open. Restore tested refers to the latest daily copy. Deleted accounts are listed
+        separately.
       </p>
-      <input
-        aria-label="Find restaurant"
-        placeholder="Find restaurant"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <input aria-label="Find restaurant" placeholder="Find restaurant" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="recovery-scroll">
         <table>
           <thead>
             <tr>
               <th>Restaurant</th>
               <th>Readiness</th>
+              <th>Local copies</th>
               <th>Daily / next due</th>
               <th>Weekly archive</th>
               <th>Verified / test passed</th>
@@ -121,9 +122,7 @@ export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: s
                       <br />
                       Expires {date(r.expires)}
                       <br />
-                      {r.finalVerified && r.expires && Date.parse(r.expires) > Date.now()
-                        ? 'Verified · preview required'
-                        : 'No verified final copy'}
+                      {r.finalVerified && r.expires && Date.parse(r.expires) > Date.now() ? 'Verified · preview required' : 'No verified final copy'}
                     </details>
                   )}
                 </td>
@@ -138,6 +137,15 @@ export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: s
                     'No snapshot'
                   )}
                   <small>{r.tested ? 'Latest test passed' : 'No passing test on latest'}</small>
+                </td>
+                <td>
+                  {r.devices?.length
+                    ? r.devices.map((d) => (
+                        <small key={d.id}>
+                          {d.name || d.type} / {d.localRecoveryIssue ? 'Check device' : d.lastLocalRecoveryAt ? date(d.lastLocalRecoveryAt) : 'Not reported'}
+                        </small>
+                      ))
+                    : 'No terminals'}
                 </td>
                 <td>
                   {date(r.last)}
@@ -158,6 +166,12 @@ export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: s
                   </small>
                 </td>
                 <td>
+                  {!r.deletedAt && (
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <Link to={'/restaurants/' + r.id + '?tab=backups'}>View data</Link>
+                      <Link to={'/restaurants/' + r.id + '?tab=reports'}>Analytics</Link>
+                    </div>
+                  )}
                   <Button variant="ghost" size="sm" onClick={() => choose(r.id)}>
                     Timeline
                   </Button>
@@ -172,25 +186,14 @@ export function RecoveryPanel({ rows, choose }: { rows: Health[]; choose: (id: s
   );
 }
 
-export function ExportSummary({
-  report,
-  busy,
-  retry,
-  save
-}: {
-  report: ExportReport;
-  busy: boolean;
-  retry: () => void;
-  save: () => void;
-}) {
+export function ExportSummary({ report, busy, retry, save }: { report: ExportReport; busy: boolean; retry: () => void; save: () => void }) {
   const { state, total, processed, issues, expiresAt } = report;
   return (
     <section className="recovery-panel" aria-live="polite">
       <h3>PDF export · {state}</h3>
       {state === 'Building' && <progress max={total || 1} value={processed} />}
       <p>
-        {total} requested · {processed - issues.length} PDF{processed - issues.length === 1 ? '' : 's'} · {issues.length}{' '}
-        exceptions
+        {total} requested · {processed - issues.length} PDF{processed - issues.length === 1 ? '' : 's'} · {issues.length} exceptions
       </p>
       {state === 'Ready' && (
         <>

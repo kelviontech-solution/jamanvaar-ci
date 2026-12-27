@@ -59,13 +59,13 @@ export function reportRows(snapshot: unknown) {
       data.sku,
       data.currentStock,
       data.unit,
-      data.status
+      data.status, null, data.phone, data.totalVisits, data.totalSpend, data.loyaltyPoints, data.lastVisitAt, data.rating, data.comments, data.description, data.amount, data.receivedAt
     ];
   });
   return csv([
-    ['Type', 'Record ID', 'Name', 'Category', 'Price', 'SKU', 'Stock', 'Unit', 'Status', 'Order total (paise)'],
+    ['Type', 'Record ID', 'Name', 'Category', 'Price', 'SKU', 'Stock', 'Unit', 'Status', 'Order total (paise)', 'Phone', 'Visits', 'Spend (Rs.)', 'Points', 'Last visit', 'Rating', 'Feedback', 'Issue', 'Payment (Rs.)', 'Received'],
     ...records,
-    ...rows(s?.syncedOrders).map((o) => ['ORDER', o.externalOrderId, '', '', '', '', '', '', o.status, o.totalAmount])
+    ...rows(s?.syncedOrders).map((o) => ['ORDER', o.externalOrderId, '', '', '', '', '', '', o.status, o.totalAmount, ...Array(10).fill('')])
   ]);
 }
 

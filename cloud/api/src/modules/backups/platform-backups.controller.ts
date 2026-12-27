@@ -107,6 +107,11 @@ export class PlatformBackupsFleetController {
     return this.backups.requestBackup(id, actor);
   }
 
+  @Get('health/:restaurantId')
+  forRestaurant(@Param('restaurantId') restaurantId:string) {
+    return this.backups.health(restaurantId);
+  }
+
   @Get('health')
   health() {
     return this.backups.health();
@@ -146,6 +151,14 @@ export class PlatformBackupsFleetController {
   compare(@Param('first') first: string, @Param('second') second: string, @CurrentPlatformUser() actor: PlatformUser) {
     assertCanDownloadBackups(actor);
     return this.backups.compare(first, second);
+  }
+
+  @Post(':id/records/:restaurantId')
+  records(@Param('id') id:string,@Param('restaurantId') restaurantId:string,@CurrentPlatformUser() actor:PlatformUser,
+    @Body('section') section:string,@Body('q') q:string,@Body('offset') offset:string,@Res({passthrough:true}) res:Response){
+    assertCanDownloadBackups(actor);
+    res.setHeader('Cache-Control','no-store');
+    return this.backups.viewSnapshot(id,restaurantId,actor.id,section,q,offset);
   }
 
   @Get(':id/report/:format')

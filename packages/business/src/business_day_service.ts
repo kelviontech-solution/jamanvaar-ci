@@ -208,6 +208,7 @@ CASH VARIANCE: Rs. ${closedDay.cashVariance}
     const closedOrderIds = new Set(BusinessDayRepository.getOrdersForBusinessDay(dayId).map(o => o.id));
     db.kots = db.kots.filter(k => !closedOrderIds.has(k.orderId) || (k.status !== 'SERVED' && k.status !== 'CANCELLED'));
 
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('jamanvaar:day-closed'));
     // 7. Dispatch Mesh Events
     lanMeshSync.broadcast('BUSINESS_DAY_CLOSED', {
       businessDayId: closedDay.id,

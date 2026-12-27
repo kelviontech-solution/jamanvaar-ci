@@ -75,17 +75,17 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       { name: 'scheduled-backups', description: 'Daily restaurant snapshot after local closing time', run: () => this.backups.snapshotStaleRestaurants() as unknown as Promise<Record<string, unknown>> },
       { name: 'scheduled-weekly-backups', description: 'Snapshot every active restaurant without a weekly-cadence backup in the last 7 days, kept for 90 days', run: () => this.backups.snapshotWeeklyRestaurants() as unknown as Promise<Record<string, unknown>> },
       { name:'backup-monthly',description:'Monthly cloud archive retained for 365 days',run:()=>this.backups.snapshotMonthlyRestaurants() },
-      { name:'backup-hourly',description:'Hourly recovery points retained for 48 hours',run:()=>this.backups.snapshotHourlyRestaurants() },
-      { name: 'backup-restore-test', description: 'Weekly rollback test of verified scheduled snapshots, up to three restaurants per run', run: () => this.backups.testDue() },
+      { name: 'backup-restore-test', description: 'Rollback test of each latest verified daily snapshot, up to three restaurants per run', run: () => this.backups.testDue() },
       { name: 'backup-integrity-check', description: 'Verify the SHA256 checksum of every UNVERIFIED backup (up to 50 per run) instead of leaving that to a manual click', run: () => this.backups.verifyDueBackups() as unknown as Promise<Record<string, unknown>> },
       { name: 'notifications', description: 'Announce what needs attention (expiring subscriptions, failed backups, overdue invoices, offline terminals…) to the team, once each', run: async () => this.notifications.scan(await this.backups.health().catch(()=>undefined)) as unknown as Promise<Record<string, unknown>> },
-      { name: 'backup-alert-email', description: 'Email the Platform Owner/Super Admins new backup problems found by the notifications job, at most once an hour', run: () => this.backupAlerts.sendDue() },
+      { name: 'backup-alert-email', description: 'Send critical backup alerts on detection and group ordinary warnings hourly', run: () => this.backupAlerts.sendDue() },
       // Last-resort safety net -- the fast 20s interval inside WhatsAppOutboundWebhookService
       // itself handles near-real-time retries; this only matters if that interval ever dies.
       { name: 'whatsapp-outbound-webhook-retry', description: 'Retry any WhatsApp connector outbound webhook deliveries still pending after backoff', run: () => this.whatsappOutbound.retryDue() },
       // Manual payout mode (Route pending): claims each restaurant's unpaid, unrefunded collections into a PENDING
       // payout batch. Creates no bank transfer — a Super Admin still has to pay it and record the UTR.
       { name: 'restaurant-payouts-eod', description: "Batch each restaurant's unclaimed collections into a payout for Super Admin to pay manually", run: () => this.payouts.runEodBatch() },
+      { name: 'backup-daily-email', description:'Daily backup summary after 8 AM IST and recovery confirmations',run:async()=>this.backupAlerts.summary(await this.backups.health()) },
       { name: 'weekly-digest', description: 'Email the Platform Owner/Super Admins a weekly summary (restaurants, MRR, sync and backup health) -- a no-op until 7 days have passed since the last send', run: () => this.digest.sendIfDue() },
       { name: 'restaurant-daily-digest', description: "Email each opted-in restaurant's owner a daily summary at their chosen local hour -- a no-op outside that hour or once already sent today", run: () => this.restaurantDigest.sendDueDigests() },
       { name: 'ticket-sla-escalation', description: 'Escalate any open ticket past its SLA deadline one priority tier (with a fresh deadline), or re-notify if already at URGENT', run: () => this.tickets.escalateOverdue() },

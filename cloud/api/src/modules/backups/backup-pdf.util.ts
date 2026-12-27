@@ -1,3 +1,4 @@
+import { crm } from './snapshot-view';
 import PDFDocument from 'pdfkit';
 
 export interface BackupPdfMeta {
@@ -32,32 +33,34 @@ function table(doc: PDFKit.PDFDocument, columns: Array<{ label: string; width: n
       doc.text(col.label, x, y + 2, { width: col.width - 4 });
       x += col.width;
     }
-    doc.moveDown(1.1);
+    doc.x = left; doc.y = y + 20;
   };
   drawHeader();
   doc.font('Helvetica').fontSize(8).fillColor(navy);
   let idx = 0;
   for (const row of rows) {
-    if (doc.y > 760) {
+    if (doc.y > 746) {
       doc.addPage();
       drawHeader();
       doc.font('Helvetica').fontSize(8).fillColor(navy);
     }
     const y = doc.y;
-    if (idx % 2 === 1) doc.rect(left, y - 2, 495, 15).fill('#F7F5F0').fillColor(navy);
+    const height = Math.min(40, Math.max(16,...columns.map((col,i)=>Math.ceil(doc.heightOfString(row[i] ?? '',{width:col.width-4}))+5)));
+    if (idx % 2 === 1) doc.rect(left, y - 2, 495, height).fill('#F7F5F0').fillColor(navy);
     let x = left + 4;
     for (let c = 0; c < columns.length; c++) {
-      doc.text(row[c] ?? '', x, y, { width: columns[c].width - 4, ellipsis: true });
+      doc.text(row[c] ?? '', x, y, { width: columns[c].width - 4, height:height-3, ellipsis: true });
       x += columns[c].width;
     }
-    doc.moveDown(0.95);
+    doc.x = left; doc.y = y + height;
     idx++;
   }
   doc.moveDown(0.6);
 }
 
 function sectionTitle(doc: PDFKit.PDFDocument, title: string, count: number) {
-  if (doc.y > 740) doc.addPage();
+  doc.x = 50;
+  if (doc.y > 695) doc.addPage();
   doc.moveDown(0.4);
   doc.font('Helvetica-Bold').fontSize(12).fillColor(navy).text(`${title} (${count})`);
   doc.strokeColor(saffron).lineWidth(1).moveTo(50, doc.y + 2).lineTo(545, doc.y + 2).stroke();
@@ -65,7 +68,7 @@ function sectionTitle(doc: PDFKit.PDFDocument, title: string, count: number) {
 }
 
 function emptyNote(doc: PDFKit.PDFDocument) {
-  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(muted).text('None recorded.');
+  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(muted).text('No records in this copy. Device sync completeness is unknown.');
   doc.moveDown(0.6);
 }
 
@@ -101,6 +104,12 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     );
     doc.moveDown(1);
 
+    if (!Array.isArray(snapshot.syncedEntities) && !Array.isArray(snapshot.syncedOrders)) {
+      doc.font('Helvetica-Bold').fontSize(13).fillColor(navy).text('Device or recovery file');
+      doc.font('Helvetica').fontSize(10).text('This file does not contain cloud report tables. Choose a daily, weekly or manual cloud snapshot for customers, menu and sales. Missing report tables do not mean the device had no records.');
+      doc.end();
+      return;
+    }
     const restaurant = (snapshot.restaurant ?? {}) as Record<string, unknown>;
     sectionTitle(doc, 'Restaurant Record', 1);
     doc.font('Helvetica').fontSize(9).fillColor(navy);
@@ -134,35 +143,37 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     else table(doc, [
       { label: 'Name', width: 150 }, { label: 'Type', width: 100 }, { label: 'Status', width: 90 }, { label: 'App Version', width: 80 }, { label: 'Last seen', width: 75 }
     ], devices.map((d) => [
-      String(d.name ?? 'Unnamed'), String(d.type ?? ''), String(d.status ?? ''), String(d.appVersion ?? '—'),
+      String(d.name ?? 'Unnamed'), String(d.type ?? ''), String(d.status ?? ''), String(d.appVersion ?? ' - '),
       d.lastSeenAt ? new Date(d.lastSeenAt as string).toLocaleDateString('en-IN') : 'Never'
     ]));
 
     const orders = Array.isArray(snapshot.syncedOrders) ? (snapshot.syncedOrders as Array<Record<string, unknown>>) : [];
-    const settledOrders = orders.filter((o) => !['CANCELLED', 'REFUNDED', 'DRAFT'].includes(String(o.status ?? '')));
+    const settledOrders = orders.filter((o) => ['PAID','SUCCESS'].includes(String(o.paymentStatus)) && !['CANCELLED', 'REFUNDED', 'DRAFT'].includes(String(o.status ?? '')));
     const totalRevenuePaise = settledOrders.reduce((sum, o) => sum + Number(o.totalAmount ?? 0), 0);
     const byOrderType = new Map<string, number>();
     for (const o of settledOrders) byOrderType.set(String(o.orderType ?? 'OTHER'), (byOrderType.get(String(o.orderType ?? 'OTHER')) ?? 0) + 1);
     sectionTitle(doc, 'Sales Summary', settledOrders.length);
     doc.font('Helvetica').fontSize(9).fillColor(navy);
-    doc.text(`Total revenue (settled orders): Rs. ${(totalRevenuePaise / 100).toFixed(2)}`);
-    doc.text(`Settled orders: ${settledOrders.length} of ${orders.length} total in this snapshot`);
+    doc.text(`Paid order value (before adjustments): Rs. ${(totalRevenuePaise / 100).toFixed(2)}`);
+    doc.text(`Paid orders: ${settledOrders.length} of ${orders.length} total in this snapshot`);
     if (byOrderType.size > 0) doc.text(`By order type: ${[...byOrderType.entries()].map(([type, count]) => `${type} (${count})`).join(', ')}`);
     doc.moveDown(0.8);
 
     const syncedEntitiesAll = Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [];
-    const customerEntities = syncedEntitiesAll.filter((e) => e.entityType === 'CUSTOMER');
-    sectionTitle(doc, 'Customers', customerEntities.length);
-    if (customerEntities.length === 0) emptyNote(doc);
-    else table(doc, [
-      { label: 'Name', width: 190 }, { label: 'Phone', width: 140 }, { label: 'Loyalty Points', width: 110 }, { label: 'Last Updated', width: 55 }
-    ], customerEntities.map((e) => {
-      const c = (e.payload ?? {}) as Record<string, unknown>;
-      return [
-        String(c.name ?? 'Valued Guest'), String(c.phone ?? ''), String(c.loyaltyPoints ?? 0),
-        c.updatedAt ? new Date(c.updatedAt as string).toLocaleDateString('en-IN') : '—'
-      ];
-    }));
+    for (const [key,title,labels,fields] of crm) {
+      const records = syncedEntitiesAll.filter(e=>e.entityType===key);
+      sectionTitle(doc,title,records.length);
+      if (!Array.isArray(snapshot.syncedEntities)) {
+        doc.font('Helvetica').fontSize(9).text('Synced records were not included in this backup.');
+      } else if (!records.length) emptyNote(doc);
+      else {
+        const columns=labels.split('|');
+        table(doc,columns.map(label=>({label,width:495/columns.length})),records.map(e=>{
+          const payload=(e.payload ?? {}) as Record<string,unknown>;
+          return fields.split(' ').map(field=>String(payload[field] ?? '-'));
+        }));
+      }
+    }
 
     const categoryEntities = syncedEntitiesAll.filter((e) => e.entityType === 'MENU_CATEGORY');
     const categoryNameById = new Map<string, string>();
@@ -176,7 +187,7 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       { label: 'Category', width: 280 }, { label: 'Active', width: 105 }, { label: 'Sort Order', width: 110 }
     ], categoryEntities.map((e) => {
       const c = (e.payload ?? {}) as Record<string, unknown>;
-      return [String(c.name ?? ''), c.isActive === false ? 'No' : 'Yes', String(c.sortOrder ?? '—')];
+      return [String(c.name ?? ''), c.isActive === false ? 'No' : 'Yes', String(c.sortOrder ?? ' - ')];
     }));
 
     const menuItemEntities = syncedEntitiesAll.filter((e) => e.entityType === 'MENU_ITEM');
@@ -187,8 +198,8 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     ], menuItemEntities.map((e) => {
       const d = (e.payload ?? {}) as Record<string, unknown>;
       return [
-        String(d.name ?? ''), categoryNameById.get(String(d.categoryId ?? '')) ?? '—',
-        d.price !== undefined ? Number(d.price).toFixed(2) : '—', String(d.sku ?? '—'),
+        String(d.name ?? ''), categoryNameById.get(String(d.categoryId ?? '')) ?? ' - ',
+        d.price !== undefined ? Number(d.price).toFixed(2) : ' - ', String(d.sku ?? ' - '),
         d.isAvailable === false ? 'No' : 'Yes'
       ];
     }));
@@ -202,8 +213,8 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     ], inventoryEntities.map((e) => {
       const i = (e.payload ?? {}) as Record<string, unknown>;
       return [
-        String(i.name ?? ''), String(i.category ?? '—'), String(i.currentStock ?? '—'), String(i.unit ?? '—'),
-        String(i.status ?? '—'), String(i.supplierName ?? '—')
+        String(i.name ?? ''), String(i.category ?? ' - '), String(i.currentStock ?? ' - '), String(i.unit ?? ' - '),
+        String(i.status ?? ' - '), String(i.supplierName ?? ' - ')
       ];
     }));
 
@@ -214,7 +225,7 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       { label: 'Plan', width: 220 }, { label: 'Status', width: 135 }, { label: 'Expires', width: 140 }
     ], subs.map((s) => {
       const plan = (s.plan ?? {}) as Record<string, unknown>;
-      return [String(plan.name ?? ''), String(s.status ?? ''), s.expiresAt ? new Date(s.expiresAt as string).toLocaleDateString('en-IN') : '—'];
+      return [String(plan.name ?? ''), String(s.status ?? ''), s.expiresAt ? new Date(s.expiresAt as string).toLocaleDateString('en-IN') : ' - '];
     }));
 
     const ents = Array.isArray(snapshot.applicationEntitlements) ? (snapshot.applicationEntitlements as Array<Record<string, unknown>>) : [];
@@ -227,7 +238,7 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     // Customers, menu categories/items and inventory each get their own readable section above;
     // this stays a catch-all for everything else still carried as a raw synced record (modifier
     // groups, tax groups, shifts, cash movements, payment transactions, staff transfers, ...).
-    const READABLE_ENTITY_TYPES = new Set(['CUSTOMER', 'MENU_CATEGORY', 'MENU_ITEM', 'INVENTORY_ITEM']);
+    const READABLE_ENTITY_TYPES = new Set([...crm.map(c=>c[0]), 'MENU_CATEGORY', 'MENU_ITEM', 'INVENTORY_ITEM']);
     const entities = syncedEntitiesAll.filter((e) => !READABLE_ENTITY_TYPES.has(String(e.entityType)));
     sectionTitle(doc, 'Other Synced Records', entities.length);
     if (entities.length === 0) emptyNote(doc);
@@ -242,10 +253,11 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       { label: 'Payment', width: 85 }, { label: 'Total (Rs.)', width: 95 }
     ], orders.map((o) => [
       String(o.externalOrderId ?? ''), String(o.orderType ?? ''), String(o.status ?? ''),
-      String(o.paymentStatus ?? '—'), (Number(o.totalAmount ?? 0) / 100).toFixed(2)
+      String(o.paymentStatus ?? ' - '), (Number(o.totalAmount ?? 0) / 100).toFixed(2)
     ]));
 
-    doc.font('Helvetica').fontSize(7.5).fillColor(muted).text('Generated by JAMANVAAR Platform — Super Admin Backups & Recovery', 50, 790, { width: 495, align: 'center' });
+    if(doc.y>765) doc.addPage();
+    doc.font('Helvetica').fontSize(7.5).fillColor(muted).text('Generated by JAMANVAAR Platform  -  Super Admin Backups & Recovery', 50, 773, { width: 495, align: 'center' });
 
     doc.end();
   });

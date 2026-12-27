@@ -1,0 +1,76 @@
+.db-overview {
+  background: var(--jv-surface, transparent);
+  border: 1px solid var(--jv-border-hover);
+  padding: clamp(14px, 2vw, 26px);
+  border-radius: 16px;
+  min-width: 0;
+}
+.db-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.db-row :is(h2, h3) {
+  margin: 0 auto 0 0;
+}
+.db-overview :is(button, input, select),
+.db-grid > div {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #94a3b866;
+  background: transparent;
+  padding: 10px 13px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+.db-overview :is(button, summary) {
+  cursor: pointer;
+}
+.db-overview button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.db-overview button:hover:not(:disabled) {
+  border-color: #0f766e;
+}
+.db-overview button[aria-pressed='true'] {
+  background: #0f766e;
+  color: white;
+}
+.db-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.db-grid button {
+  text-align: left;
+}
+.db-grid strong {
+  display: block;
+  font-size: 16px;
+  margin-top: 6px;
+}
+.db-grid button strong {
+  font-size: 22px;
+}
+.db-overview [role='alert'] {
+  border-left: 3px solid #d97706;
+  background: #d9770614;
+  padding: 12px;
+}
+.db-scroll {
+  overflow: auto;
+  max-height: 440px;
+}
+.db-scroll td {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 110px;
+}
+.db-scroll th {
+  position: sticky;
+  top: 0;
+}

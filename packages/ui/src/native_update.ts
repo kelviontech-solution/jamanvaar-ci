@@ -107,6 +107,8 @@ export async function installNativeUpdate(onProgress: (p: NativeUpdateProgress) 
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
       await persistBeforeInstall();
+      const { beforeTerminalUpdate } = await import('../../sync/src/hourly_recovery');
+      if(await beforeTerminalUpdate())await persistBeforeInstall();
       onProgress({ phase: 'installing', message: 'Opening the Android installer. Confirm the update to keep this app and its data.' });
       await installDownloaded();
       onProgress({ phase: 'done', message: 'Android installer opened. Confirm installation, then reopen the app to verify the version.' });
@@ -134,6 +136,8 @@ export async function installNativeUpdate(onProgress: (p: NativeUpdateProgress) 
         onProgress({ phase: 'downloading', message: `Downloading version ${update.version}…`, percent: total ? Math.min(100, Math.round(downloaded * 100 / total)) : undefined });
       }, { timeout: 120_000 });
       await persistBeforeInstall();
+      const { beforeTerminalUpdate } = await import('../../sync/src/hourly_recovery');
+      if(await beforeTerminalUpdate())await persistBeforeInstall();
       recordUpdateAttempt(update.version);
       onProgress({ phase: 'installing', message: 'Handing off to the signed Windows installer. The next launch will verify the installed version.', percent: 100 });
       // Windows install exits this process and restarts via the supported installer.

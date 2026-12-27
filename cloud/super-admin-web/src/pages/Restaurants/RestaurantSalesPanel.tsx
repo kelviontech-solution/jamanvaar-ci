@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, ApiError } from '../../api/client';
 import { Button, Card } from '../../components/ui';
@@ -8,7 +8,7 @@ interface Sales {
   note: string;
   hasData: boolean;
   period: { from: string; to: string };
-  totals: { orders: number; sales: number; averageOrder: number; openOrders: number; cancelledOrders: number };
+  totals: { grossSales:number; refunds:number; collections:number; netCollections:number; outstanding:number; orders: number; sales: number; averageOrder: number; openOrders: number; cancelledOrders: number };
   byDay: Array<{ date: string; orders: number; sales: number }>;
   byPaymentMethod: Array<{ method: string; orders: number; sales: number }>;
   byBranch: Array<{ branchId: string | null; branchName: string; orders: number; sales: number }>;
@@ -28,15 +28,18 @@ export function RestaurantSalesPanel({ restaurantId }: { restaurantId: string })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const seq = useRef(0);
   const load = useCallback(() => {
+    const request=++seq.current;
+    setData(null);
     setLoading(true);
     setError(null);
     const from = new Date(Date.now() - days * 86400_000).toISOString();
     api
       .get<Sales>(`/api/v1/platform/reports/restaurants/${restaurantId}/sales?from=${encodeURIComponent(from)}`)
-      .then(setData)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Failed to load sales'))
-      .finally(() => setLoading(false));
+      .then(result=>{if(request===seq.current)setData(result)})
+      .catch((e) => request===seq.current && setError(e instanceof ApiError ? e.message : 'Failed to load sales'))
+      .finally(() => {if(request===seq.current)setLoading(false)});
   }, [restaurantId, days]);
 
   useEffect(load, [load]);
@@ -79,7 +82,11 @@ export function RestaurantSalesPanel({ restaurantId }: { restaurantId: string })
       {data && data.hasData && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-            {tile('Sales', inr(data.totals.sales), `${data.totals.orders} paid orders`)}
+            {tile('Net sales', inr(data.totals.sales), `${data.totals.orders} paid orders`)}
+            {tile('Gross sales',inr(data.totals.grossSales),'Before refunds')}
+            {tile('Refunds',inr(data.totals.refunds))}
+            {tile('Net collections',inr(data.totals.netCollections),inr(data.totals.collections)+' received before refunds')}
+            {tile('Outstanding',inr(data.totals.outstanding),'Unpaid order balances')}
             {tile('Average order', inr(data.totals.averageOrder))}
             {tile('Open orders', String(data.totals.openOrders), 'not yet paid')}
             {tile('Cancelled', String(data.totals.cancelledOrders))}
@@ -88,6 +95,12 @@ export function RestaurantSalesPanel({ restaurantId }: { restaurantId: string })
           <div>
             <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--jv-text)', marginBottom: 8 }}>Sales by day</div>
             <DailyTrendChart rows={data.byDay} />
+            <details style={{marginTop:12}}>
+              <summary style={{cursor:'pointer'}}>Order volume by day</summary>
+              {data.byDay.map(d=><div key={d.date} style={{display:'grid',gridTemplateColumns:'100px 1fr 50px',gap:12,alignItems:'center',marginBlock:8}}>
+                {d.date}<meter style={{width:'100%',height:18}} value={d.orders} max={Math.max(1,...data.byDay.map(day=>day.orders))}/>{d.orders}
+              </div>)}
+            </details>
             {data.byDay.length > 0 && (
               <details style={{ marginTop: 10 }}>
                 <summary style={{ cursor: 'pointer', fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)' }}>

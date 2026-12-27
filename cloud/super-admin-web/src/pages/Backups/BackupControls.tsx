@@ -208,15 +208,7 @@ export function BackupControls({
               ))}
             </select>
           </label>
-          <label>
-            <input
-              type="checkbox"
-              disabled={!write || busy}
-              checked={schedule.hourly}
-              onChange={(e) => setEdit({ ...schedule, hourly: e.target.checked })}
-            />{' '}
-            Hourly / 48 hours
-          </label>
+          <p>Hourly copies stay on each supported device. Cloud copies run daily.</p>
           <label>
             <input
               type="checkbox"

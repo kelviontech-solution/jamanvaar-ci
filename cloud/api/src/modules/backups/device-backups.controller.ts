@@ -20,13 +20,17 @@ export class DeviceBackupsController {
   constructor(private readonly backups: BackupsService) {}
 
   @Post('status')
-  status(@Body('pending') pending: unknown, @Body('issue') issue: unknown, @CurrentDevice() device: Device) {
+  status(@Body('local') local:unknown,@Body('pending') pending: unknown, @Body('issue') issue: unknown, @CurrentDevice() device: Device) {
     if (!['POS', 'POS_ADMIN'].includes(device.type)) throw new ForbiddenException();
     if (typeof pending !== 'number' || !Number.isSafeInteger(pending) || pending < 0 || pending > 2147483647)
       throw new BadRequestException('Invalid pending count');
     if (issue != null && issue !== 'SIZE' && issue !== 'CAPTURE' && issue !== 'UPLOAD')
       throw new BadRequestException('Invalid backup issue');
-    return this.backups.deviceStatus(device, pending, issue as string | null | undefined);
+    const report=local as {saved?:number;closing?:number;issue:boolean}|undefined;
+    if(report!==undefined && (!report || typeof report.issue!=='boolean' ||
+      [report.saved,report.closing].some(t=>t!==undefined&&(!Number.isSafeInteger(t)||t<1||t>Date.now()+300000))))
+      throw new BadRequestException('Invalid device recovery report');
+    return this.backups.deviceStatus(device, pending, issue as string | null | undefined,report);
   }
 
   @Post()

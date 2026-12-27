@@ -37,3 +37,10 @@ describe('EC-15 backup encryption policy', () => {
     expect(JSON.stringify(service.describe())).not.toContain(secret);
   });
 });
+
+it('refuses to declare success when an off-site object differs after upload',async()=>{
+ const service=storage({NODE_ENV:'test',BACKUP_S3_BUCKET:'test',BACKUP_S3_ACCESS_KEY_ID:'fixture',BACKUP_S3_SECRET_ACCESS_KEY:'fixture'});
+ vi.spyOn(service as any,'getClient').mockReturnValue({send:vi.fn().mockResolvedValue({})});
+ vi.spyOn(service,'downloadRaw').mockResolvedValue(Buffer.from('wrong object'));
+ await expect(service.upload('fixture','{}')).rejects.toThrow(/read-back failed/);
+});

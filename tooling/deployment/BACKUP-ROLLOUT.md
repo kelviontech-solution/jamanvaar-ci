@@ -1,0 +1,12 @@
+# Restaurant backup rollout
+
+1. Back up the database and preserve the current recovery key separately. Use a clean API build to generate Prisma Client. Apply migration `20261227170000_device_local_recovery` through the normal `prisma migrate deploy` step before starting the updated API.
+2. Deploy the API, Super Admin, POS and POS Admin together. Old terminals can still run their old device upload schedules. Keep the scheduled jobs enabled. Check that only one scheduler runs for the fleet.
+3. Confirm the configured SMTP sender works and set PLATFORM_FRONTEND_URL to the HTTPS Super Admin base URL. Test delivery to a test mailbox first. The first scheduler scan after 08:00 India time sends the daily report. Critical notifications bypass the warning cooldown at the next scan.
+4. For off-site copies, provision a private S3-compatible bucket in an independent account or failure domain. Preserve BACKUP_ENCRYPTION_KEY_B64. Supply BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY through the deployment secret store. Configure BACKUP_S3_REGION, BACKUP_S3_ENDPOINT and BACKUP_S3_FORCE_PATH_STYLE as required by the provider.
+5. Before switching the API from disk to the bucket, migrate existing files using the deployment's db-backup.sh migrate-objects command and verify old encrypted copies in staging. Keep the original files until recovery is confirmed. Use BACKUP_KEEP_LOCAL_MIRROR=true and a persistent BACKUP_LOCAL_DIR with sufficient space to retain a second disk copy of new uploads. The API reads from S3 while configured. The mirror is for operator recovery.
+6. Test a new snapshot and a previous snapshot, compare CRM and order counts with the terminal, inspect the latest daily rollback test, and perform a separate isolated database restore test. Do not use production as the restore target.
+7. On one activated SQLite terminal, close a test business day and inspect local history. Confirm its device timestamp reaches Super Admin. Check the native updater saves a pre-install copy. Browser storage can be cleared or evicted and is not a substitute for independent storage.
+8. If deployment fails, roll back application builds together. Keep the nullable columns, existing copies and original key. Before reverting storage configuration, reconcile any new bucket-only copies.
+
+The whole-platform database backup remains independent of restaurant and terminal schedules.

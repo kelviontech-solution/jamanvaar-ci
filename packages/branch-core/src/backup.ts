@@ -120,7 +120,7 @@ export class BackupScheduler {
 
   runNow(): { file: string; bytes: number } | null {
     try {
-      const r = createBackup(this.store, this.opts.dir, this.opts.passphrase, { keep: this.opts.keep });
+      const r = createBackup(this.store, this.opts.dir, this.opts.passphrase, { keep: this.opts.keep ?? 48 });
       this.lastResult = { at: Date.now(), file: r.file };
       return r;
     } catch (e) {
@@ -131,7 +131,17 @@ export class BackupScheduler {
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => this.runNow(), this.opts.everyMs ?? 6 * 60 * 60_000);
+    const interval = this.opts.everyMs ?? 60 * 60_000;
+    const check = () => {
+      try {
+        const age = this.age();
+        if (age == null || age < 0 || age >= interval) this.runNow();
+      } catch (e) {
+        this.lastResult = { at: Date.now(), error: e instanceof Error ? e.message : String(e) };
+      }
+    };
+    check();
+    this.timer = setInterval(check, Math.min(interval, 60_000));
     this.timer.unref?.();
   }
 

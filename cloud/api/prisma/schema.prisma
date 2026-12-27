@@ -637,6 +637,9 @@ model Device {
   lastSyncAt      DateTime? // last time this device's local runtime successfully synced
   backupRequestedAt DateTime?
   backupCheckedAt DateTime?
+  lastLocalRecoveryAt DateTime?
+  lastClosingRecoveryAt DateTime?
+  localRecoveryIssue Boolean?
   backupPending Int?
   backupPendingSince DateTime?
   backupIssue String?

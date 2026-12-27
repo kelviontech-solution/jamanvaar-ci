@@ -81,12 +81,20 @@ describe('backup alert email', () => {
     await add('BACKUP_HEALTH', 'WARNING', 'first', t(1));
     await alerts.sendDue(t(5));
     expect(await alerts.sendDue(t(10))).toMatchObject({ sent: false, reason: 'nothing new' });
-    await add('BACKUP_FAILED', 'CRITICAL', 'second', t(20));
+    await add('BACKUP_HEALTH', 'WARNING', 'second', t(20));
     expect(await alerts.sendDue(t(30))).toMatchObject({ sent: false, waiting: 1 });
     expect(await alerts.sendDue(t(70))).toMatchObject({ sent: true, alerts: 1 });
     expect(mine()).toHaveLength(2);
     expect(mine()[1].html).toContain('second');
     expect(mine()[1].html).not.toContain('first');
+  });
+
+  it('sends a critical failure on detection even during the warning cooldown',async()=>{
+    await add('BACKUP_HEALTH','WARNING','delayed sync',t(1));
+    await alerts.sendDue(t(5));
+    await add('BACKUP_FAILED','CRITICAL','failed copy',t(15));
+    expect(await alerts.sendDue(t(20))).toMatchObject({sent:true,critical:1});
+    expect(mine()).toHaveLength(2);
   });
 
   it('tries again when the mail server was down', async () => {

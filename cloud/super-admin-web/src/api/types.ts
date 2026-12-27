@@ -363,12 +363,14 @@ export interface DeviceCommand {
 }
 
 export interface Backup {
+  sourceKind?: string | null;
+  encrypted?: boolean;
   id: string;
   restaurantId?: string;
   restaurantName?: string;
   restaurantCity?: string | null;
   method: 'MANUAL' | 'AUTOMATIC';
-  cadence?: 'DAILY' | 'WEEKLY' | null;
+  cadence?: 'HOURLY' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | null;
   status: 'COMPLETED' | 'FAILED';
   sizeBytes: number;
   verificationStatus?: 'UNVERIFIED' | 'VERIFIED' | 'CORRUPT';

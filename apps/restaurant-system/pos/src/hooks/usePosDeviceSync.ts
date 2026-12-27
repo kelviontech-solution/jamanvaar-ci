@@ -98,7 +98,7 @@ export function usePosDeviceSync(isDeviceActivated: boolean): void {
     }, 15000);
     // Not time-critical, and a full local snapshot is heavier than the other syncs here, so it
     // gets its own slow, independent cadence rather than riding the 15s tier.
-    const stopBackup=startTerminalBackup(deviceFetch,getPosDeviceId,5);
+    const stopBackup=startTerminalBackup(deviceFetch,getPosDeviceId);
 
     // Waking the terminal (screen unlocked, network back, tab visible again) catches up at once: no refresh needed.
     const stopResume = onAppResume(() => {

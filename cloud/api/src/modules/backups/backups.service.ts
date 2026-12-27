@@ -1,5 +1,6 @@
 import { defaults, policySchema, policyPrefix, retention, windows, type Policy } from './backup-schedule';
 import type { BackupCadence } from '@prisma/client';
+import { snapshotView } from './snapshot-view';
 import { csv, differences, reportRows, selectScope } from './backup-reports';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, promises as fs } from 'node:fs';
@@ -151,6 +152,9 @@ export class BackupsService implements OnApplicationBootstrap {
         .filter(([, v]) => Array.isArray(v))
         .map(([k, v]) => [k, (v as unknown[]).length])
     );
+    for(const type of ['CUSTOMER','INVENTORY_ITEM','MENU_ITEM','CUSTOMER_CREDIT_PAYMENT']){
+      counts[type]=data.syncedEntities.filter(e=>e.entityType===type).length;
+    }
     const snapshot = {
       version: 2,
       recoveryScope: 'OPERATIONAL_SNAPSHOT',
@@ -205,7 +209,18 @@ export class BackupsService implements OnApplicationBootstrap {
       };
     }
     try {
-      return { ok: true as const, raw, parsed: JSON.parse(this.storage.plainFromRaw(raw)) as unknown };
+      const parsed=JSON.parse(this.storage.plainFromRaw(raw));
+      if(parsed?.recoveryScope==='OPERATIONAL_SNAPSHOT' && parsed.counts){
+        for(const name of ['syncedEntities','syncedOrders','users','branches','devices','subscriptions']){
+          if(parsed.counts[name]!==undefined && (!Array.isArray(parsed[name]) || parsed[name].length!==parsed.counts[name]))
+            return {ok:false as const,note:'Backup record count mismatch in '+name};
+        }
+        for(const type of ['CUSTOMER','MENU_ITEM','INVENTORY_ITEM','CUSTOMER_CREDIT_PAYMENT']){
+          if(parsed.counts[type]!==undefined && parsed.syncedEntities?.filter((row:{entityType:string})=>row.entityType===type).length!==parsed.counts[type])
+            return {ok:false as const,note:'Backup record count mismatch in '+type};
+        }
+      }
+      return { ok: true as const, raw, parsed:parsed as unknown };
     } catch {
       return {
         ok: false as const,
@@ -661,6 +676,15 @@ export class BackupsService implements OnApplicationBootstrap {
     return { ...checked, backup };
   }
 
+  async viewSnapshot(id: string, restaurantId: string, actorId: string, section?: string, q?: string, offset?: string) {
+    const { parsed, backup } = await this.checkedSnapshot(id);
+    if (backup.restaurantId !== restaurantId) throw new NotFoundException('Snapshot not found');
+    if (!this.restorePlan(parsed).restorableInCloud) throw new BadRequestException('Choose a cloud snapshot to browse records.');
+    const view = snapshotView(parsed, String(section || ''), String(q || '').slice(0,120), Math.max(0, Math.trunc(Number(offset) || 0)));
+    await this.audit.log({actorType:'PLATFORM',actorId,restaurantId,category:'BACKUP',action:'BACKUP_RECORDS_VIEWED',details:{id,section:view.key}});
+    return view;
+  }
+
   async report(id: string, format: string, actorId: string) {
     const { raw, parsed, backup } = await this.checkedSnapshot(id);
     if (format === 'encrypted') {
@@ -691,13 +715,15 @@ export class BackupsService implements OnApplicationBootstrap {
     return a.backup.createdAt <= b.backup.createdAt ? differences(a.parsed, b.parsed) : differences(b.parsed, a.parsed);
   }
 
-  async health() {
+  async health(restaurantId?: string) {
+    const { offsite } = this.storage.describe();
     const policies = await this.policies();
     const day = 86400000,
       now = Date.now();
     const [fleet, tests, deletions, counts] = await this.prisma.runAsPlatform(async (tx) =>
       Promise.all([
         tx.restaurant.findMany({
+          where: restaurantId ? {id: restaurantId} : {},
           orderBy: { name: 'asc' },
           select: {
             id: true,
@@ -715,6 +741,9 @@ export class BackupsService implements OnApplicationBootstrap {
                 lastSeenAt: true,
                 lastSyncAt: true,
                 lastBackupAt: true,
+                lastLocalRecoveryAt:true,
+                lastClosingRecoveryAt:true,
+                localRecoveryIssue:true,
                 backupRequestedAt: true,
                 backupPending: true,
                 backupPendingSince: true,
@@ -746,7 +775,7 @@ export class BackupsService implements OnApplicationBootstrap {
           }
         }),
         tx.auditLog.findMany({
-          where: {
+          where: { restaurantId,
             action: { in: ['BACKUP_RESTORE_TEST_FAILED', 'BACKUP_RESTORE_TEST_PASSED'] },
             createdAt: { gte: new Date(now - 90 * day) }
           },
@@ -754,7 +783,7 @@ export class BackupsService implements OnApplicationBootstrap {
           select: { restaurantId: true, action: true, createdAt: true, details: true }
         }),
         tx.auditLog.findMany({
-          where: { action: 'RESTAURANT_DELETED' },
+          where: { restaurantId, action: 'RESTAURANT_DELETED' },
           distinct: ['restaurantId'],
           orderBy: { createdAt: 'desc' },
           select: { restaurantId: true, actorId: true, details: true }
@@ -764,6 +793,7 @@ export class BackupsService implements OnApplicationBootstrap {
           SELECT "restaurantId", details->>'backupId' AS "backupId", details->'cloudCounts' AS counts,
             row_number() OVER(PARTITION BY "restaurantId" ORDER BY "createdAt" DESC) AS rank
           FROM "AuditLog" WHERE action='BACKUP_CREATED' AND details->>'cloudCounts' IS NOT NULL
+          ${restaurantId ? Prisma.sql`AND "restaurantId" = ${restaurantId}` : Prisma.empty}
           AND "createdAt">NOW()-INTERVAL '90 days'
         ) recent WHERE rank<=2 ORDER BY rank`)
       ])
@@ -794,6 +824,9 @@ export class BackupsService implements OnApplicationBootstrap {
         )
       )
         alerts.push('Device backup failed');
+      if(active && r.devices.some(d=>d.localRecoveryIssue))alerts.push('Local recovery unavailable');
+      if(active && r.devices.some(d=>d.lastLocalRecoveryAt && now-d.lastLocalRecoveryAt.getTime()>2*3600000 && d.backupCheckedAt && now-d.backupCheckedAt.getTime()<1800000))
+        alerts.push('Local recovery overdue');
       if (
         active &&
         r.devices.some((d) => d.backupPending && d.backupPendingSince && now - d.backupPendingSince.getTime() > 1800000)
@@ -803,9 +836,9 @@ export class BackupsService implements OnApplicationBootstrap {
         alerts.push('Device request overdue');
       const [current, previous] = counts.filter((c) => c.restaurantId === r.id);
       if (current && previous) {
-        for (const field of ['syncedEntities', 'syncedOrders', 'users']) {
-          if (previous.counts[field] >= 10 && current.counts[field] < previous.counts[field] * 0.7)
-            alerts.push(field + ' fell from ' + previous.counts[field] + ' to ' + current.counts[field]);
+        for (const field of ['syncedEntities', 'syncedOrders', 'users','CUSTOMER','MENU_ITEM','INVENTORY_ITEM','CUSTOMER_CREDIT_PAYMENT']) {
+          if (previous.counts[field] > 0 && (current.counts[field] === 0 || (previous.counts[field] >= 10 && current.counts[field] < previous.counts[field] * 0.7)))
+            alerts.push(field.replace(/_/g,' ').toLowerCase() + ' fell from ' + previous.counts[field] + ' to ' + current.counts[field]);
         }
       }
       if (backups[0]?.status === 'FAILED') alerts.push('Snapshot failed');
@@ -828,6 +861,7 @@ export class BackupsService implements OnApplicationBootstrap {
         policy,
         defaultPolicy: policies.get('default'),
         custom: policies.custom(r.id),
+        offsite,
         weekly: week?.createdAt,
         weeklyVerified: week?.verificationStatus === 'VERIFIED',
         weeklyNext: active ? periods.WEEKLY.next : null,
@@ -866,7 +900,7 @@ export class BackupsService implements OnApplicationBootstrap {
       ) latest WHERE r."deletedAt" IS NULL AND r.status='ACTIVE' AND latest."verificationStatus"='VERIFIED'
       AND NOT EXISTS (SELECT 1 FROM "AuditLog" a WHERE a."restaurantId"=r.id
         AND a.action IN ('BACKUP_RESTORE_TEST_PASSED','BACKUP_RESTORE_TEST_FAILED')
-        AND a."createdAt">NOW()-INTERVAL '7 days')
+        AND a.details->>'backupId'=latest.id)
       ORDER BY r.id LIMIT 3`)
     );
     let failed = 0;
@@ -999,7 +1033,12 @@ export class BackupsService implements OnApplicationBootstrap {
     const expired = await this.prisma.runAsPlatform((tx) =>
       tx.$queryRaw<Array<{ id: string; storageKey: string }>>(Prisma.sql`
         SELECT id, "storageKey" FROM "Backup" b
-        WHERE NOT (b.status='COMPLETED' AND b."deviceId" IS NOT NULL AND NOT EXISTS
+        WHERE NOT (b.status='COMPLETED' AND b."deviceId" IS NULL AND b."verificationStatus"='VERIFIED'
+          AND b.cadence IN ('DAILY','WEEKLY','MONTHLY') AND NOT EXISTS (SELECT 1 FROM "Backup" newer
+          WHERE newer."restaurantId"=b."restaurantId" AND newer.cadence=b.cadence AND newer."deviceId" IS NULL
+          AND newer.status='COMPLETED' AND newer."verificationStatus"='VERIFIED' AND newer."createdAt">b."createdAt")
+          AND EXISTS (SELECT 1 FROM "Restaurant" r WHERE r.id=b."restaurantId" AND r."deletedAt" IS NULL))
+        AND NOT (b.status='COMPLETED' AND b."deviceId" IS NOT NULL AND NOT EXISTS
           (SELECT 1 FROM "Backup" newer WHERE newer."deviceId"=b."deviceId" AND newer.status='COMPLETED' AND newer."verificationStatus"='VERIFIED' AND newer."createdAt">b."createdAt"))
         AND "createdAt" < ${ts(new Date())} - ("retentionDays" * INTERVAL '1 day')
         LIMIT 500`)
@@ -1129,7 +1168,7 @@ export class BackupsService implements OnApplicationBootstrap {
     return this.sweep('HOURLY');
   }
 
-  async deviceStatus(device: Device, pending: number, issue?: string | null) {
+  async deviceStatus(device: Device, pending: number, issue?: string | null, local?:{saved?:number;closing?:number;issue:boolean}) {
     const policy = (await this.policies(device.restaurantId)).get(device.restaurantId);
     const rid = device.restaurantId;
     return this.prisma.runAsTenant(rid, async (tx) => {
@@ -1144,6 +1183,11 @@ export class BackupsService implements OnApplicationBootstrap {
       const info = await tx.device.update({
         where: { id: device.id, restaurantId: rid },
         data: {
+          ...(local?{
+            lastLocalRecoveryAt:local.saved?new Date(local.saved):null,
+            lastClosingRecoveryAt:local.closing?new Date(local.closing):null,
+            localRecoveryIssue:local.issue
+          }:{}),
           backupCheckedAt: checkedAt,
           backupPending: pending,
           backupPendingSince: pending ? undefined : null,

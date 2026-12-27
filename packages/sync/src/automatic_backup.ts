@@ -49,23 +49,15 @@ interface Options {
   device: () => string | null;
   scope: () => string;
   pending: () => number;
+  local?: () => {saved?:number;closing?:number;issue:boolean}|undefined;
   snapshot: () => Promise<unknown>;
-  minutes: number;
   fetch: (path: string, options: RequestInit) => Promise<Response>;
 }
 const path = '/api/v1/devices/me/backups';
-export async function fingerprint(text: string) {
-  if (!globalThis.crypto?.subtle) return '';
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
-}
 type Checkpoint = {
   force?: boolean;
   issue?: 'SIZE' | 'CAPTURE' | 'UPLOAD' | null;
   status?: BackupStatus;
-  digest?: string;
-  id?: string;
-  retry?: boolean;
   checked?: number;
 };
 function read(key: string): Checkpoint {
@@ -79,7 +71,7 @@ function write(key: string, state: Checkpoint) {
   try {
     localStorage.setItem(key, JSON.stringify(state));
   } catch {
-    /* An unavailable cache only disables deduplication. */
+    /* Manual retry intent cannot survive a restart without storage. */
   }
 }
 
@@ -137,33 +129,22 @@ export function startAutomaticBackup(opts: Options) {
       if (view.pending !== pending) publish({ ...view, pending });
       if (force) queued = false;
       if (navigator.onLine === false) throw new Error('offline');
-      const status: BackupStatus = await post(path + '/status', JSON.stringify({ pending, issue: checkpoint.issue }));
+      const status: BackupStatus = await post(path + '/status', JSON.stringify({ pending, issue: checkpoint.issue, local:opts.local?.() }));
       if (!current()) return;
       if (status.deviceId !== id) throw new Error('identity');
       publish({ ...view, status, pending });
-      const next = (checkpoint.checked || 0) + opts.minutes * 60000;
-      const fresh =
-        !!status.device &&
-        Date.now() - Date.parse(status.device.createdAt) < 86400000 &&
-        status.device.verificationStatus !== 'CORRUPT';
+      // The server timestamp survives restarts, cache clearing and offline periods.
+      const last = Date.parse(status.device?.createdAt ?? '');
+      const due = last + 86400000;
       const saved = (checked: number) => {
         failures = 0;
-        publish({ phase: 'saved', status, pending, checked, nextCheck: checked + opts.minutes * 60000 });
+        publish({ phase: 'saved', status, pending, checked, nextCheck: Date.parse(status.device!.createdAt) + 86400000 });
       };
-      if (
-        !force &&
-        !status.requested &&
-        !checkpoint.retry &&
-        fresh &&
-        checkpoint.checked &&
-        Date.now() < next &&
-        checkpoint.checked <= Date.now()
-      ) {
-        saved(checkpoint.checked);
-        delay = Math.min(delay, next - Date.now());
+      if (!force && !status.requested && status.device?.verificationStatus !== 'CORRUPT' && Date.now() < due) {
+        saved(Date.now());
+        delay = Math.min(delay, due - Date.now());
         return;
       }
-      write(key, { ...checkpoint, force: force || queued, retry: true });
       stage = 'capture';
       const data = await opts.snapshot();
       if (!current()) return;
@@ -172,39 +153,27 @@ export function startAutomaticBackup(opts: Options) {
         delay = 30000;
         return;
       }
-      const text = JSON.stringify(data);
-      const digest = await fingerprint(text);
+      stage = 'upload';
+      publish({ phase: 'uploading', status, pending });
+      const copy = await post(path, JSON.stringify({ data, requested: status.requested }));
       if (!current()) return;
       if (
-        force ||
-        status.requested ||
-        !fresh ||
-        !digest ||
-        digest !== checkpoint.digest ||
-        checkpoint.id !== status.device?.createdAt
-      ) {
-        stage = 'upload';
-        publish({ phase: 'uploading', status, pending });
-        const copy = await post(path, JSON.stringify({ data, requested: status.requested }));
-        if (!current()) return;
-        if (
-          !copy?.id ||
-          !Number.isFinite(Date.parse(copy.createdAt)) ||
-          copy.status !== 'COMPLETED' ||
-          copy.verificationStatus === 'CORRUPT'
-        )
-          throw new Error('unconfirmed');
-        status.device = { createdAt: copy.createdAt, verificationStatus: copy.verificationStatus, sourceKind: copy.sourceKind };
-        status.requested = null;
-      }
+        !copy?.id ||
+        !Number.isFinite(Date.parse(copy.createdAt)) ||
+        copy.status !== 'COMPLETED' ||
+        copy.verificationStatus === 'CORRUPT'
+      )
+        throw new Error('unconfirmed');
+      status.device = { createdAt: copy.createdAt, verificationStatus: copy.verificationStatus, sourceKind: copy.sourceKind };
+      status.requested = null;
       const checked = Date.now();
-      write(key, { status, digest, id: status.device?.createdAt, checked, force: queued, retry: false, issue: null });
+      write(key, { status, checked, force: queued, issue: null });
       saved(checked);
     } catch (error) {
       if (!current()) return;
       const code = error instanceof Error ? error.message : '';
       if (stage !== 'status') checkpoint.issue = code === '413' ? 'SIZE' : stage === 'capture' ? 'CAPTURE' : 'UPLOAD';
-      write(key, { ...checkpoint, force: force || queued, retry: true });
+      write(key, { ...checkpoint, force: force || queued });
       delay = Math.min(300000, 15000 * 2 ** Math.min(5, failures++));
       publish({
         ...view,

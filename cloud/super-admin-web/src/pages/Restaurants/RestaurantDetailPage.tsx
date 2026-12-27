@@ -4,6 +4,7 @@ import { BranchAccessWorkspace } from '../Branches/BranchAccessWorkspace';
 import { RESTAURANT_ADMIN_URL, KIOSK_ADMIN_URL } from '../../lib/appUrls';
 import { RefreshButton } from '../../components/RefreshButton';
 import { CopyButton } from '../../components/CopyButton';
+import { DataBackup } from './DataBackup';
 import { RestaurantSalesPanel } from './RestaurantSalesPanel';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -166,10 +167,10 @@ const TABS: Array<{ key: Tab; label: string; icon: React.ComponentType<{ classNa
   { key: 'devices', label: 'Devices & Keys', icon: Laptop2 },
   { key: 'billing', label: 'Billing & Invoices', icon: Receipt },
   { key: 'payments', label: 'Payments', icon: Wallet },
-  { key: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
   { key: 'activity', label: 'Audit Logs', icon: FileText },
   { key: 'support', label: 'Support & Diagnostics', icon: LifeBuoy },
-  { key: 'backups', label: 'Backup & Recovery', icon: Database },
+  { key: 'backups', label: 'Data Backup', icon: Database },
+  { key: 'reports', label: 'Sales & Analytics', icon: BarChart3 },
   { key: 'menu', label: 'Menu', icon: Utensils }
 ];
 
@@ -246,6 +247,11 @@ function paymentStatusTone(status: PlatformPayment['status']): 'success' | 'warn
 }
 
 export function RestaurantDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  return <RestaurantWorkspace key={id} />;
+}
+
+function RestaurantWorkspace() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -330,7 +336,7 @@ export function RestaurantDetailPage() {
   };
   const [backups, setBackups] = useState<Backup[] | null>(null);
   // B2-052: a 403 (Finance has no Backup & Recovery access) was silently swallowed into an empty
-  // array, rendering as "Multi-Tenant Cloud Backup Snapshots (0) ... No backups recorded" - a
+  // array, rendering as "Backup history (0) ... No backups recorded" - a
   // refusal that looks exactly like a restaurant that genuinely has zero backups, for a role that
   // is allowed to see this page but not this data. Same honest-error pattern already used for
   // Support & Diagnostics (`diagnosticsError` above) - the actual server message, not a fake zero.
@@ -1043,7 +1049,7 @@ export function RestaurantDetailPage() {
       {/* Existing advanced controls remain available for permissioned operators. */}
       <div className="tabs" style={{ marginBottom: 20 }}>
         {accessEntry&&<button className={`tab-btn${accessActive?' active':''}`} onClick={()=>setTab(accessEntry.key)}>Products & access</button>}
-        {visibleTabs.filter(t=>['overview','branches','devices','owner','handover','support'].includes(t.key)).map((t) => {
+        {visibleTabs.filter(t=>['overview','branches','devices','owner','handover','support','backups','reports'].includes(t.key)).map((t) => {
           const IconComponent = t.icon;
           return (
             <button
@@ -1058,9 +1064,9 @@ export function RestaurantDetailPage() {
           );
         })}
       </div>
-      <details open={!['overview','branches','devices','owner','handover','support',...accessTabs].includes(tab) || undefined} style={{marginBottom:20}}>
+      <details open={!['overview','branches','devices','owner','handover','support','backups','reports',...accessTabs].includes(tab) || undefined} style={{marginBottom:20}}>
         <summary style={{cursor:'pointer',padding:'12px 0',fontWeight:600}}>Advanced configuration, finance & history</summary>
-        <div className="tabs" style={{marginTop:10,flexWrap:'wrap'}}>{visibleTabs.filter(t=>!['overview','branches','devices','owner','handover','support',...accessTabs].includes(t.key)).map(t=><button key={t.key} className={`tab-btn${tab===t.key?' active':''}`} onClick={()=>setTab(t.key)}>{t.label}</button>)}</div>
+        <div className="tabs" style={{marginTop:10,flexWrap:'wrap'}}>{visibleTabs.filter(t=>!['overview','branches','devices','owner','handover','support','backups','reports',...accessTabs].includes(t.key)).map(t=><button key={t.key} className={`tab-btn${tab===t.key?' active':''}`} onClick={()=>setTab(t.key)}>{t.label}</button>)}</div>
       </details>
 
       {accessActive&&<section className="access-workspace" aria-label="Products and access workspace"><h2>Products & access</h2><p>Purchased plans apply restaurant-wide. Branch access can restrict those rights; it cannot add an unpurchased product.</p><nav className="workflow-actions" aria-label="Access sections">{visibleTabs.filter(t=>accessTabs.includes(t.key)).map(t=><button key={t.key} className={`btn ${tab===t.key?'btn-primary':'btn-ghost'}`} onClick={()=>setTab(t.key)}>{({applications:'Products',subscription:'Purchased plans',plan:'Usage & limits',entitlements:'Included features','branch-access':'Branch access'} as Record<string,string>)[t.key]}</button>)}</nav></section>}
@@ -2594,14 +2600,13 @@ export function RestaurantDetailPage() {
       {/* TAB 12: BACKUP & RECOVERY */}
       {tab === 'backups' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {id && backups && !backupsError && <DataBackup key={id} id={id} backups={backups} write={canWriteOps}/>}
           <Card>
             <div className="detail-card-title" style={{ padding: '18px 22px 0' }}>
               <div>
-                <span>Multi-Tenant Cloud Backup Snapshots {backupsError ? '' : `(${backups?.length ?? 0})`}</span>
+                <span>Backup history {backupsError ? '' : `(${backups?.length ?? 0})`}</span>
                 <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--jv-text-muted)' }}>
-                  Isolated point-in-time database snapshots with cryptographic SHA-256 verification. A Daily
-                  and a Weekly snapshot are taken automatically for every active restaurant (kept 30 and 90
-                  days) — download any one as a full, readable PDF (customers/CRM, orders, staff, menu) below.
+                  Daily copies are kept for 30 days and weekly copies for 90 days. Open a cloud copy to check which records reached the server before it was saved.
                 </p>
               </div>
               {!backupsError && (
@@ -2611,7 +2616,7 @@ export function RestaurantDetailPage() {
                   disabled={triggeringBackup || !canWriteOps}
                 >
                   <HardDrive className={`w-4 h-4 mr-1 ${triggeringBackup ? 'animate-spin' : ''}`} />
-                  <span>{triggeringBackup ? 'Triggering…' : 'Trigger Cloud Backup'}</span>
+                  <span>{triggeringBackup ? 'Triggering…' : 'Back up now'}</span>
                 </Button>
               )}
             </div>
@@ -2626,7 +2631,7 @@ export function RestaurantDetailPage() {
             ) : backups.length === 0 ? (
               <EmptyState
                 title="No backups recorded yet"
-                description="Click Trigger Cloud Backup above to generate an immediate encrypted snapshot of this tenant's orders, menu, and configuration."
+                description="Click Back up now above to generate an immediate encrypted snapshot of this tenant's orders, menu, and configuration."
               />
             ) : (
               <table className="data-table">
@@ -2652,7 +2657,7 @@ export function RestaurantDetailPage() {
                           <div style={{ fontWeight: 700 }}>{new Date(b.createdAt).toLocaleString('en-IN')}</div>
                           <div className="mono muted" style={{ fontSize: 11 }}>{b.id}</div>
                         </td>
-                        <td><Badge tone="neutral">{b.method}</Badge></td>
+                        <td><Badge tone="neutral">{b.device?.type || (b.sourceKind==='CLOUD'?'Cloud':b.sourceKind||b.method)}</Badge><div className="muted">{b.method}</div></td>
                         <td>{b.cadence ? <Badge tone={b.cadence === 'WEEKLY' ? 'warning' : 'neutral'}>{b.cadence}</Badge> : <span className="muted">—</span>}</td>
                         <td>{(b.sizeBytes / 1024).toFixed(1)} KB</td>
                         <td>
@@ -2685,7 +2690,7 @@ export function RestaurantDetailPage() {
                               disabled={isRestoring}
                             >
                               <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                              <span>{isRestoring ? 'Previewing…' : 'Staging Preview'}</span>
+                              <span>{isRestoring ? 'Previewing…' : 'Preview restore'}</span>
                             </Button>
                             <Button
                               size="sm"

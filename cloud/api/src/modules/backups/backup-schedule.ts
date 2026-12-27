@@ -5,12 +5,12 @@ export const policySchema = z
   .object({
     hour: z.number().int().min(0).max(23),
     weekday: z.number().int().min(0).max(6),
-    hourly: z.boolean(),
+    hourly: z.boolean().transform(() => false), // Ignore legacy hourly cloud overrides.
     monthly: z.boolean()
   })
   .strict();
 export type Policy = z.infer<typeof policySchema>;
-export const defaults: Policy = { hour: 3, weekday: 0, hourly: true, monthly: true };
+export const defaults: Policy = { hour: 3, weekday: 0, hourly: false, monthly: true };
 export const retention = { HOURLY: 2, DAILY: 30, WEEKLY: 90, MONTHLY: 365 };
 export const policyPrefix = 'backup.schedule.';
 const hour = 3600000,

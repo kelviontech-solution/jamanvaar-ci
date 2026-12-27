@@ -12,7 +12,6 @@ describe('automatic terminal backup', () => {
     stop = startAutomaticBackup({
       device: () => 'device1',
       scope: () => 'restaurant1',
-      minutes: 5,
       pending: () => 2,
       snapshot: async () => ({ name: 'private record' }),
       fetch: async (path, init) => {
@@ -39,6 +38,16 @@ describe('automatic terminal backup', () => {
   afterEach(() => {
     stop();
     vi.unstubAllGlobals();
+  });
+  it('waits 24 hours after the confirmed upload even with an empty local cache', async () => {
+    saved = { createdAt: new Date(Date.now() - 23 * 3600000).toISOString() };
+    start();
+    await vi.waitFor(() => expect(readProtection().phase).toBe('saved'));
+    expect(count).toBe(0);
+    stop();
+    saved = { createdAt: new Date(Date.now() - 24 * 3600000).toISOString() };
+    start();
+    await vi.waitFor(() => expect(count).toBe(1));
   });
   it('does not claim success on HTTP errors and retries after restart', async () => {
     fail = true;
