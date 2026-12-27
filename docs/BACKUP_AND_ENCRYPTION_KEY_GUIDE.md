@@ -1,124 +1,283 @@
-# Backups and the encryption key: owner's guide
+# Backups and the encryption key: the complete guide
 
-This guide explains what is backed up, what the encryption key does, and what to do when something goes wrong. The key itself is not written here, and must never be written in any file in this project.
+Which backup is which, how the automatic ones work, and what to do when something goes wrong. The key itself is not written here. Never write it in any file in this project.
 
-## The key in one minute
+Commands marked **PowerShell** run on your PC. Commands marked **server** run after you type `ssh om`.
 
-- Every backup is locked before it is saved. The key is the only thing that opens it.
-- It is one line of 44 letters and symbols. Its name on the server is `BACKUP_ENCRYPTION_KEY_B64`, in the file `~/kiosk/.env`.
-- It is not a login. Nobody can enter the server or Super Admin with it.
-- There is one key. The same key opens every backup, old and new.
+## Short answers
+
+- **How many keys are there? One.** The same key opens the copies on your laptop and the backups on the server.
+- **Do backups happen by themselves? On the server, yes.** Every hour and every night.
+- **Do the copies on your laptop update by themselves? No.** You copy them by hand.
+- **Is there a copy anywhere else? No.** A cloud copy is not set up yet. If the server is lost, you have only what is on your laptop.
+
+## Which backup is which
+
+| Backup | Where it is | What is inside | When (India time) | Kept |
+| --- | --- | --- | --- | --- |
+| Hourly database | Server, `~/backups/db/hourly` | Everything except kiosk welcome videos | Every hour at :42 | 48 hours |
+| Daily database | Server, `~/backups/db/daily` | Everything | 3:10 am | 30 days |
+| Server settings | Server, `~/backups/db/daily` (`config-...`) | `.env` with every password, web server and Docker settings | 3:10 am | 30 days |
+| Laptop copies | `C:\Users\Mihir Darji\JAMANVAAR-offsite-backups` | Whatever you copied | When you copy | Until you delete |
+| One restaurant | Server, shown in Super Admin | That restaurant's orders, menu, tables, settings | Hourly, daily, weekly, monthly | 48 hours, 30 days, 90 days, 1 year |
+| POS and Restaurant Admin computers | On each computer, with copies sent to the server | That computer's own data | Every 5 or 15 minutes after a change, and at shift and day close | About 2 days |
+
+Restaurant backups do **not** contain logins, billing, customer points or stock balances. Only the database backups contain everything.
+
+## How the automatic backups work
+
+The server has a timer (called cron) that runs one script, `~/kiosk-backup/db-backup.sh`.
+
+1. It reads the whole database. It never changes it, and nobody is interrupted.
+2. It locks the copy with your key as it writes it.
+3. It opens the new file again and checks that the tables are inside.
+4. It deletes files older than the "Kept" time. The newest one is always kept.
+5. If anything fails, it emails the Platform Owner with the subject **JAMANVAAR: database backup problem**.
+
+Every Monday at 4:00 am it restores the newest backup into a temporary database and checks it.
+
+It will not write a backup when less than 4 GB of disk is free. It emails you instead.
+
+**No email does not prove all is well.** If the whole server or its timer stops, nothing can send one. Look once a week (**PowerShell**):
+
+```powershell
+ssh om "tail -5 ~/backups/db/backup.log"
+```
+
+You want a recent line that says `OK`. The times in the log are UTC: add 5 hours 30 minutes. `off-site: NO` means no cloud copy.
+
+## The key
+
+It is one line of 44 characters, stored on the server in `~/kiosk/.env` as `BACKUP_ENCRYPTION_KEY_B64`. It is not a login. It only opens backups.
+
+### Save it (do this first)
+
+**PowerShell:**
+
+```powershell
+ssh om "sed -n 's/^BACKUP_ENCRYPTION_KEY_B64=//p' ~/kiosk/.env" | Set-Clipboard
+```
+
+This copies the existing key to your clipboard. It does not make a new key and changes nothing on the server.
+
+1. Paste it into a password manager.
+2. Keep a second copy elsewhere, for example printed and locked away.
+3. Do not send it by chat or email. Do not save it in the backup folder.
+4. Copy some other text so the key leaves the clipboard. If Windows clipboard history is on (Win+V), delete it there too.
 
 | If this happens | Result |
 | --- | --- |
-| The server dies and you have the key and a backup file | You can bring everything back |
-| The server dies and you do not have the key | No backup can be opened, by anyone |
-| Someone steals only the key | They still need a backup file. Plan a new key |
-| Someone steals a backup file and the key | They can read customer data and all server passwords. Change the key and the passwords |
+| Server dies, you have the key and a backup file | You can bring everything back |
+| Server dies and you do not have the key | No backup can be opened, by anyone |
+| Someone gets a backup file and the key | They can read customer data and all server passwords |
 
-**Never edit or replace the key in `.env` yourself.** Backups made with the old key can only be opened with the old key.
+**Never edit the key in `.env`.** Old backups open only with the old key.
 
-## Save the key (do this first)
+## The copies on your laptop
 
-1. Open PowerShell on your PC and run:
+The folder `C:\Users\Mihir Darji\JAMANVAAR-offsite-backups` holds:
 
-   ```powershell
-   ssh om "sed -n 's/^BACKUP_ENCRYPTION_KEY_B64=//p' ~/kiosk/.env" | Set-Clipboard
-   ```
+| File | What it is |
+| --- | --- |
+| `db-DATE.dump.enc` | A database backup, locked |
+| `config-DATE.tar.gz.enc` | The server settings, locked |
+| `open-backup.ps1` | The program that opens them |
+| `db-backup-helper.cjs` | Used by that program. Keep it in the same folder |
 
-   This copies the existing key to your clipboard. It does not create a new key or change anything on the server.
-2. Paste it into a password manager. Keep a second copy somewhere else, for example printed and locked away.
-3. Do not send it by chat or email, and do not save it in the backup folder.
-4. Copy some other text, so the key does not stay in your clipboard.
+The date in a name is UTC: `20261227T111201Z` means 27 December 2026, 11:12 UTC, which is 4:42 pm in India. Your PC needs Node.js to open them.
 
-## What is backed up
+### Check that your key opens a backup
 
-| Backup | What is inside | When (India time) | Kept |
-| --- | --- | --- | --- |
-| Whole database, hourly | Everything except kiosk welcome videos | Every hour at :42 | 48 hours |
-| Whole database, daily | Everything, plus the server settings | 3:10 am | 30 days |
-| Each restaurant, hourly | Orders, menu, tables, settings | Every hour | 48 hours |
-| Each restaurant, daily | Same | After 3 am | 30 days |
-| Each restaurant, weekly | Same | Sunday after 3 am | 90 days |
-| Each restaurant, monthly | Same | 1st of the month after 3 am | 1 year |
-| POS and Restaurant Admin computers | That computer's own data | Every 5 or 15 minutes if something changed, and at shift and day close | About 2 days |
-
-Restaurant backups do not contain logins, billing, customer points or stock balances. Those are in the whole-database backup.
-
-Every Monday at 4:00 am the server restores its newest database backup into a temporary database and checks it.
-
-## Where the backups are
-
-- **On the server:** `~/backups/db` for the whole database. Restaurant backups are listed in Super Admin, under Backups & Recovery.
-- **On your PC:** `C:\Users\Mihir Darji\JAMANVAAR-offsite-backups`. These were copied by hand on 27 December 2026 and do not update.
-- **In the cloud:** not set up yet. Until it is, losing the server means losing every backup made after the copy on your PC.
-
-To copy the newest database backup to your PC:
-
-```powershell
-cd "C:\Users\Mihir Darji\JAMANVAAR-offsite-backups"
-$f = ssh om "ls -1t ~/backups/db/daily/db-*.enc | head -1"
-scp "om:$f" .
-```
-
-## Check that your key works
-
-Do this once after saving the key, and again every few months.
+**PowerShell:**
 
 ```powershell
 cd "C:\Users\Mihir Darji\JAMANVAAR-offsite-backups"
 powershell -ExecutionPolicy Bypass -File open-backup.ps1 -File "db-20261227T111201Z.dump.enc" -CheckOnly
 ```
 
-Paste the key when asked. You will not see it as you paste. The answer is either "OK: the key opens this backup" or "wrong key, or the file is damaged". Nothing is left on your PC.
+Paste the key when asked. You will not see it. The answer is `OK: the key opens this backup`, or `wrong key, or the file is damaged`. Nothing is left on your PC. Do this now, and again every few months.
 
-## Open a backup
+### Open a backup and look inside
 
-Run the same command without `-CheckOnly`. It creates an opened copy next to the locked file:
+Run the same command without `-CheckOnly`. It writes `db-20261227T111201Z.dump` next to the locked file. To read it, load it into a separate database on your PC. It asks for your local Postgres password:
 
-- `db-....dump` is the database. Load it into an empty Postgres database:
+```powershell
+$pg = "C:\Program Files\PostgreSQL\18\bin"
+& "$pg\createdb.exe" -U postgres backup_check
+& "$pg\pg_restore.exe" -U postgres --no-owner --no-privileges -d backup_check "db-20261227T111201Z.dump"
+& "$pg\psql.exe" -U postgres -d backup_check -c 'select name from \"Restaurant\"'
+```
 
-  ```powershell
-  & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres backup_check
-  & "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -U postgres --no-owner --no-privileges -d backup_check "db-20261227T111201Z.dump"
-  ```
+A `config-...` file opens into a `.tar.gz`. Unpack it with:
 
-- `config-....tar.gz` holds the server settings, including every password.
+```powershell
+mkdir settings
+tar -xzf "config-20261227T095715Z.tar.gz" -C settings
+```
 
-The opened files are not locked. Delete them when you are finished.
+**When you finish, delete the opened files.** They are not locked and hold customer data and passwords.
 
-## What to do when something goes wrong
+```powershell
+& "$pg\dropdb.exe" -U postgres backup_check
+Remove-Item *.dump, *.tar.gz
+Remove-Item settings -Recurse
+```
 
-**A restaurant lost or damaged its data.** In Super Admin, open Backups & Recovery and choose the restaurant's Timeline. Verify the backup, run Test restore, then restore it. A safety copy of the current data is made first. You do not need the key, because the server has it.
+### Take fresh copies
 
-**A POS computer died.** In Super Admin, open Devices and revoke the old computer. Create a new POS key for the same branch and set up the new computer. Synced orders, menu, tables and staff come back. Sales made without internet that never synced are lost.
+Do this every week, and before anything risky.
 
-If the dead computer's cash shift is still open, use another POS: Close Business Day, Step 2, then "That computer cannot be used". A manager enters the counted cash and the reason.
+**PowerShell:**
 
-**The whole server died.** You need the key, the newest `db-*.dump.enc` and `config-*.tar.gz.enc`, and GitHub access. The steps are in `docs/backup-recovery-operations.md`, under "Rebuild after losing the whole server".
+```powershell
+cd "C:\Users\Mihir Darji\JAMANVAAR-offsite-backups"
+$db = ssh om "ls -1t ~/backups/db/hourly/db-*.enc ~/backups/db/daily/db-*.enc | head -1"
+$cfg = ssh om "ls -1t ~/backups/db/daily/config-*.enc | head -1"
+scp "om:$db" "om:$cfg" .
+```
 
-**You get an email titled "JAMANVAAR: database backup problem".** A database backup failed. Look at the last lines of the log:
+The newest hourly file has no kiosk welcome videos. If a restaurant uses them, also copy the newest daily `db-` file.
+
+## The backups on the server
+
+**See them**, newest first (**PowerShell**):
+
+```powershell
+ssh om "ls -lht ~/backups/db/hourly | head"
+ssh om "ls -lht ~/backups/db/daily | head"
+```
+
+**Copy one to your PC.** Use its name from the list:
+
+```powershell
+cd "C:\Users\Mihir Darji\JAMANVAAR-offsite-backups"
+scp "om:~/backups/db/hourly/db-DATE.dump.enc" .
+```
+
+Then check or open it as above.
+
+**Open one on the server.** The server already has the key, so it asks for nothing:
+
+```bash
+~/kiosk-backup/db-backup.sh decrypt ~/backups/db/hourly/db-DATE.dump.enc > /tmp/opened.dump
+```
+
+Delete `/tmp/opened.dump` afterwards.
+
+**Take one now** (server):
+
+```bash
+~/kiosk-backup/db-backup.sh hourly
+```
+
+## When something goes wrong
+
+### A restaurant lost or damaged its own data
+
+Use this first. It touches only that restaurant, and you do not need the key.
+
+1. In Super Admin, open **Backups & Recovery** and choose the restaurant's **Timeline**.
+2. Pick a backup from before the problem. Press **Verify**, then **Test restore**.
+3. Press **Preview restore**, read it, then **Restore**. A safety copy of today's data is made first.
+
+It does not bring back logins, billing, customer points or stock balances. It also does not remove records created after the backup.
+
+### A POS computer died
+
+1. In Super Admin, open **Devices** and revoke the dead computer.
+2. Make a new POS key for the same branch.
+3. Set up the new computer with the Restaurant ID, owner password and that key.
+
+Synced orders, menu, tables and staff come back. Sales made without internet that never reached the server are lost. If the dead computer's cash shift is still open, on another POS open **Close Business Day**, Step 2, **That computer cannot be used**.
+
+### The whole database is damaged, but the server works
+
+For example, a bad update wiped data for many restaurants. This puts the whole database back to the time of one backup. **Everything done after that time disappears, for every restaurant.** If only one restaurant is affected, use the section above. Get a developer if you can.
+
+Server:
+
+```bash
+cd ~/kiosk
+ls -lht ~/backups/db/hourly ~/backups/db/daily     # choose a file from BEFORE the problem
+~/kiosk-backup/db-backup.sh hourly                 # save the damaged state too
+docker compose --profile oracle stop backend
+docker exec kiosk_db psql -U postgres -d postgres -c 'ALTER DATABASE jamanvaar RENAME TO jamanvaar_before_rollback'
+docker exec kiosk_db psql -U postgres -d postgres -c 'CREATE DATABASE jamanvaar OWNER jamanvaar_app'
+~/kiosk-backup/db-backup.sh decrypt ~/backups/db/hourly/db-DATE.dump.enc | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error
+docker compose --profile oracle start backend
+curl -s http://127.0.0.1:8010/api/v1/health
+```
+
+If you chose an hourly file and a restaurant uses kiosk welcome videos, add them from the newest daily file made before the problem:
+
+```bash
+~/kiosk-backup/db-backup.sh decrypt ~/backups/db/daily/db-DATE.dump.enc | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --data-only -t KioskWelcomeVideo --exit-on-error
+```
+
+The old database is kept as `jamanvaar_before_rollback`. **To undo the rollback:**
+
+```bash
+docker compose --profile oracle stop backend
+docker exec kiosk_db psql -U postgres -d postgres -c 'ALTER DATABASE jamanvaar RENAME TO jamanvaar_rolled_back'
+docker exec kiosk_db psql -U postgres -d postgres -c 'ALTER DATABASE jamanvaar_before_rollback RENAME TO jamanvaar'
+docker compose --profile oracle start backend
+```
+
+The restore and rename commands were rehearsed in a temporary database on 27 December 2026. Stopping and starting the live API was not part of the rehearsal.
+
+### The whole server is gone
+
+You need the key, the newest `db-` and `config-` files from your laptop, your GitHub access, and access to your domain's DNS.
+
+1. Get a new Ubuntu server with Docker. Clone the code: `git clone https://github.com/om7867/kiosk.git ~/kiosk && cd ~/kiosk`
+2. From your PC, copy both files to it with `scp`.
+3. On the new server:
+
+   ```bash
+   docker build -f cloud/api/Dockerfile -t kiosk-backend:latest .
+   read -rs BACKUP_ENCRYPTION_KEY_B64 && export BACKUP_ENCRYPTION_KEY_B64      # paste the key, press Enter
+   tooling/deployment/db-backup.sh decrypt ~/config-DATE.tar.gz.enc | tar xzf - -C ~/kiosk
+   docker compose --profile oracle up -d db
+   ```
+
+4. Wait until `docker ps` shows the database as healthy, then:
+
+   ```bash
+   tooling/deployment/db-backup.sh decrypt ~/db-DATE.dump.enc | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error
+   docker compose --profile oracle up -d --build backend pos pos-admin captain kds kiosk-user qr-guest frontend
+   ```
+
+5. Point the domain at the new server, issue the HTTPS certificate with certbot, then start the `proxy`. The restored web server file also lists your other websites. Remove those blocks if they are not on the new server.
+6. Set up the backup timer again, then check sign-in and one restaurant's orders.
+
+This full rebuild has **never been rehearsed**. Ask a developer to do it with you.
+
+### You get the email "JAMANVAAR: database backup problem"
 
 ```powershell
 ssh om "tail -20 ~/backups/db/backup.log"
 ```
 
-**You lost the key but the server still works.** Run the command in "Save the key" again.
+Look for the `FAILED` line and the line before it. Then take a backup by hand (`~/kiosk-backup/db-backup.sh hourly` on the server) and check that it says `OK`.
 
-**The key was leaked.** Ask your developer for a new key. Keep the old one for as long as you keep old backups.
+Emails of 27 December 2026 with `(decrypt)` in the subject were caused by testing. Your backups were fine.
 
-## Next step: copies outside the server
+### Other cases
 
-1. Create a Cloudflare account, open R2, and create a private bucket.
-2. Create an R2 API token with Object Read & Write permission for that bucket only.
-3. Run `ssh om`, then `nano ~/kiosk/.env`, and fill in the lines that already exist:
+| Problem | What to do |
+| --- | --- |
+| You lost the key, server still works | Run the command in "Save it" again |
+| The key leaked | Ask a developer for a new key. Keep the old one as long as you keep old backups. Change the passwords too |
+| `ssh om` stops working | Your PC's SSH key or the Oracle account is the way in. Keep both safe, and get help from a developer |
+| You changed laptops | Copy the backup folder, install Node.js, set up SSH again |
 
-   | Line | Value |
-   | --- | --- |
-   | `BACKUP_S3_ENDPOINT` | `https://ACCOUNT_ID.r2.cloudflarestorage.com` |
-   | `BACKUP_S3_REGION` | `auto` |
-   | `BACKUP_S3_BUCKET` | The bucket name |
-   | `BACKUP_S3_ACCESS_KEY_ID` | From the token |
-   | `BACKUP_S3_SECRET_ACCESS_KEY` | From the token |
+## Still not protected: a copy outside the server
 
-4. **Do not restart anything yet.** The existing backups must be copied to the bucket first, or they will look missing. The steps are in `docs/backup-recovery-operations.md`, under "Switch to a cloud bucket".
+If the server is lost today, everything after your last laptop copy is gone. To fix this:
+
+1. Create a Cloudflare account, open R2, create a private bucket.
+2. Create an API token with Object Read & Write for that bucket only.
+3. On the server, run `nano ~/kiosk/.env` and fill the existing lines `BACKUP_S3_ENDPOINT` (`https://ACCOUNT_ID.r2.cloudflarestorage.com`), `BACKUP_S3_REGION` (`auto`), `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`.
+4. **Do not restart yet.** Follow "Switch to a cloud bucket" in [backup-recovery-operations.md](./backup-recovery-operations.md), or old backups will show as missing.
+
+Cloudflare may ask for a payment card. Check the current free allowance and prices before you agree.

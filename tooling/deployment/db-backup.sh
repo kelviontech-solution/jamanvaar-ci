@@ -108,7 +108,8 @@ case "$MODE" in
     flock -w 300 9; dump daily 720
     (cd "$REPO" && tar czf - .env nginx docker-compose.yml) | store daily "config-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.enc" ;;
   restore-test) flock -w 300 9; restore_test ;;
-  decrypt) helper none decrypt < "$2" ;;
+  # No alert email here: this is a person recovering by hand, and a reader that stops early is not a failed backup.
+  decrypt) trap - ERR; helper none decrypt < "$2" ;;
   migrate-objects) offsite || { echo "Set BACKUP_S3_* first" >&2; exit 2; }; EXTRA_MOUNT="$OBJECTS:/objects:ro" helper "$NET" migrate-objects /objects ;;
   *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
