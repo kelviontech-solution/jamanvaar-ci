@@ -18,7 +18,7 @@ import { MANAGER_ROLES } from '../entity-sync/entity-authority';
 import { WhatsAppOutboundWebhookService } from '../whatsapp-outbound/whatsapp-outbound-webhook.service';
 import { OrderSyncEventDto, orderSyncEventSchema } from './dto/push-order-sync.dto';
 import { OrderSyncAdmission } from './order-sync-admission';
-import { isCatalogueReward, isHighDiscount } from './discount-policy';
+import { isCatalogueReward, isHighDiscount, isKioskOffer } from './discount-policy';
 
 const CATCH_UP_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1000; // 24h
 const CATCH_UP_MAX_ROWS = 500;
@@ -474,7 +474,8 @@ export class OrderSyncService {
           // A discount accepted only because it was a reward is not approved any more once the reward comes off the bill.
           const rewardTakenOff = !!priorMeta.loyaltyRedemption && !mergedMeta?.loyaltyRedemption;
           const highDiscountIntroduced = isHighDiscount(evt.discountAmount ?? 0, bill) && (rewardTakenOff || !isHighDiscount(existing?.discountAmount ?? 0, bill))
-            && !(await isCatalogueReward(tx, device.restaurantId, evt.externalOrderId, evt.discountAmount ?? 0, evt.meta));
+            && !(await isCatalogueReward(tx, device.restaurantId, evt.externalOrderId, evt.discountAmount ?? 0, evt.meta))
+            && !(device.type === 'KIOSK' && (await isKioskOffer(tx, device.restaurantId, evt)));
           const creditSettlementIntroduced = evt.paymentMethod === 'CREDIT' && existing?.paymentMethod !== 'CREDIT' && PAYMENT_AUTHORITATIVE_DEVICE_TYPES.has(device.type);
           const requiresManagerEvidence = takesBack || highDiscountIntroduced || creditSettlementIntroduced;
 
