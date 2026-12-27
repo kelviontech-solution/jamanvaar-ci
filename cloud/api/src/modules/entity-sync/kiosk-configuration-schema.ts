@@ -35,8 +35,9 @@ const welcomePresentation = z.object({
 const welcome = welcomePresentation.extend({
   // id was custom-<uuid> for every existing install (client-generated for an image); a server-
   // issued KioskWelcomeVideo row id is a bare uuid with no such prefix, so this now accepts either
-  // shape rather than forcing a fake prefix onto a real database id.
-  customBackgrounds: z.array(z.object({ id: z.string().max(100).regex(/^[a-z0-9-]+$/i), name: z.string().min(1).max(80),
+  // shape rather than forcing a fake prefix onto a real database id. Nothing else: a design id such as
+  // 'premium-biryani' here would make a design this restaurant has no access to pass as its own upload.
+  customBackgrounds: z.array(z.object({ id: z.string().max(100).regex(/^(custom-[a-z0-9-]+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i), name: z.string().min(1).max(80),
     imageUrl: z.string().max(620000).regex(/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/),
     width: z.number().int().min(1).max(1920), height: z.number().int().min(1).max(1920),
     mediaType: z.enum(['IMAGE', 'VIDEO']).optional(), videoUrl: video.optional(), durationSeconds: z.number().min(0).max(60).optional()
