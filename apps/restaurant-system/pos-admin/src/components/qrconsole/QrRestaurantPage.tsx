@@ -901,14 +901,15 @@ export function QrRestaurantPage({ onNavigate }: { onNavigate?: (tab: QrTab, sco
                 <button
                   onClick={() =>
                     void run(async () => {
-                      await copyText(data.shareUrl!);
-                      setNotice('Public business page link copied.');
+                      const copied = await copyText(data.shareUrl!);
+                      setNotice(copied?'Website link copied.':'Copy was blocked. Open the website and copy the address.');
                     })
                   }
                 >
                   Copy page link
                 </button>
-                <small>The share link browses the menu without assigning a table.</small>
+                <a target="_blank" rel="noopener noreferrer" href={'https://wa.me/?text='+encodeURIComponent(data.shareUrl)}>Share on WhatsApp</a>
+                <small>The website link opens without a table number. For dine-in orders, use Tables &amp; QR.</small>
               </p>
             )}
             {data.shareUrl && data.published?.enabled && !locked && (
@@ -980,6 +981,21 @@ export function QrRestaurantPage({ onNavigate }: { onNavigate?: (tab: QrTab, sco
               </select>
             </label>
           </div>
+          {!locked && <details className="qpb-quick-edit">
+            <summary>Edit this preview</summary>
+            <fieldset disabled={busy}>
+              <label>Website title<input value={draft.title} maxLength={100} onChange={e=>update('title',e.target.value)}/></label>
+              <label>Tagline<input value={draft.tagline} maxLength={100} onChange={e=>update('tagline',e.target.value)}/></label>
+              <label>Accent colour<input type="color" value={draft.accent} onChange={e=>update('accent',e.target.value)}/></label>
+              <label>Cover position<input type="range" min={0} max={100} value={draft.heroPosition} onChange={e=>update('heroPosition',Number(e.target.value))}/></label>
+              <div className="qg-links">
+                <button type="button" onClick={()=>openStep('qpb-first-impression')}>Change photos</button>
+                <button type="button" onClick={()=>openStep('qpb-contact')}>Contact and hours</button>
+              </div>
+              <small>Changes update the draft. Use the publish review to make them public.</small>
+            </fieldset>
+          </details>}
+          <details className="qpb-preview-controls"><summary>Language and scheduled notices</summary>
           <div className="qpb-preview-options">
             <label>
               Preview language
@@ -997,6 +1013,7 @@ export function QrRestaurantPage({ onNavigate }: { onNavigate?: (tab: QrTab, sco
             </label>
             <button onClick={() => setPreviewTime('')}>Use current time</button>
           </div>
+          </details>
           <p className="qpb-help">
             This preview shows your draft design and menu. Ordering and reservation availability on the live page follow the selected branch’s settings.
           </p>

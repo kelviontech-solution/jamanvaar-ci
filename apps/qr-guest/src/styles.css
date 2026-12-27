@@ -273,3 +273,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .privacy-note { margin: 0; font-size: 12px; line-height: 1.5; color: #5b6360; }
 .privacy-note a { color: inherit; text-decoration: underline; }
+
+.guest-filter-summary{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding:0 16px;gap:12px}
+.guest-filter-summary button,.app .chips button,.app .items button.add,.app .lines button,.app .search button{min-height:44px;min-width:44px}
+.guest-added{display:inline-block;margin-top:6px;font-size:13px;color:#146344;font-weight:700}
+.menu-hero .hero-copy h1{overflow-wrap:anywhere}
+@media(max-width:560px){.menu-hero .hero-copy h1{font-size:clamp(24px,7vw,34px)}.app .items .grow{min-width:0;overflow-wrap:anywhere}.app .cartbar small{white-space:normal}.guest-filter-summary{padding-inline:8px}}
+
+.app .items>.item:only-child,.app .items>.muted:only-child{grid-column:1/-1}
+.app .items>.item:only-child{max-width:440px}
+.app .items>.item:only-child img{max-height:210px;object-fit:cover}

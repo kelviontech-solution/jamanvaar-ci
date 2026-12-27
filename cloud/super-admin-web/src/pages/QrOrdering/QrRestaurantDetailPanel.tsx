@@ -221,6 +221,47 @@ function PlanEntitlementValue({ value }: { value: unknown }) {
   return <span className="mono">{JSON.stringify(value)}</span>;
 }
 
+type SetupResult = {
+  checks: { id:string; label:string; ready:boolean; required:boolean; action:string }[];
+  website:string;
+};
+
+function BranchSetup({restaurantId, branches}:{restaurantId:string;branches:{id:string;name:string}[]}) {
+  const [chosen,setChosen]=useState('');
+  const [revision,refresh]=useState(0);
+  const branch=branches.find(b=>b.id===chosen) ?? branches[0];
+  const [result,setResult]=useState<SetupResult>();
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    if(!branch)return;
+    let current=true;
+    setResult(undefined);
+    setError(false);
+    api.get<SetupResult>(`/api/v1/qr-ordering/restaurants/${restaurantId}/branches/${branch.id}/setup`)
+      .then(r=>{if(current)setResult(r);}).catch(()=>{if(current)setError(true);});
+    return ()=>{current=false;};
+  },[restaurantId,branch?.id,revision]);
+  if(!branch)return <p>No active branch. Check the restaurant's branch settings.</p>;
+  const missing=result?.checks.filter(c=>c.required && !c.ready) ?? [];
+  return <PanelSection title="Branch launch checks" icon={<ClipboardList size={16}/>}>
+    <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+      <select aria-label="Review branch" value={branch.id} onChange={e=>{setResult(undefined);setChosen(e.target.value);}} style={{maxWidth:'100%',padding:10,border:'1px solid var(--jv-border)',borderRadius:10}}>
+        {branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+      </select>
+      <Button size="sm" variant="ghost" onClick={()=>refresh(v=>v+1)}>Check again</Button>
+    </div>
+    {error?<p role="alert">Branch checks unavailable. Retry or check the API deployment.</p>:!result?<p role="status">Checking branch settings...</p>:<>
+      <p style={{marginBlock:12}}><strong>{missing.length ? missing.length+' required checks need attention':'Required settings checked'}</strong></p>
+      <p>Website &middot; {result.website}</p>
+      <ul style={{padding:0,listStyle:'none'}}>{result.checks.map(c=><li key={c.id} style={{paddingBlock:9,borderBottom:'1px solid var(--jv-border)'}}>
+        <Badge tone={c.ready?'success':'neutral'}>{c.ready?'Passed':c.required?'Review':'Optional'}</Badge> {c.id==='routing'?'Order destination':c.label}
+        {!c.ready && <p style={{fontSize:13,marginTop:6}}>{c.action}</p>}
+      </li>)}</ul>
+      <small>These checks cover configuration. Confirm receipt at the POS and kitchen separately.</small>
+    </>}
+  </PanelSection>;
+}
+
 export function QrRestaurantDetailPanel({
   restaurant,
   initialTab = 'overview',
@@ -375,7 +416,7 @@ export function QrRestaurantDetailPanel({
             Overview
           </button>
           <button type="button" className={`tab-btn ${tab === 'entitlement' ? 'active' : ''}`} onClick={() => setTab('entitlement')}>
-            Entitlement{isDirty ? ' *' : ''}
+            QR settings{isDirty ? ' *' : ''}
           </button>
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onClick={() => setTab('audit')}>
             Audit log
@@ -386,7 +427,7 @@ export function QrRestaurantDetailPanel({
       <div style={{ padding: '16px 24px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {detail.kind === 'unavailable' && (
           <InlineNote>
-            The per-restaurant QR detail endpoint is not available on this API build. Everything below is limited to what the fleet list endpoint returns.
+            Only basic access settings are available. Try refreshing to load website and guest features.
           </InlineNote>
         )}
         {detail.kind === 'error' && (
@@ -405,8 +446,23 @@ export function QrRestaurantDetailPanel({
         {/* -- OVERVIEW -- */}
         {tab === 'overview' && (
           <>
+            {detail.kind==='ready' && <BranchSetup key={restaurantId} restaurantId={restaurantId} branches={detail.data.branches??[]}/>}
+            <PanelSection title="Setup review" icon={<ClipboardList className="w-3.5 h-3.5" />}>
+              <ol style={{listStyle:'decimal',paddingLeft:20,fontSize:14,lineHeight:1.7}}>
+                <li><strong>QR access</strong> &middot; {row.qrEntitled?'Granted':'Grant access before enabling service'}</li>
+                <li><strong>Ordering service</strong> &middot; {!row.qrEntitled?'Requires access':row.qrOrderingEnabled?'Enabled on the platform':'Paused'}</li>
+                <li><strong>Active QR codes</strong> &middot; {usage ? usage.activeTables ? formatCount(usage.activeTables)+' active' : 'No active codes' : 'Usage unavailable'}</li>
+              </ol>
+              <p className="form-note" style={{marginBlock:12}}>
+                {!row.qrEntitled?'Grant access and review the restaurant plan before handover.':
+                  !row.qrOrderingEnabled?'Check with the restaurant before resuming live service.':
+                  !usage?'Refresh usage below to check the latest counts.':
+                  'Ask the owner to open Setup guide in Restaurant Admin, check the menu and payments, then scan a code at the correct branch.'}
+              </p>
+              <Button size="sm" variant="accent" onClick={()=>setTab('entitlement')}>{row.qrEntitled?'Manage QR settings':'Review and grant access'}</Button>
+            </PanelSection>
             {detail.kind === 'ready' && (
-              <PanelSection title="Restaurant page setup" icon={<ExternalLink className="w-3.5 h-3.5" />}>
+              <PanelSection title="Optional restaurant website"  icon={<ExternalLink className="w-3.5 h-3.5" />}>
                 <p style={{ fontSize: 13, lineHeight: 1.6 }}>
                   {detail.data.entitlement.capabilityStatus?.find((s) => s.code === 'QR_RESTAURANT_PAGE')?.enabled
                     ? 'Page builder available. The restaurant owner can design and publish their page in QR Admin → Restaurant Page.'
@@ -421,7 +477,7 @@ export function QrRestaurantDetailPanel({
                     requestAnimationFrame(() => document.getElementById('qr-page-access')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
                   }}
                 >
-                  Set up restaurant page
+                  Review website access
                 </Button>
               </PanelSection>
             )}
@@ -449,14 +505,14 @@ export function QrRestaurantDetailPanel({
                       gap: 10
                     }}
                   >
-                    <UsageMetric label="Active tables" value={usage ? formatCount(usage.activeTables) : EM_DASH} reported={usageReported} />
+                    <UsageMetric label="Active codes" value={usage ? formatCount(usage.activeTables) : EM_DASH} reported={usageReported} />
                     <UsageMetric label="Orders today" value={usage ? formatCount(usage.ordersToday) : EM_DASH} reported={usageReported} />
-                    <UsageMetric label="Revenue today" value={usage ? formatRupees(usage.revenueToday) : EM_DASH} reported={usageReported} />
+                    <UsageMetric label="Order value today" value={usage ? formatRupees(usage.revenueToday) : EM_DASH} reported={usageReported} />
                   </div>
                   <div style={{ marginTop: 12 }}>
                     {usage ? (
                       <p className="form-note">
-                        Reported by the restaurant POS at {formatDateTime(usage.reportedAt)} ({formatRelative(usage.reportedAt)}).
+                        Checked at {formatDateTime(usage.reportedAt)} ({formatRelative(usage.reportedAt)}).
                       </p>
                     ) : (
                       <InlineNote>{NO_USAGE_HINT}</InlineNote>
@@ -480,7 +536,7 @@ export function QrRestaurantDetailPanel({
                 <Field label="Plan">
                   {row.planName} ({row.planTier})
                 </Field>
-                <Field label="Table quota">{row.maxActiveTables === null ? 'No limit' : formatCount(row.maxActiveTables)}</Field>
+                <Field label="QR code limit">{row.maxActiveTables === null ? 'No limit' : formatCount(row.maxActiveTables)}</Field>
                 <Field label="Last QR activity">{formatRelative(row.lastActivityAt)}</Field>
               </div>
               <p className="form-note" style={{ marginTop: 12 }}>
@@ -546,12 +602,18 @@ export function QrRestaurantDetailPanel({
                   saving={saving}
                   limitedFields={limitedFields}
                   capabilityStatus={detail.kind === 'ready' ? detail.data.entitlement.capabilityStatus : undefined}
-                    hasChanges={isDirty}
                     branches={detail.kind==='ready'?detail.data.branches:[]}
-                    onSave={() => void handleSave()}
                   onChange={(p) => setDraft((prev) => ({ ...prev, ...p }))}
                 />
-                <div className="modal-actions" style={{ marginTop: 18 }}>
+                {isDirty && <div role="status" style={{padding:14,background:'var(--jv-bg-muted)',borderRadius:12}}>
+                  <strong>Review before saving</strong>
+                  {baseDraft.qrEntitled!==draft.qrEntitled && <p>{draft.qrEntitled?'Grant access to QR tools.':'Remove QR access for this restaurant.'}</p>}
+                  {baseDraft.qrOrderingEnabled!==draft.qrOrderingEnabled && <p>{draft.qrOrderingEnabled?'Enable ordering service.':'Pause ordering for guests.'}</p>}
+                  {baseDraft.maxActiveTables!==draft.maxActiveTables && <p>Active code limit &middot; {draft.maxActiveTables ?? 'No limit'}</p>}
+                  {baseDraft.maxOrdersPerDay!==draft.maxOrdersPerDay && <p>Daily order limit &middot; {draft.maxOrdersPerDay ?? 'No limit'}</p>}
+                  <p>Saving applies all changes in this form to {restaurant.name}.</p>
+                </div>}
+                <div className="modal-actions" style={{ marginTop: 18, position: "sticky", bottom: 0, background: "var(--jv-surface)", paddingBlock: 12, zIndex: 1 }}>
                   <Button
                     variant="ghost"
                     disabled={!isDirty || saving}
@@ -563,7 +625,7 @@ export function QrRestaurantDetailPanel({
                     Discard changes
                   </Button>
                   <Button variant="accent" disabled={!isDirty || saving} onClick={() => void handleSave()}>
-                    {saving ? 'Saving...' : 'Save entitlement'}
+                    {saving ? 'Saving...' : 'Save QR settings'}
                   </Button>
                 </div>
               </>

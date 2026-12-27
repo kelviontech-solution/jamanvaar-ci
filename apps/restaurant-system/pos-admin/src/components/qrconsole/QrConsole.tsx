@@ -3,6 +3,7 @@ import { QrScopeProvider, useQrScope, QrEditingScope } from './QrScope';
 import { QrOrderAttention } from './QrOrderAttention';
 import { QrPaymentsWorkspace } from './QrPaymentsWorkspace';
 import './qr-owner-flow.css';
+import { QrGuide, RelatedTasks, taskGroups } from './QrGuide';
 import {QrRestaurantPage} from './QrRestaurantPage';
 import {QrRestaurantPageQr} from './QrRestaurantPageQr';
 import { DisplayPreferences } from '@jamanvaar/ui';
@@ -56,7 +57,7 @@ import {
   Clock3,
   type LucideIcon,
 } from "lucide-react";
-import { copyText, generateQrDataUrl } from "@jamanvaar/utils";
+import { copyText, generateQrDataUrl, formatRestaurantDate } from "@jamanvaar/utils";
 import { CloudApiError } from "../../cloud/cloudClient";
 import {
   QrAdminApi,
@@ -136,7 +137,7 @@ function QrConsoleContent({
     history.pushState(null, "", url);
     window.dispatchEvent(new Event('jamanvaar-admin-location'));
     setMenuOpen(false);
-    if (workspace) window.scrollTo({ top: 0, behavior: "instant" });
+    if (workspace) requestAnimationFrame(() => document.querySelector(".qr-page-heading")?.scrollIntoView({block:"start"}));
   };
   const lastLocation = useRef(location.href);
   useEffect(()=>{lastLocation.current=location.href;},[tab,feature]);
@@ -219,7 +220,8 @@ function QrConsoleContent({
 
   const page = QR_PAGES.find((p) => p.id === tab)!;
   const search = toolSearch.trim().toLowerCase();
-  const visiblePages = filterQrNavigation(search);
+  const visiblePages = filterQrNavigation(search).filter(p =>
+    search || !workspace || !taskGroups.some(group => group.slice(1).includes(p.id)));
   const tabs: Array<[Tab, string]> = visiblePages.map((p) => [p.id, p.label]);
   return (
     <div
@@ -278,13 +280,13 @@ function QrConsoleContent({
                   {visiblePages.filter((p) => p.group === group).map((p) => (
                     <div key={p.id}>
                       <button
-                        aria-current={tab === p.id ? "page" : undefined}
+                        aria-current={tab === p.id || taskGroups.some(group => group[0] === p.id && group.includes(tab)) ? "page" : undefined}
                         onClick={() => navigate(p.id)}
                       >
                         <p.icon size={18} />
                         <span>{p.label}</span>
                       </button>
-                      {p.id === "ADVANCED" && (
+                      {p.id === "ADVANCED" && (tab === "ADVANCED" || !!search) && (
                         <div className="qr-nav-subpages">
                           {QR_ADVANCED_SECTIONS.map((s) => (
                             <button
@@ -354,7 +356,7 @@ function QrConsoleContent({
           </div>
           <div className="qr-page-heading-actions"><QrAiAssistant />
           <span className="qr-access-status inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-            <CheckCircle2 className="w-3.5 h-3.5" /> QR Ordering active{" "}
+            <CheckCircle2 className="w-3.5 h-3.5" /> QR access granted{" "}
             {entitlement.source === "MANUAL_OVERRIDE"
               ? " (special access)"
               : ""}
@@ -387,12 +389,33 @@ function QrConsoleContent({
           </div>
         )}
 
+        {tab === "SETUP" && <>
+          <QrGuide key={"guide-"+editingScope.branchId} navigate={navigate} renderTask={(task,open)=>{
+            switch(task){
+              case 'MENU': return <QrMenuWorkspace/>;
+              case 'PAYMENTS': return <QrPaymentsWorkspace initial="setup" showToast={showToast}/>;
+              case 'RULES': return <QrOrderingRules showToast={showToast} onManageServiceControls={onManageServiceControls}/>;
+              case 'TABLES': return <TablesAndQr showToast={showToast} onWebsite={()=>open('WEBSITE_QR')} onDesign={()=>open('DESIGN')}/>;
+              case 'DESIGN': return <QrDesignStudio showToast={showToast}/>;
+              case 'PRINTPACK': return <QrPrintPack/>;
+              case 'BRAND': return <QrBrandStudio/>;
+              case 'RESTAURANT_PAGE': return <QrRestaurantPage onNavigate={open}/>;
+              case 'WEBSITE_QR': return <QrRestaurantPageQr onNavigate={open}/>;
+              case 'PICKUP': return <QrPickupOperations/>;
+              case 'CALENDAR': return <QrPickupCalendar/>;
+              case 'RESERVATIONS': return <QrReservationsInbox/>;
+              case 'SETTINGS': return <Settings showToast={showToast}/>;
+              default: return <button className="qr-btn" onClick={()=>void navigate(task)}>Open tool</button>;
+            }
+          }}/>
+          <QrSetupHealth guide key={editingScope.branchId} navigate={(t) => navigate(t as Tab)} />
+        </>}
+        {tab !== 'SETUP' && tab !== 'OVERVIEW' && <RelatedTasks tab={tab} navigate={navigate} />}
         {tab === "OVERVIEW" && (
           <div className="space-y-5">
             <QrOrderAttention branchId={editingScope.branchId} includeNewOrderSound onOpenOrder={async id => {const url = new URL(location.href);url.searchParams.set('order',id);history.replaceState(null,'',url);await navigate('ORDERS');}} />
+            <QrSetupHealth key={editingScope.branchId} navigate={(t) => navigate(t as Tab)} />
             <Overview navigate={navigate} />
-            <section className="qr-owner-start"><h2>Launch your QR experience</h2><p>Menu → Payments → Website → Print QR → Test</p><div>{([['MENU','1 · Add & publish menu'],['PAYMENTS','2 · Set up payments'],['RESTAURANT_PAGE','3 · Publish website'],['WEBSITE_QR','4 · Print & test QR']] as const).map(([id,label]) => <button key={id} type="button" onClick={() => void navigate(id)}>{label}</button>)}</div></section>
-            <QrSetupHealth navigate={(t) => navigate(t as Tab)} />
           </div>
         )}
         {tab === 'RECEIPTS' && <QrReceiptSettings/>}
@@ -405,11 +428,12 @@ function QrConsoleContent({
         {tab === "BRAND" && <QrBrandStudio />}
         {tab === 'RESTAURANT_PAGE' && <QrRestaurantPage onNavigate={(next,scope)=>void navigate(next,'Settings',scope)} />}
         {tab === 'WEBSITE_QR' && <QrRestaurantPageQr onNavigate={(next,scope)=>void navigate(next,'Settings',scope)}/>}
-        {tab === "TABLES" && <><div className="rounded-xl border border-jaman-border border-l-4 border-l-brand/60 bg-white px-4 py-2.5 my-4 text-sm"><strong className="text-jaman-navy">Table Ordering QR → ordering menu for that table</strong><p className="mt-0.5 text-xs leading-relaxed text-slate-600">Place these cards on dining tables. A fresh scan opens the menu directly and keeps the table number. For a website QR on your entrance or visiting card, use Restaurant Page QR.</p><button type="button" className="qr-btn secondary mt-3" onClick={()=>void navigate('WEBSITE_QR')}>Design Restaurant Page QR</button></div><TablesAndQr showToast={showToast} /></>}
+        {tab === "TABLES" && <TablesAndQr showToast={showToast} onWebsite={() => void navigate('WEBSITE_QR')} onDesign={() => void navigate('DESIGN')} />}
         {tab === "MENU" && <QrMenuWorkspace />}
         {tab === "ADVANCED" && (
           <QrCapabilities
             key={workspace ? feature : 'advanced'}
+            onOpenTool={workspace ? section=>void navigate('ADVANCED',section) : undefined}
             onOpenSettings={() => void navigate('ADVANCED', 'Settings')}
             showToast={showToast}
             section={workspace ? feature : undefined}
@@ -547,19 +571,24 @@ function Overview({ navigate }: { navigate: (t: Tab) => void }) {
   const { data, error, reload } = useLoad<QrOverview>(QrAdminApi.overview, 30000);
   if (error) return <p role="alert">{error} <button type="button" onClick={reload}>Try again</button></p>;
   if (!data) return <p role="status">Loading today's activity…</p>;
-  const t = data.today, missingCodes = Math.max(0, data.tables - data.activeCodes);
+  const t = data.today, missingCodes = data.tablesWithoutActiveCode ?? 0;
   return <div className="space-y-4">
-    {missingCodes > 0 && <section className="qr-scan-check"><strong>{missingCodes} tables need a QR code</strong><button className="qr-btn secondary" onClick={() => navigate('TABLES')}>Set up Tables & QR</button></section>}
-    {!data.publicBaseUrlConfigured && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">The ordering website address needs platform setup before working QR links can be created.</p>}
+    {missingCodes > 0 && <section className="qr-scan-check"><strong>{missingCodes} {missingCodes===1?"table needs":"tables need"} an active QR code</strong><button className="qr-btn secondary" onClick={() => navigate('TABLES')}>Set up Tables & QR</button></section>}
+    {!data.publicBaseUrlConfigured && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">The ordering website address needs platform setup before working QR links can be created. <button className="underline" onClick={()=>navigate("SUPPORT")}>Contact support</button></p>}
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <Tile label="QR orders today" value={t.ordersPlaced} />
       <Tile label="Accepted order value today" value={inr(t.sales)} icon={IndianRupee} />
       <Tile label="Waiting / in kitchen" value={t.ordersPending} icon={Clock3} />
       <Tile label="Completed" value={t.ordersCompleted} icon={CheckCircle2} />
     </div>
+    <div className="qg-options">
+      <button onClick={()=>navigate("TABLES")}><strong>Tables and codes</strong><small>{data.activeTables} active tables &middot; {data.activeCodes} active codes including shared menus</small></button>
+      <button onClick={()=>navigate("ANALYTICS")}><strong>{t.scans} scans today</strong><small>Compare menu views, orders and payments</small></button>
+      <button onClick={()=>navigate("RESTAURANT_PAGE")}><strong>Restaurant website</strong><small>Preview your mobile page, publish and share</small></button>
+    </div>
     <details className="rounded-2xl border border-jaman-border bg-white p-4">
       <summary className="font-bold cursor-pointer">More about today · scans, tables & order value</summary>
-      <div className="qr-today-secondary"><span>{data.activeCodes}/{data.tables} table QRs active</span><span>{t.scans} landing sessions</span><span>{inr(t.averageOrderValue)} average order</span></div>
+      <div className="qr-today-secondary"><span>{data.activeCodes} active QR codes</span><span>{t.scans} landing sessions</span><span>{inr(t.averageOrderValue)} average order</span></div>
       <strong>Orders by table today</strong>
       {t.ordersByTable.length ? <ul className="text-sm divide-y">{t.ordersByTable.map(row => <li key={row.table} className="py-2 flex justify-between"><span>Table {row.table}</span><b>{row.orders}</b></li>)}</ul> : <p>No QR orders yet today.</p>}
       <p className="mt-3 text-xs text-slate-500">Accepted order value excludes unpaid online drafts and cancellations. Paid sales include verified online payments and collected counter bills ({inr(t.paidSales)} today).</p>
@@ -567,7 +596,11 @@ function Overview({ navigate }: { navigate: (t: Tab) => void }) {
   </div>;
 }
 
-function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
+function canPrintTable(row: QrTableRow) {
+  return row.isActive && row.qr?.status === "ACTIVE" && !!row.qr.url;
+}
+
+function TablesAndQr({ showToast, onWebsite, onDesign }: { onWebsite: () => void; onDesign: () => void; showToast: (m: string) => void }) {
   const scope = useQrScope();
   const { confirm, confirmDialog } = useConfirm();
   const tables = useLoad<QrTableRow[]>(QrAdminApi.tables, 20000);
@@ -579,6 +612,11 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
   const [adding, setAdding] = useState(false);
   const [creatingMenuCode, setCreatingMenuCode] = useState(false);
   const [newNumber, setNewNumber] = useState("");
+  const [zone, setZone] = useState("");
+  const [area, setArea] = useState("");
+  const [cards, setCards] = useState(true);
+  const [batchSize, setBatchSize] = useState("1");
+  const [creationNote, setCreationNote] = useState("");
   const [newCapacity, setNewCapacity] = useState("4");
   const [renaming, setRenaming] = useState<{
     id: string;
@@ -595,16 +633,21 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
     () => (branches.data ?? []).filter((b) => b.status === "ACTIVE"),
     [branches.data],
   );
-  // "Print selected" / "Generate selected" were already correctly disabled with nothing selected;
-  // "Print All" / "Download All" had no such guard at all, so they stayed clickable even with zero
-  // tables — the only feedback was a toast explaining, after the fact, that the click did nothing.
-  const hasActiveQr = useMemo(
-    () => (tables.data ?? []).some((r) => r.qr?.status === "ACTIVE"),
-    [tables.data],
-  );
+  const [search, setSearch] = useState("");
+  const [missingOnly, setMissingOnly] = useState(false);
+  const rows = tables.data ?? [];
+  const hasActiveQr = useMemo(() => tables.data?.some(canPrintTable) ?? false, [tables.data]);
+  const printable = rows.filter(canPrintTable);
+  const missing = rows.filter(row => row.isActive && (!row.qr || row.qr.status === "REVOKED"));
+  const areas = [...new Set(rows.map(row=>row.zone).filter((z):z is string=>!!z))].sort();
+  const visible = (missingOnly ? missing : rows).filter(row=>!area || row.zone===area).filter(row =>
+    [row.displayNumber, row.zone, row.qr?.branchName].some(value =>
+      value?.toLowerCase().includes(search.trim().toLowerCase())));
+  const targets = missing.filter(row => selected.has(row.tableId));
+  const toPrint = printable.filter(row => selected.has(row.tableId));
   const chosenBranch =
     branchId || (activeBranches.length === 1 ? activeBranches[0].id : "");
-  useEffect(() => setCreatingMenuCode(false), [chosenBranch]);
+  useEffect(() => { setCreatingMenuCode(false); setSelected(new Set()); }, [chosenBranch]);
 
   const run = async (key: string, fn: () => Promise<unknown>, done: string) => {
     setBusy(key);
@@ -631,7 +674,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
   };
   const printAll = async () => {
     try {
-      const rows = (tables.data ?? []).filter((r) => r.qr?.status === "ACTIVE");
+      const rows = printable;
       if (rows.length === 0)
         return showToast("There are no active QR codes to print.");
       printCards(
@@ -646,9 +689,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
   };
   const printSelected = async () => {
     try {
-      const rows = (tables.data ?? []).filter(
-        (r) => selected.has(r.tableId) && r.qr?.status === "ACTIVE",
-      );
+      const rows = toPrint;
       if (rows.length === 0)
         return showToast("Tick tables that have an active QR code first.");
       printCards(
@@ -661,23 +702,50 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
       showToast(errText(e));
     }
   };
-  const addTable = () =>
-    run(
-      "add",
-      async () => {
-        await QrAdminApi.createTable({
-          tableNumber: newNumber.trim(),
-          capacity: Math.max(1, Math.floor(Number(newCapacity) || 4)),
-          ...(chosenBranch ? { branchId: chosenBranch } : {}),
-        });
-        setNewNumber("");
-        setAdding(false);
-      },
-      `Table ${newNumber.trim()} added`,
-    );
+  const count = Number(batchSize);
+  const first = newNumber.trim();
+  const suffix = first.match(/(\d+)$/)?.[1];
+  const validCount = Number.isInteger(count) && count >= 1 && count <= 100;
+  const names = validCount && first ? Array.from({ length: count }, (_,index) => {
+    if (count === 1) return first;
+    if (!suffix) return first + ' ' + (index + 1);
+    return first.slice(0,-suffix.length) + String(Number(suffix)+index).padStart(suffix.length,'0');
+  }) : [];
+  const existing = new Set(rows.filter(row=>!row.branchId || row.branchId===chosenBranch)
+    .map(row=>row.displayNumber.trim().toLowerCase()));
+  const pendingNames = names.filter(name=>!existing.has(name.toLowerCase()));
+  const invalidName = names.some(name=>name.length>20) || (count>1 && suffix && !Number.isSafeInteger(Number(suffix)+count));
+  const invalidSeats = !Number.isInteger(Number(newCapacity)) || Number(newCapacity)<1 || Number(newCapacity)>200;
+  const addTable = async () => {
+    if (!pendingNames.length || invalidName || invalidSeats || busy || !chosenBranch) return;
+    const added:string[] = [];
+    setBusy("add");
+    try {
+      for (const tableNumber of pendingNames) {
+        setCreationNote(`Adding ${added.length+1} of ${pendingNames.length}...`);
+        const result = await QrAdminApi.createTable({tableNumber,capacity:Number(newCapacity),branchId:chosenBranch,...(zone.trim()?{zone:zone.trim()}:{})});
+        added.push(result.id);
+      }
+      setNewNumber("");
+      setBatchSize("1");
+      setAdding(false);
+      setCreationNote(`Added ${added.length}. Use Generate selected QR codes to connect the new tables.`);
+    } catch (e) {
+      setCreationNote(`Added ${added.length} of ${pendingNames.length}. ${errText(e)} Review the remaining names before retrying.`);
+    } finally {
+      if (added.length) {
+        setSearch("");
+        setMissingOnly(false);
+        setArea("");
+        setSelected(new Set(added));
+      }
+      tables.reload();
+      setBusy(null);
+    }
+  };
   const downloadAll = async () => {
     try {
-      const rows = (tables.data ?? []).filter((r) => r.qr?.status === "ACTIVE");
+      const rows = printable;
       if (rows.length === 0)
         return showToast("There are no active QR codes to download.");
       const design = await QrAdminApi.printDesign();
@@ -693,14 +761,9 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
   };
 
   const generateSelected = async () => {
-    const targets = (tables.data ?? []).filter(
-      (row) =>
-        selected.has(row.tableId) &&
-        row.isActive &&
-        (!row.qr || row.qr.status === "REVOKED"),
-    );
     if (!targets.length)
       return showToast("Select active tables without a QR code.");
+    setCreationNote("");
     setBusy("bulk");
     let created = 0;
     try {
@@ -723,10 +786,30 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
 
   if (tables.error)
     return <div className="text-sm text-rose-700">{tables.error}</div>;
-  const rows = tables.data ?? [];
+  if (!tables.data) return <p role="status">Loading tables...</p>;
   return (
     <>
     <div className="space-y-4">
+      <section className="rounded-2xl border border-jaman-border bg-white p-4 space-y-2 text-sm">
+        <h2 className="font-bold text-lg">Table ordering QR</h2>
+        <p>Add a table, generate its code, then scan it with your phone. Check the menu and table number before printing.</p>
+        <div className="flex flex-wrap gap-3 items-center">
+          <strong role="status">{printable.length} ready to print &middot; {missing.length} need a code</strong>
+          <button className="qr-btn secondary" onClick={onDesign}>Design table cards</button>
+          <button className="text-sm underline" onClick={onWebsite}>Entrance sign? Use Restaurant Page QR</button>
+        </div>
+      </section>
+      {!!rows.length && <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button className="qr-btn secondary" aria-pressed={cards} onClick={()=>setCards(!cards)}>{cards?'List view':'Card view'}</button>
+        {!!areas.length && <select aria-label="Dining area filter" className="rounded-xl border p-2" value={area} onChange={e=>{setArea(e.target.value);setSelected(new Set());}}>
+          <option value="">All dining areas</option>
+          {areas.map(z=><option key={z}>{z}</option>)}
+        </select>}
+        <input type="search" className="rounded-xl border px-3 py-2" aria-label="Find a table" placeholder="Search table or area" value={search} onChange={e => { setSearch(e.target.value); setSelected(new Set()); }} />
+        <label><input type="checkbox" checked={missingOnly} onChange={e => { setMissingOnly(e.target.checked); setSelected(new Set()); }} /> Needs a code</label>
+        <button className="underline" disabled={!visible.some(r => r.isActive) || !!busy} onClick={() => setSelected(new Set(visible.filter(r => r.isActive).map(r => r.tableId)))}>Select visible active tables</button>
+        {!!selected.size && <button className="underline" onClick={() => setSelected(new Set())}>Clear selection ({selected.size})</button>}
+      </div>}
       <div className="flex flex-wrap items-center gap-2">
         {activeBranches.length > 1 && !(scope.managed && scope.branchId) && (
           <select
@@ -744,32 +827,33 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
           </select>
         )}
         <button
-          onClick={() => setAdding((a) => !a)}
+          disabled={!!busy} onClick={() => {setAdding(a=>!a); setCreationNote("");}}
           className={`${QR_BUTTON}`}
         >
           <Plus className="w-3.5 h-3.5" /> Add table
         </button>
+        {!!selected.size && <>
         <button
           onClick={generateSelected}
-          disabled={!selected.size || !!busy}
+          disabled={!targets.length || !!busy || (activeBranches.length > 1 && !chosenBranch && targets.some(r => !r.branchId))}
           className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold disabled:opacity-40"
         >
-          Generate selected QR codes
+          Generate selected QR codes ({targets.length})
         </button>
         <button
           onClick={printSelected}
-          disabled={selected.size === 0}
+          disabled={!toPrint.length}
           className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
         >
-          <Printer className="w-3.5 h-3.5" /> Print selected ({selected.size})
-        </button>
+          <Printer className="w-3.5 h-3.5" /> Print selected ({toPrint.length})
+        </button></>}
         <button
           onClick={printAll}
           disabled={!hasActiveQr}
           title={hasActiveQr ? undefined : "No active QR codes yet — add a table and generate its code first."}
           className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
         >
-          <Printer className="w-3.5 h-3.5" /> Print All
+          <Printer className="w-3.5 h-3.5" /> Print All ({printable.length})
         </button>
         <button
           onClick={downloadAll}
@@ -777,7 +861,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
           title={hasActiveQr ? undefined : "No active QR codes yet — add a table and generate its code first."}
           className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
         >
-          <Download className="w-3.5 h-3.5" /> Download All
+          <Download className="w-3.5 h-3.5" /> Download All ({printable.length})
         </button>
         <button
           disabled={!chosenBranch}
@@ -785,12 +869,13 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
           className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
           title={chosenBranch ? 'Create a menu QR without a fixed table, then view, share or print it' : 'Choose a branch above to create a menu QR'}
         >
-          <Plus className="w-3.5 h-3.5" /> Create menu QR
+          <Plus className="w-3.5 h-3.5" /> Create menu QR (no table)
         </button>
       </div>
 
+      {creationNote && <p role="status" className="text-sm">{creationNote}</p>}
       {adding && (
-        <div className="rounded-2xl border border-brand bg-white p-4 flex flex-wrap items-end gap-3">
+        <fieldset disabled={!!busy} className="rounded-2xl border border-brand bg-white p-4 flex flex-wrap items-end gap-3">
           <label className="text-xs font-bold text-slate-600">
             Table number or name
             <input
@@ -800,6 +885,15 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
               className="block mt-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
               placeholder="e.g. 12 or Terrace 1"
             />
+          </label>
+          <label className="text-xs font-bold text-slate-600">
+            Dining area
+            <input list="qr-areas" placeholder="Main Hall" className="block mt-1 rounded-xl border px-3 py-2 text-sm" maxLength={60} value={zone} onChange={e=>setZone(e.target.value)}/>
+            <datalist id="qr-areas">{areas.map(z=><option key={z} value={z}/>)}</datalist>
+          </label>
+          <label className="text-xs font-bold text-slate-600">
+            Number of tables
+            <input type="number" min={1} max={100} value={batchSize} onChange={e=>setBatchSize(e.target.value)} className="block mt-1 w-24 rounded-xl border px-3 py-2 text-sm"/>
           </label>
           <label className="text-xs font-bold text-slate-600">
             Seats
@@ -812,29 +906,17 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
               className="block mt-1 w-20 rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </label>
-          <button
-            disabled={
-              !newNumber.trim() ||
-              busy === "add" ||
-              (activeBranches.length > 1 && !chosenBranch)
-            }
-            onClick={addTable}
-            className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-bold disabled:opacity-40"
-          >
-            Save table
+          <button disabled={!pendingNames.length || !!invalidName || invalidSeats || !chosenBranch}
+            onClick={addTable} className="qr-btn disabled:opacity-40">
+            {count===1 ? 'Save table' : `Add ${pendingNames.length} tables`}
           </button>
-          {activeBranches.length > 1 && !chosenBranch ? (
-            <span className="text-xs text-amber-700">
-              Choose a branch above first.
-            </span>
-          ) : (
-            !newNumber.trim() && (
-              <span className="text-xs text-slate-500">
-                Enter a table number or name to save.
-              </span>
-            )
-          )}
-        </div>
+          <p className="w-full text-sm" role="status">
+            {!chosenBranch ? 'Choose a branch first.' : !validCount ? 'Add 1 to 100 tables at a time.' :
+              invalidSeats ? 'Enter 1 to 200 seats per table.' : invalidName ? 'Use a shorter name or number.' :
+              !names.length ? 'Enter a table number or name to save. Start with T01 and choose 5 tables for T01 through T05.' :
+              `${names[0]}${names.length>1?' through '+names[names.length-1]:''}. ${names.length-pendingNames.length} existing tables will be skipped. QR codes are generated separately.`}
+          </p>
+        </fieldset>
       )}
 
       {rows.length === 0 ? (
@@ -843,8 +925,9 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
           Tables); they appear here to receive QR codes.
         </div>
       ) : (
-        <div className="rounded-2xl border border-jaman-border bg-white divide-y">
-          {rows.map((row) => {
+        <div className={cards?"qg-tables":"rounded-2xl border border-jaman-border bg-white divide-y"}>
+          {!visible.length && <p className="p-4 text-sm">No matching tables. Clear the search or change the filter.</p>}
+          {visible.map((row) => {
             const q = row.qr;
             return (
               <div
@@ -906,7 +989,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                   </div>
                 )}
                 <div className="w-32 text-xs text-slate-500">
-                  {q?.branchName ?? row.zone ?? ""}
+                  {[row.zone, row.capacity && row.capacity+' seats', q?.branchName].filter(Boolean).join(" / ")}
                 </div>
                 <div className="w-24">
                   {!row.isActive ? (
@@ -931,12 +1014,17 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                     </span>
                   )}
                 </div>
+                {cards && <div className="qg-code">
+                  {row.isActive && q?.status==='ACTIVE' && q.url ?
+                    <TableCardCode url={q.url} number={row.displayNumber} onOpen={()=>setViewing(row)}/> :
+                    <p>{!row.isActive?'Turn on this table to accept orders.':q?.status==='DISABLED'?'Resume the existing code when ready.':q?.status==='ACTIVE'?'Public address unavailable. Contact support.':'Generate a code to connect this table.'}</p>}
+                </div>}
                 <div className="flex flex-wrap gap-1.5 ml-auto">
-                  {(!q || q.status === "REVOKED") && (
+                  {row.isActive && (!q || q.status === "REVOKED") && (
                     <button
                       disabled={
-                        busy === row.tableId ||
-                        (activeBranches.length > 1 && !chosenBranch)
+                        !row.isActive || !!busy ||
+                        (activeBranches.length > 1 && !row.branchId && !chosenBranch)
                       }
                       onClick={() =>
                         run(
@@ -944,7 +1032,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                           () =>
                             QrAdminApi.generate(
                               row.tableId,
-                              chosenBranch || undefined,
+                              row.branchId || chosenBranch || undefined,
                             ),
                           `QR code created for table ${row.displayNumber}`,
                         )
@@ -954,21 +1042,42 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                       Generate QR
                     </button>
                   )}
-                  {q?.status === "ACTIVE" && (
+                  {row.isActive && q?.status === "ACTIVE" && (
                     <>
                       <button
-                        onClick={() => setViewing(row)}
+                        disabled={!q.url || !row.isActive} title={q.url ? "Preview table code" : "The public ordering address is missing"} onClick={() => setViewing(row)}
                         className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold"
                       >
                         View QR
                       </button>
                       <button
+                        disabled={!canPrintTable(row)}
                         onClick={() => printOne(row)}
-                        className="px-2 py-1.5 rounded-lg border border-slate-300"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold disabled:opacity-40"
                         title="Print"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-3.5 h-3.5" /> Print
                       </button>
+                    </>
+                  )}
+                  {row.isActive && q?.status === "DISABLED" && (
+                    <button
+                      onClick={() =>
+                        run(
+                          row.tableId,
+                          () => QrAdminApi.enable(q.id),
+                          "Code enabled",
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Enable
+                    </button>
+                  )}
+                  <details className="qg-actions">
+                    <summary>More actions</summary>
+                    <fieldset disabled={!!busy}>
+                    {q?.status === "ACTIVE" && <>
                       <button
                         onClick={async () => {
                           if (
@@ -985,10 +1094,10 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                               "New code created; the old one no longer works",
                             );
                         }}
-                        className="px-2 py-1.5 rounded-lg border border-slate-300"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold disabled:opacity-40"
                         title="Regenerate"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className="w-3.5 h-3.5" /> Replace QR
                       </button>
                       <button
                         onClick={() =>
@@ -998,27 +1107,12 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                             "Code disabled",
                           )
                         }
-                        className="px-2 py-1.5 rounded-lg border border-slate-300"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold disabled:opacity-40"
                         title="Disable"
                       >
-                        <Ban className="w-3.5 h-3.5" />
+                        <Ban className="w-3.5 h-3.5" /> Pause QR
                       </button>
-                    </>
-                  )}
-                  {q?.status === "DISABLED" && (
-                    <button
-                      onClick={() =>
-                        run(
-                          row.tableId,
-                          () => QrAdminApi.enable(q.id),
-                          "Code enabled",
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" /> Enable
-                    </button>
-                  )}
+                    </>}
                   <button
                     onClick={() =>
                       run(
@@ -1035,7 +1129,7 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                     className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold"
                     title="Switch this table on or off"
                   >
-                    {row.isActive ? "Turn off" : "Turn on"}
+                    {row.isActive ? "Turn off table" : "Turn on table"}
                   </button>
                   {q && q.status !== "REVOKED" && (
                     <button
@@ -1054,12 +1148,14 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
                             "Code revoked",
                           );
                       }}
-                      className="px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700"
+                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
                       title="Revoke"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" /> Revoke QR
                     </button>
                   )}
+                    </fieldset>
+                  </details>
                 </div>
               </div>
             );
@@ -1083,6 +1179,11 @@ function TablesAndQr({ showToast }: { showToast: (m: string) => void }) {
   );
 }
 
+function TableCardCode({url,number,onOpen}:{url:string;number:string;onOpen:()=>void}) {
+  const src=useMemo(()=>generateQrDataUrl(url,{size:144,margin:4,color:"#000000"}),[url]);
+  return <button onClick={onOpen} aria-label={'Preview table '+number}><img src={src} width={128} height={128} loading="lazy" alt=""/></button>;
+}
+
 function QrDialog({
   row,
   onClose,
@@ -1093,19 +1194,31 @@ function QrDialog({
   showToast: (m: string) => void;
 }) {
   const url = row.qr!.url!;
+  const [activity,setActivity] = useState("Checking activity...");
+  useEffect(()=>{
+    let current=true;
+    const today=formatRestaurantDate(new Date(),'ISO_DATE');
+    QrAdminApi.analytics(today,today,row.qr?.branchId || row.branchId || undefined).then(result=>{
+      if(!current)return;
+      const stats=result.byCode.find(code=>code.codeId===row.qr?.id);
+      setActivity(stats ? `${stats.scans} scans / ${stats.orders} orders / ${inr(stats.sales)} order value` : "No report for this code.");
+    }).catch(()=>{if(current)setActivity("Activity unavailable. Check Analytics for access and reporting.");});
+    return ()=>{current=false;};
+  },[row]);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
   const {cardRef,dialogId}=useDialogFocus<HTMLDivElement>(true,onClose);
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/50 flex items-stretch justify-end"
       onClick={onClose}
     >
       <div
-        ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={dialogId} className="bg-white rounded-2xl p-6 w-full max-w-sm text-center"
+        ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={dialogId} className="bg-white p-6 w-full max-w-md overflow-y-auto text-center"
         onClick={(e) => e.stopPropagation()}
       >
+        <button className="qr-btn secondary float-right" onClick={onClose}>Close</button>
         <div id={dialogId} className="font-bold text-jaman-navy text-lg">
           Table {row.displayNumber}
         </div>
@@ -1120,7 +1233,10 @@ function QrDialog({
           width={260}
           height={260}
         />
-        <div className="text-[11px] text-slate-500 break-all">{url}</div>
+        <p className="text-sm mb-3">{[row.zone,row.capacity && row.capacity+' seats',row.qr?.branchName].filter(Boolean).join(' / ')}</p>
+        <p className="text-sm mb-3">Scan with a phone and check that the menu shows table {row.displayNumber}. Submitting an order sends it to the restaurant.</p>
+        <a href={url} className="qr-btn secondary" target="_blank" rel="noopener noreferrer">Open guest menu</a>
+        <div className="mt-2 text-[11px] text-slate-500 break-all">{url}</div>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <button
             onClick={async () => {
@@ -1165,9 +1281,7 @@ function QrDialog({
             <Printer className="w-3.5 h-3.5" /> Print / PDF
           </button>
         </div>
-        <button onClick={onClose} className="mt-4 text-xs text-slate-500">
-          Close
-        </button>
+        <div className="qg-practice" role="status"><strong>Today on this code</strong><p>{activity}</p></div>
       </div>
     </div>
   );
@@ -1288,23 +1402,29 @@ const SETTING_ROWS: Array<
 ];
 
 function Settings({ showToast }: { showToast: (m: string) => void }) {
-  const { data, error, reload } = useLoad<QrSettings>(QrAdminApi.settings);
-  const payment = useLoad(QrAdminApi.paymentReadiness);
+  const scope=useQrScope();
+  const branch=scope.branchId||undefined;
+  const [saving,setSaving]=useState(false);
+  const { data, error, reload } = useLoad<QrSettings>(()=>QrAdminApi.settings(branch));
+  const payment = useLoad(()=>QrAdminApi.paymentReadiness(branch));
   const save = async (key: keyof QrSettings, value: boolean) => {
+    if(saving)return;
+    setSaving(true);
     try {
-      await QrAdminApi.saveSettings({ [key]: value });
+      await QrAdminApi.saveSettings({ [key]: value },branch);
       showToast("Saved");
       reload();
       payment.reload();
     } catch (e) {
       showToast(errText(e));
-    }
+    } finally {setSaving(false);}
   };
   if (error) return <div className="text-sm text-rose-700">{error}</div>;
   if (!data) return <div className="text-sm text-slate-500">Loading…</div>;
   return (
     <div className="space-y-4 max-w-3xl">
-    <DisplayPreferences showButtonSetting={false} />
+    <p className="text-sm"><strong>{scope.name}</strong> &middot; Each switch saves immediately. Changing ordering affects guests using printed codes.</p>
+    <details><summary className="cursor-pointer font-bold">Display preferences</summary><DisplayPreferences showButtonSetting={false} /></details>
     <div className="rounded-2xl border border-jaman-border bg-white divide-y overflow-hidden">
       <div className="p-4 bg-jaman-ivory rounded-t-2xl" role="status">
         <strong className="block text-sm text-jaman-navy">
@@ -1335,9 +1455,9 @@ function Settings({ showToast }: { showToast: (m: string) => void }) {
           </span>
           <input
             type="checkbox"
-            className="w-5 h-5"
+            role="switch" className="qg-switch"
             checked={data[key]}
-            disabled={unavailable}
+            disabled={saving || unavailable}
             onChange={(e) => void save(key, e.target.checked)}
           />
         </label>

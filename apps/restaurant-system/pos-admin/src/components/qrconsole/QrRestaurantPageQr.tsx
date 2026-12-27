@@ -186,7 +186,7 @@ export function QrRestaurantPageQr({ onNavigate }: { onNavigate: (tab: QrTab, br
           <strong>Get this branch page ready to print</strong>
           <p>{availability}</p>
           <button className="qr-btn" onClick={() => onNavigate('RESTAURANT_PAGE', branch)}>
-            Set up / publish restaurant page
+            Open website editor
           </button>
         </div>
       )}
@@ -195,7 +195,7 @@ export function QrRestaurantPageQr({ onNavigate }: { onNavigate: (tab: QrTab, br
       {design && (
         <div className="qr-website-grid">
           <div className="qr-website-editor">
-            <h2>Design your restaurant page QR</h2>
+            <h2>Design your website poster</h2>
             <p>Artwork and wording apply to this branch’s website QR only.</p>
             <fieldset disabled={busy}>
               <legend>Poster style</legend>
@@ -287,6 +287,7 @@ export function QrRestaurantPageQr({ onNavigate }: { onNavigate: (tab: QrTab, br
             ) : (
               <p>A real preview appears after this branch’s restaurant page is published and enabled.</p>
             )}
+            {card?.url && <p className="my-3 text-sm"><a className="font-bold underline" href={card.url} target="_blank" rel="noopener noreferrer">Open guest website</a> &middot; Check the branch and menu before printing.</p>}
             {dirty && <p role="status">Save your design before printing or downloading.</p>}
             <div className="qr-website-actions">
               <button className="qr-btn" disabled={busy || dirty || !card} onClick={() => void output('PRINT')}>

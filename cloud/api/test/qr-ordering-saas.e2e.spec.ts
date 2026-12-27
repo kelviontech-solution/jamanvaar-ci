@@ -343,6 +343,14 @@ describe('QR ordering (SaaS)', () => {
       tokenB1 = tokenOf((await gen(F.B.console, 'tbl-b1')).body.url);
     });
 
+    it('reviews only the selected restaurant branch and returns configuration without menu or guest records', async () => {
+      const url = (branchId: string) => `/api/v1/qr-ordering/restaurants/${F.A.id}/branches/${branchId}/setup`;
+      const result = await platform('get', url(F.A.b1));
+      expect(result.status).toBe(200);
+      expect(Object.keys(result.body).sort()).toEqual(['checks','website']);
+      expect(result.body.checks).toEqual(expect.arrayContaining([expect.objectContaining({id:'menu', required:true})]));
+    });
+
     it('returns only what a customer may know: no ids, no internal fields', async () => {
       const info = await http().get(`/api/v1/public/qr/${tokenA12}`);
       const text = JSON.stringify(info.body);

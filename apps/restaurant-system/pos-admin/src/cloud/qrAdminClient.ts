@@ -65,6 +65,7 @@ export interface QrMenuCodeRow extends QrCodeView { branchName: string; createdA
 export interface QrMenuCodePage { rows: QrMenuCodeRow[]; total: number; nextCursor: string | null; menuOnlyEnabled: boolean; publicBaseUrlConfigured: boolean }
 
 export interface QrOverview {
+  tablesWithoutActiveCode?: number;
   entitlement: QrEntitlementView;
   tables: number;
   activeTables: number;

@@ -1,0 +1,85 @@
+.qg-links,.qg-options{display:flex;flex-wrap:wrap;gap:8px}
+.qg-links button,.qg-options button,.qg-panel{border:1px solid #e5ded4;background:white;color:#112d43;border-radius:14px}
+.qg-links button{font-weight:700;font-size:13px;padding:10px 14px;min-height:44px}
+.qg-options button{display:grid;gap:6px;align-content:start;flex:1 1 165px;padding:17px;text-align:left}
+.qg-options svg{color:#b34709;margin-bottom:5px}
+.qg-links button:hover,.qg-options button:hover{border-color:#bc510f}
+.qg-links [aria-current],.qg-options [aria-pressed=true]{border-color:#bd510d;background:#fff5eb;color:#903806;box-shadow:inset 0 0 0 1px #bd510d}
+.qg-panel{padding:20px;margin-top:14px}
+.qg-panel h2{font-size:20px;font-weight:750}
+.qg-panel p,.qg-options small{font-size:14px;line-height:1.5;color:#506072}
+.qg-panel ol{margin:14px 0 0;padding:0}
+.qg-panel li{border-top:1px solid #eee7df;display:grid;gap:14px;grid-template-columns:auto 1fr auto;align-items:center;padding:16px 0}
+.qg-panel li:last-child{padding-bottom:0}
+.qg-panel li>span{border-radius:50%;display:grid;place-items:center;width:32px;height:32px;background:#fff0e4;color:#a34008;font-weight:750}
+@media(max-width:680px){.qg-panel li{grid-template-columns:auto 1fr}.qg-panel li button{grid-column:2}.qg-options button{flex-basis:42%;padding:12px}.qg-panel{padding:14px}.qg-links button{padding:8px}}
+
+.qg-next{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff7ed;border-radius:14px;padding:16px;color:#753709}
+.qg-next div{flex:1 1 200px}.qg-next p{font-size:14px}
+.qr-health-card>.qr-health-title{flex-wrap:wrap;gap:10px}
+
+.qg-panel li button,.qg-actions summary,.qg-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid #e5ded4;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer}
+.qg-actions summary:after{content:'+'}.qg-actions[open] summary:after{content:'-'}
+.qg-actions fieldset{display:flex;flex-wrap:wrap;gap:6px;padding-top:8px}
+.qg-actions button{background:white}
+
+.qg-panel .qg-fact{font-weight:650;margin-top:6px;color:#0e5a57}
+.qg-practice{padding:18px;margin:20px 0;background:#faf7f2;border:1px solid #e5ded4;border-radius:14px;font-size:14px}
+.qg-practice input,.qg-practice button{background:white;border:1px solid #e4d7c8;min-height:44px;min-width:44px;border-radius:12px;font-weight:700;padding:8px 14px}
+.qg-practice input{margin:12px 0;width:100%;font-weight:400}
+.qg-practice button:disabled{opacity:.45}
+.qg-practice .qg-primary{background:#ae4608;color:white}
+.qg-dishes{max-height:290px;overflow:auto;margin-bottom:12px}
+.qg-dishes>div{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #e5ded4}
+.qg-dishes span{flex:1;overflow-wrap:anywhere}
+.qg-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));align-items:start;gap:15px}
+.qg-tables>div{padding:18px;border:1px solid #e5ded4;border-radius:16px;background:white;overflow-wrap:anywhere}
+.qg-tables>div>.w-28{flex:1;min-width:100px}
+.qg-tables>div>.w-32{width:100%;order:1;min-height:22px;font-size:13px}
+.qg-code{width:100%;order:2;display:grid;place-items:center;height:144px;background:#faf7f2;text-align:center;border-radius:12px;padding:8px;color:#536379}
+.qg-tables .ml-auto{order:3;width:100%;align-items:start}
+.qg-tables .ml-auto>button{min-height:44px}
+.qg-tables .ml-auto>button:first-child{color:white;background:#b34808;border-color:#b34808}
+.qg-tables .ml-auto>button:disabled{opacity:.5}
+.qg-tables .qg-actions[open]{width:100%}
+
+.qg-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:6px;max-height:240px;overflow:auto;margin:12px 0}
+.qg-picks label{display:flex;align-items:center;padding:10px;gap:10px;border-radius:10px;border:1px solid #e5ded4;min-height:44px;cursor:pointer;font-size:14px}
+.qg-picks label:has(:checked){background:#fff5eb;border-color:#c96224}
+.qg-picks input{width:18px;height:18px;flex:none}
+input.qg-switch[type=checkbox]{appearance:none;flex:none;width:46px;height:26px;border:2px solid transparent;border-radius:16px;background:#617287;cursor:pointer}
+input.qg-switch[type=checkbox]:checked{background:#b74704}
+input.qg-switch:before{content:'';display:block;width:20px;height:20px;margin:1px;border-radius:50%;background:white}
+input.qg-switch:checked:before{transform:translateX(20px)}
+input.qg-switch:disabled{opacity:.5;cursor:default}
+
+.qg-wizard{scroll-margin-top:110px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.qg-wizard>.qg-panel{margin-top:0}
+.qg-wizard progress{width:100%;accent-color:#b84a06;height:10px;margin:14px 0 8px}
+.qg-wizard summary{cursor:pointer;font-size:14px;font-weight:700;padding:12px 0 0}
+.qg-wizard details .qg-links{margin-top:12px}
+.qg-links button.qg-primary{background:#b44808;color:#fff;border-color:#b44808;margin-left:auto}
+.qg-mobile-preview{min-width:0;max-width:420px;width:100%;margin:auto;border:5px solid #132e40;border-radius:26px;background:#faf7f2;padding:12px}
+.qg-mobile-preview .qg-practice{margin:0 0 8px;border:0;padding:8px}
+.qg-editor{min-width:0}
+@media(min-width:1400px){
+ .qg-wizard:has(>.qg-mobile-preview){grid-template-columns:minmax(0,1fr) 360px;align-items:start}
+ .qg-wizard>.qg-panel,.qg-wizard>.qg-links{grid-column:1/-1}
+ .qg-wizard>.qg-mobile-preview{grid-column:2;grid-row:2;position:sticky;top:16px;margin:0;max-height:84vh;overflow:auto}
+ .qg-wizard>.qg-editor{grid-column:1;grid-row:2}
+}
+@media(max-width:520px){.qg-wizard>.qg-panel{padding:12px}.qg-wizard .qg-links button{flex:1 1 42%;padding:8px}.qg-editor :is(input,select,textarea){max-width:100%;min-width:0}.qg-editor fieldset{min-width:0}}
+
+.qg-ticket{border:1px dashed #bda891;background:white;padding:14px;border-radius:12px;margin-top:12px}
+.qg-ticket small{color:#975012;font-weight:750;letter-spacing:.05em}
+.qg-ticket h3{font-weight:750;font-size:18px;margin:8px 0}
+.qg-ticket p{margin-block:12px}
+.qg-ticket button{margin:4px}
+
+.qg{scroll-margin-top:100px}
+.qg-wizard progress{appearance:none;border:0;border-radius:8px;background:#eee7df;overflow:hidden}
+.qg-wizard progress::-webkit-progress-bar{background:#eee7df}
+.qg-wizard progress::-webkit-progress-value{background:#ba4d0a;border-radius:8px}
+.qg-wizard progress::-moz-progress-bar{background:#ba4d0a}
+.qg-editor .qr-btn{white-space:normal;max-width:100%}
+.qg-wizard>.qg-panel small{font-size:13px;color:#45556a}

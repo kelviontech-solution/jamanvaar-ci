@@ -16,6 +16,7 @@ export function QrFeatureBundles({
   branches?:{id:string;name:string}[];
   onChange: (value: Record<string, boolean>) => void;
 }) {
+  const [previous,remember]=useState<{before:Record<string,boolean>;after:Record<string,boolean>} | null>(null);
   const [config, setConfig] = useState<Config | null>(null),
     [selected, setSelected] = useState(''),
     [name, setName] = useState(''),
@@ -73,10 +74,9 @@ export function QrFeatureBundles({
   };
   return (
     <section aria-label="QR feature bundles" style={{ padding: 16, border: '1px solid var(--jv-border)', borderRadius: 12, display: 'grid', gap: 10 }}>
-      <strong>Named QR feature bundles</strong>
+      <strong>QR feature packages</strong>
       <p className="form-note">
-        Choose a starting selection, review exactly what changes, then save the restaurant entitlement. Bundles change optional capabilities; ordering, payment
-        switches and branch licenses remain separate.
+        Choose a preset and review the changes before saving. Packages change optional features only. Billing, payments and branch access stay separate.
       </p>
       {error && (
         <p role="alert">
@@ -87,10 +87,36 @@ export function QrFeatureBundles({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {!config && !error && <span role="status">Loading packages...</span>}
+      <div className="qr-package-grid">
+        {config?.bundles.map(preset=>{
+          const included=Object.keys(preset.capabilities).filter(k=>preset.capabilities[k] && Object.prototype.hasOwnProperty.call(labels,k));
+          const additions=included.filter(k=>!value[k]);
+          return <article key={preset.id}>
+            <strong>{preset.name}</strong>
+            <p>{preset.description}</p>
+            <details><summary>{included.length} included features</summary>
+              <ul>{included.map(k=><li key={k}>{labels[k]}</li>)}</ul>
+            </details>
+            <Button size="sm" variant="ghost" disabled={disabled||saving||!additions.length} onClick={()=>{
+              const after={...value,...Object.fromEntries(additions.map(k=>[k,true]))};
+              remember({before:value,after});
+              setSelected('');setReview(false);setReplace(false);
+              setMessage(preset.name+' added to the draft. Existing selections were kept. Save QR settings to apply.');
+              onChange(after);
+            }}>{additions.length?'Add '+additions.length+' to draft':'Already included'}</Button>
+          </article>;
+        })}
+      </div>
+      {previous && previous.after===value && <Button size="sm" variant="ghost" disabled={saving||disabled} onClick={()=>{
+        onChange(previous.before);remember(null);setMessage('Previous selection restored.');
+      }}>Undo package</Button>}
+      <details>
+        <summary>Compare, replace or manage packages</summary>
       <label>
-        Feature bundle
+        Feature package
         <select
-          aria-label="Feature bundle"
+          aria-label="Feature package"
           value={selected}
           disabled={disabled || saving || !config}
           onChange={(e) => {
@@ -100,7 +126,7 @@ export function QrFeatureBundles({
           }}
           style={{ width: '100%', minHeight: 44 }}
         >
-          <option value="">Select a bundle</option>
+          <option value="">Select a package</option>
           {config?.bundles.map((b) => (
             <option value={b.id} key={b.id}>
               {b.name}
@@ -124,7 +150,7 @@ export function QrFeatureBundles({
             Replace the current optional feature selection (may remove access)
           </label>
           <Button size="sm" disabled={disabled || saving} onClick={() => setReview(true)}>
-            Review bundle changes
+            Review package changes
           </Button>
           {review && (
             <div style={{ padding: 12, background: 'var(--jv-bg-muted)', borderRadius: 10 }}>
@@ -148,10 +174,10 @@ export function QrFeatureBundles({
                 onClick={() => {
                   onChange(next);
                   setReview(false);
-                  setMessage('Bundle applied to the entitlement draft. Save entitlement changes to activate it.');
+                  setMessage('Bundle applied to the entitlement draft. Save QR settings to activate it.');
                 }}
               >
-                Apply reviewed bundle to draft
+                Apply package to draft
               </Button>
             </div>
           )}
@@ -176,6 +202,7 @@ export function QrFeatureBundles({
         <Button size="sm" disabled={disabled || saving || !name.trim() || !config || config.bundles.length >= 20} onClick={() => void save()}>
           Save reusable bundle
         </Button>
+      </details>
       </details>
     </section>
   );

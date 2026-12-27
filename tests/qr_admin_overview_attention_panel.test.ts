@@ -19,7 +19,9 @@ describe('Overview: a real "needs attention today" panel, not just static tiles'
   });
 
   it('surfaces tables without an active QR code as an actionable link to Tables & QR', () => {
-    expect(overviewFn).toMatch(/missingCodes = Math.max\(0, data\.tables - data\.activeCodes\)/);
+    // Shared menu codes cannot cover missing table codes, and inactive tables are excluded.
+    expect(overviewFn).toContain('missingCodes = data.tablesWithoutActiveCode');
+    expect(overviewFn).not.toContain('data.tables - data.activeCodes');
     expect(overviewFn).toMatch(/missingCodes > 0/);
     expect(overviewFn).toMatch(/navigate\('TABLES'\)/);
   });

@@ -1,11 +1,17 @@
 import {formatRestaurantDate} from '@jamanvaar/utils';
 import { useQrUnsavedChanges } from './useQrUnsavedChanges';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  Award,
+  CalendarDays,
   CheckCircle2,
   CircleAlert,
   ClipboardCheck,
+  Clock,
+  Layers,
+  PieChart,
   RefreshCw,
+  TrendingUp,
 } from "lucide-react";
 import { QrServiceInbox } from "@jamanvaar/ui";
 import { CloudApiError, qrApi } from "../../cloud/cloudClient";
@@ -25,112 +31,60 @@ export const qrRequestsApi = async <T,>(
 const box = "rounded-2xl border border-jaman-border bg-white p-5 space-y-4";
 const field = QR_FIELD;
 const button = QR_BUTTON;
-export function QrSetupHealth({
-  navigate,
-}: {
-  navigate: (tab: string) => void;
-}) {
-  const [data, setData] = useState<any>(null),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const load = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      setData(await qrRequestsApi<any>("/health"));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  useEffect(() => {
-    void load();
-  }, []);
-  return (
-    <details className="qr-health-card" open={!data?.ready}>
-      <summary className="qr-health-summary">Branch setup · {data ? data.ready ? 'Ready' : `${data.total-data.completed} checks need attention` : 'Checking…'}</summary>
-      <div className="qr-health-title">
-        <div>
-          <ClipboardCheck size={24} />
-          <div>
-            <h2 className="text-xl font-bold">Before your first guest</h2>
-            <span className="text-xs text-slate-500">
-              Your branch setup checklist
-            </span>
-          </div>
-        </div>
-        <button
-          className="qr-btn secondary"
-          disabled={busy}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={14} className={busy ? "animate-spin" : ""} />
-          Check setup again
-        </button>
-      </div>
-      <p className="text-sm text-slate-500">
-        A setup check verifies configuration. Place a small test order and
-        confirm staff receive it before opening service.
-      </p>
-      {error && (
-        <p role="alert" className="text-rose-700">
-          {error}
-        </p>
-      )}
-      {data && (
-        <>
-          <p
-            role="status"
-            className={data.ready ? "text-emerald-700" : "text-amber-800"}
-          >
-            {data.scope} · {data.completed}/{data.total} checks passed ·{" "}
-            {data.ready ? "Required setup is ready" : "Finish the checks below"}
-          </p>
-          <div className="qr-health-progress" aria-hidden="true">
-            <span
-              style={{
-                width: `${data.total ? (data.completed / data.total) * 100 : 0}%`,
-              }}
-            />
-          </div>
-          <ul className="qr-health-grid">
-            {data.checks
-              .filter((c: any) => !c.ready)
-              .map((c: any) => (
-                <li key={c.id} className="needs-action">
-                  <CircleAlert size={17} />
-                  <div>
-                    <strong>{c.label}</strong>
-                    {!c.required && <small>Optional</small>}
-                    <p>{c.action}</p>
-                    <button onClick={() => navigate(c.tab)}>
-                      Open settings →
-                    </button>
-                  </div>
-                </li>
-              ))}
-          </ul>
-          <details>
-            <summary>View completed checks ({data.completed})</summary>
-            <ul className="qr-health-grid">
-              {data.checks
-                .filter((c: any) => c.ready)
-                .map((c: any) => (
-                  <li key={c.id}>
-                    <CheckCircle2 size={17} />
-                    <div>
-                      <strong>{c.label}</strong>
-                      {!c.required && <small>Optional</small>}
-                    </div>
-                  </li>
-                ))}
-            </ul>
-          </details>
-        </>
-      )}
-    </details>
-  );
+type SetupCheck = {id:string; label:string; ready:boolean; required:boolean; action:string; tab:string};
+type SetupReport = {checks:SetupCheck[]; scope:string};
+const checkHelp:Record<string,[string,string,string]> = {
+  branch:['Choose an active branch','Select an active branch in the header. Contact the owner if none are available.','SUPPORT'],
+  origin:['Connect the public ordering address','Ask platform support to configure the address printed on guest codes.','SUPPORT'],
+  license:['Confirm QR access','Ask the platform administrator to grant QR access for this restaurant.','SUPPORT'],
+  routing:['Check where orders go','Confirm the branch and QR access before staff begin receiving orders.','SUPPORT'],
+  codes:['Check your codes','Create a table or menu code and review which branch it opens.','TABLES'],
+  payment:['Choose how guests pay','Turn on cash or finish setting up online payments.','PAYMENTS'],
+  ordering:['Turn on ordering','Enable ordering when staff are ready to receive guest orders.','SETTINGS'],
+};
+export function QrSetupHealth({navigate,guide=false}: {guide?:boolean; navigate:(tab:string)=>void}) {
+  const [data,setData]=useState<SetupReport>();
+  const [error,setError]=useState('');
+  const [revision,reload]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setError('');
+    setData(undefined);
+    qrRequestsApi<SetupReport>('/health').then(result=>{if(active)setData(result);})
+      .catch(()=>{if(active)setError('Could not check this branch. Check your connection and try again.');});
+    return ()=>{active=false;};
+  },[revision]);
+  const required=data?.checks.filter(c=>c.required) ?? [];
+  const missing=required.filter(c=>!c.ready);
+  const optional=data?.checks.filter(c=>!c.required && !c.ready) ?? [];
+  const done=required.length-missing.length;
+  const next=missing[0];
+  const describe=(c:SetupCheck)=>checkHelp[c.id] ?? [c.label,c.action,c.tab];
+  return <section className="qr-health-card" aria-label="Ordering readiness">
+    <div className="qr-health-title">
+      <div><ClipboardCheck size={24}/><h2 className="text-lg font-bold">Ordering setup</h2></div>
+      {!guide && <button className="qr-btn secondary" onClick={()=>navigate('SETUP')}>Open setup guide</button>}
+    </div>
+    {error ? <p role="alert">{error}</p> : !data ? <p role="status">Checking this branch...</p> : <>
+      <p role="status">{data.scope.includes('defaults')?'Restaurant defaults. Check each branch separately.':data.scope} &middot; {done} of {required.length} required checks passed</p>
+      <div className="qr-health-progress"><span style={{width:done/Math.max(required.length,1)*100+'%'}}/></div>
+      {next ? <div className="qg-next">
+        <CircleAlert size={20}/><div><strong>{describe(next)[0]}</strong><p>{describe(next)[1]}</p></div>
+        <button className="qr-btn" onClick={()=>navigate(describe(next)[2])}>{describe(next)[2]==='SUPPORT'?'Get help':'Continue'}</button>
+      </div> : <p>Configuration checks passed. Scan a printed code and confirm the branch, menu and table before service. Submitted orders are real.</p>}
+      <details><summary className="cursor-pointer font-bold">All checks ({missing.length} required and {optional.length} optional remaining)</summary>
+        <ul className="qr-health-grid">{[...missing,...optional,...required.filter(c=>c.ready)].map(c=>
+          <li key={c.id} className={c.ready?'':'needs-action'}>
+            {c.ready?<CheckCircle2 size={17}/>:<CircleAlert size={17}/>}
+            <div><strong>{c.id==='routing'?'Order destination':c.label}</strong>
+              <small>{c.ready?'Passed':c.required?'Needs attention':'Optional'}</small>
+              {!c.ready&&<><p>{describe(c)[1]}</p><button onClick={()=>navigate(describe(c)[2])}>{describe(c)[2]==='SUPPORT'?'Contact support':'Review settings'}</button></>}
+            </div>
+          </li>)}</ul>
+      </details>
+    </>}
+    <button className="qr-btn secondary" disabled={!data&&!error} onClick={()=>reload(n=>n+1)}><RefreshCw size={14}/>Check again</button>
+  </section>;
 }
 export function QrServiceOperations() {
   return (
@@ -661,6 +615,198 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
     </section>
   );
 }
+/** "landingSessions" -> "Landing sessions". Shared by the funnel and anywhere else a raw funnel/API key needs a readable label. */
+function splitLabel(key: string) {
+  return key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase();
+}
+
+/**
+ * The guest journey as a shrinking set of bars, each indexed to the top of funnel (first stage =
+ * 100% width) so the drop-off at every step reads at a glance -- the flat 2x4 number grid this
+ * replaced had the same numbers but no sense of where guests were actually being lost.
+ */
+function FunnelChart({ funnel }: { funnel: Record<string, number> }) {
+  const entries = Object.entries(funnel);
+  const top = entries[0]?.[1] || 0;
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <h3 className="flex items-center gap-1.5 font-bold text-jaman-navy">
+        <TrendingUp size={16} className="text-brand" /> Guest journey funnel
+      </h3>
+      <div className="mt-3 space-y-3">
+        {entries.map(([k, v], i) => {
+          const pct = top ? (v / top) * 100 : 0;
+          const prevValue = i > 0 ? (entries[i - 1][1] as number) : null;
+          const dropPct = prevValue ? Math.round(((prevValue - v) / prevValue) * 100) : null;
+          return (
+            <div key={k}>
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="font-semibold text-jaman-navy">{splitLabel(k)}</span>
+                <span className="font-mono text-xs text-slate-500">
+                  {v}
+                  {dropPct !== null && dropPct !== 0 && <span className="ml-1.5 text-amber-700">-{dropPct}%</span>}
+                </span>
+              </div>
+              <div className="mt-1 h-2.5 w-full rounded-full bg-slate-100" title={`${splitLabel(k)}: ${v} (${pct.toFixed(0)}% of ${splitLabel(entries[0]?.[0] ?? '')})`}>
+                <div className="h-2.5 rounded-full bg-brand" style={{ width: `${v > 0 ? Math.max(pct, 2) : 0}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** A ranked list of bars for one metric across categories/modes -- single brand hue since it's one series, magnitude only. */
+function BarBreakdown({ title, icon, rows }: { title: string; icon?: ReactNode; rows: Array<{ label: string; detail: string; value: number }> }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <h3 className="flex items-center gap-1.5 font-bold text-jaman-navy">
+        {icon}
+        {title}
+      </h3>
+      {rows.length ? (
+        <div className="mt-3 space-y-2.5">
+          {rows.map((r) => (
+            <div key={r.label}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+                <span className="font-medium text-jaman-navy">{r.label}</span>
+                <span className="text-xs text-slate-500">{r.detail}</span>
+              </div>
+              <div className="mt-1 h-2 w-full rounded-full bg-slate-100" title={`${r.label}: ${r.detail}`}>
+                <div className="h-2 rounded-full bg-brand/70" style={{ width: `${(r.value / max) * 100}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">No activity yet.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A thin single-series bar chart (daily trend, hourly distribution) with a native-tooltip hover
+ * layer and a collapsible table fallback -- the dataviz accessibility non-negotiable for any
+ * chart that isn't already fully direct-labeled.
+ */
+function TrendBars({ title, icon, rows, periodLabel }: { title: string; icon?: ReactNode; rows: Array<{ label: string; orders: number; valuePaise?: number }>; periodLabel: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.orders));
+  const hasValue = rows.some((r) => r.valuePaise != null);
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <h3 className="flex items-center gap-1.5 font-bold text-jaman-navy">
+        {icon}
+        {title}
+      </h3>
+      {rows.length ? (
+        <>
+          <div className="mt-4 flex h-28 items-end gap-1">
+            {rows.map((r) => (
+              <div
+                key={r.label}
+                className="flex h-full flex-1 flex-col items-end justify-end"
+                title={`${r.label}: ${r.orders} order${r.orders === 1 ? '' : 's'}${r.valuePaise != null ? ` · \u20B9${(r.valuePaise / 100).toLocaleString('en-IN')}` : ''}`}
+              >
+                <div className="w-full rounded-t-[3px] bg-brand" style={{ height: `${r.orders > 0 ? Math.max((r.orders / max) * 100, 4) : 0}%` }} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-slate-400">
+            <span>{rows[0]?.label}</span>
+            {rows.length > 1 && <span>{rows[rows.length - 1]?.label}</span>}
+          </div>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-500">View as table</summary>
+            <table className="mt-2 w-full text-left text-xs">
+              <thead>
+                <tr>
+                  <th className="p-1.5">{periodLabel}</th>
+                  <th className="p-1.5">Orders</th>
+                  {hasValue && <th className="p-1.5">Order value</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.label} className="border-t">
+                    <td className="p-1.5">{r.label}</td>
+                    <td className="p-1.5">{r.orders}</td>
+                    {hasValue && <td className="p-1.5">{r.valuePaise != null ? `\u20B9${(r.valuePaise / 100).toLocaleString('en-IN')}` : '—'}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">No activity yet.</p>
+      )}
+    </div>
+  );
+}
+
+/** The one number owners actually ask about ("are guests who open the menu actually ordering?") as a hero ring, not a sentence buried below a table. */
+function ConversionRing({ percent, denominator }: { percent: number; denominator: number }) {
+  const r = 42, circumference = 2 * Math.PI * r, clamped = Math.max(0, Math.min(100, percent));
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border bg-jaman-ivory p-4 text-center shadow-sm">
+      <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+        <TrendingUp size={14} /> Menu-view to order conversion
+      </span>
+      <div className="relative mt-3 h-28 w-28">
+        <svg viewBox="0 0 100 100" className="h-28 w-28 -rotate-90">
+          <circle cx="50" cy="50" r={r} fill="none" stroke="#EBE6DD" strokeWidth="10" />
+          <circle
+            cx="50" cy="50" r={r} fill="none" stroke="#BF540F" strokeWidth="10" strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference - (clamped / 100) * circumference}
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <b className="text-2xl text-jaman-navy">{percent.toFixed(1)}%</b>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Of {denominator} menu views. Repeated orders can push this over 100%.</p>
+    </div>
+  );
+}
+
+/** Ranked by net collections (not just views) -- the actual answer to "which item is going nice." */
+function TopDishes({ items }: { items: Array<{ id: string; name: string; netCollectedPaise: number }> }) {
+  const top = [...items].sort((a, b) => b.netCollectedPaise - a.netCollectedPaise).filter((i) => i.netCollectedPaise > 0).slice(0, 3);
+  if (!top.length) return null;
+  const max = top[0].netCollectedPaise;
+  const medal = ['#F59E0B', '#94A3B8', '#B45309'];
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <h3 className="flex items-center gap-1.5 font-bold text-jaman-navy">
+        <Award size={16} className="text-amber-500" /> Top performing dishes
+      </h3>
+      <div className="mt-3 space-y-3">
+        {top.map((i, n) => (
+          <div key={i.id}>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="flex items-center gap-2 font-semibold text-jaman-navy">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: medal[n] }}>
+                  {n + 1}
+                </span>
+                {i.name}
+              </span>
+              <span className="whitespace-nowrap text-xs text-slate-500">₹{(i.netCollectedPaise / 100).toLocaleString('en-IN')} net</span>
+            </div>
+            <div className="mt-1 h-2 w-full rounded-full bg-slate-100">
+              <div className="h-2 rounded-full bg-brand" style={{ width: `${(i.netCollectedPaise / max) * 100}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function QrMenuPerformance() {
   const today = formatRestaurantDate(new Date(),'ISO_DATE'),
     [from, setFrom] = useState(today), [to, setTo] = useState(today),
@@ -777,111 +923,86 @@ export function QrMenuPerformance() {
           <p className="text-sm text-slate-600">
             {data.dateBasis}. Uses the currently selected admin branch.
           </p>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {Object.entries(data.funnel).map(([k, v]) => (
-              <div className="rounded-xl bg-slate-50 p-3" key={k}>
-                <b className="text-xl">{String(v)}</b>
-                <p className="text-xs">{k.replace(/([A-Z])/g, " $1")}</p>
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px]">
+            <FunnelChart funnel={data.funnel} />
+            <ConversionRing percent={data.conversion.percent} denominator={data.conversion.denominator} />
+          </div>
+          <TopDishes items={data.items} />
+          {(() => {
+            const maxViews = Math.max(1, ...data.items.map((i: any) => i.views));
+            const maxNet = Math.max(1, ...data.items.map((i: any) => i.netCollectedPaise));
+            const topDish = data.items.reduce((top: any, i: any) => (!top || i.netCollectedPaise > top.netCollectedPaise ? i : top), null);
+            return (
+              <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="bg-slate-50">
+                      {["Dish", "Views", "Adds", "Quantity", "Orders / discount", "Net collections"].map((t) => (
+                        <th className="p-3" key={t}>
+                          {t}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((i: any) => (
+                      <tr className="border-t" key={i.id}>
+                        <td className="p-3">
+                          {i.name}
+                          {topDish && i.id === topDish.id && i.netCollectedPaise > 0 && (
+                            <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Top seller</span>
+                          )}
+                          <small className="block text-slate-500">{i.category}</small>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-2">
+                            <span className="w-6 tabular-nums">{i.views}</span>
+                            <span className="h-1.5 w-12 rounded-full bg-slate-100" title={`${i.views} views`}>
+                              <span className="block h-1.5 rounded-full bg-brand/60" style={{ width: `${(i.views / maxViews) * 100}%` }} />
+                            </span>
+                          </div>
+                        </td>
+                        <td className="p-3">{i.adds}</td>
+                        <td className="p-3">{i.orderedQuantity}</td>
+                        <td className="p-3">
+                          {i.orderCount} / ₹{(i.discountPaise / 100).toLocaleString("en-IN")}
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-2">
+                            <span className="tabular-nums">₹{(i.netCollectedPaise / 100).toLocaleString("en-IN")}</span>
+                            <span className="h-1.5 w-12 rounded-full bg-slate-100" title={`₹${(i.netCollectedPaise / 100).toLocaleString("en-IN")} net collected`}>
+                              <span className="block h-1.5 rounded-full bg-brand/60" style={{ width: `${(i.netCollectedPaise / maxNet) * 100}%` }} />
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
-          <p className="text-sm">
-            Menu-view to accepted-order conversion:{" "}
-            {data.conversion.percent.toFixed(1)}%. Denominator:{" "}
-            {data.conversion.denominator}. Repeated orders can exceed 100%.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  {[
-                    "Dish",
-                    "Views",
-                    "Adds",
-                    "Quantity",
-                    "Orders / discount",
-                    "Net collections",
-                  ].map((t) => (
-                    <th className="p-3" key={t}>
-                      {t}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((i: any) => (
-                  <tr className="border-t" key={i.id}>
-                    <td className="p-3">
-                      {i.name}
-                      <small className="block text-slate-500">
-                        {i.category}
-                      </small>
-                    </td>
-                    <td>{i.views}</td>
-                    <td>{i.adds}</td>
-                    <td>{i.orderedQuantity}</td>
-                    <td>
-                      {i.orderCount} / ₹
-                      {(i.discountPaise / 100).toLocaleString("en-IN")}
-                    </td>
-                    <td>
-                      ₹{(i.netCollectedPaise / 100).toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            );
+          })()}
           <div className="grid gap-4 md:grid-cols-2">
-            {[
-              [
-                "Sales by category",
-                data.byCategory.map((r: any) => ({
-                  label: r.category,
-                  detail: `${r.quantity} units · ₹${(r.netCollectedPaise / 100).toLocaleString("en-IN")} net collected`,
-                })),
-              ],
-              [
-                "Ordering modes",
-                data.byMode.map((r: any) => ({
-                  label: r.label,
-                  detail: `${r.orders} orders · ₹${(r.valuePaise / 100).toLocaleString("en-IN")} order value`,
-                })),
-              ],
-              [
-                "Daily order trend (restaurant time)",
-                data.trend.map((r: any) => ({
-                  label: r.label,
-                  detail: `${r.orders} orders · ₹${(r.valuePaise / 100).toLocaleString("en-IN")} order value`,
-                })),
-              ],
-              [
-                "Orders by hour (restaurant time)",
-                data.byHour.map((r: any) => ({
-                  label: r.label,
-                  detail: `${r.orders} orders`,
-                })),
-              ],
-            ].map(([title, rows]: any) => (
-              <div key={title} className="rounded-xl border p-4">
-                <h3 className="font-bold">{title}</h3>
-                {rows.length ? (
-                  rows.map((r: any) => (
-                    <p
-                      key={r.label}
-                      className="my-2 flex flex-wrap justify-between gap-2 text-sm"
-                    >
-                      <span>{r.label}</span>
-                      <span>{r.detail}</span>
-                    </p>
-                  ))
-                ) : (
-                  <p className="mt-2 text-sm text-slate-500">
-                    No activity yet.
-                  </p>
-                )}
-              </div>
-            ))}
+            <BarBreakdown
+              title="Sales by category"
+              icon={<PieChart size={16} className="text-brand" />}
+              rows={data.byCategory.map((r: any) => ({
+                label: r.category,
+                detail: `${r.quantity} units · ₹${(r.netCollectedPaise / 100).toLocaleString("en-IN")} net collected`,
+                value: r.netCollectedPaise
+              }))}
+            />
+            <BarBreakdown
+              title="Ordering modes"
+              icon={<Layers size={16} className="text-brand" />}
+              rows={data.byMode.map((r: any) => ({
+                label: r.label,
+                detail: `${r.orders} orders · ₹${(r.valuePaise / 100).toLocaleString("en-IN")} order value`,
+                value: r.valuePaise
+              }))}
+            />
+            <TrendBars title="Daily order trend (restaurant time)" icon={<CalendarDays size={16} className="text-brand" />} rows={data.trend} periodLabel="Day" />
+            <TrendBars title="Orders by hour (restaurant time)" icon={<Clock size={16} className="text-brand" />} rows={data.byHour} periodLabel="Hour" />
           </div>
           <p className="text-sm text-amber-900">{data.costCoverage.message}</p>
           <p className="text-xs text-slate-500">{data.definitions}</p>

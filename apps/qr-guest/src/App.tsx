@@ -274,7 +274,7 @@ function Ordering({ token }: { token: string }) {
   return (
     <div className={`app brand-${effectiveBrand?.layout??'CARDS'}`} style={{'--saffron':effectiveBrand?.accentColor||'#c2570c','--bg':effectiveBrand?.backgroundColor||'#faf7f2','--accent-ink':accentInk(effectiveBrand?.accentColor||'#c2570c'),'--accent-text':accentText(effectiveBrand?.accentColor||'#c2570c')} as React.CSSProperties}>
       <header className="top">
-        <img src={imageSrc(effectiveBrand?.logoUrl || '/assets/branding/jamanvaar-logo.png')} alt={effectiveBrand?.logoUrl ? info.restaurant.name : 'Jamanvaar by Kelviontech'} className="logo" />
+        <img src={imageSrc(effectiveBrand?.logoUrl || '/assets/branding/jamanvaar-logo.png')} alt={effectiveBrand?.logoUrl ? info.restaurant.name : 'Jamanvaar by Kelviontech'} className="logo" onError={e=>{const img=e.currentTarget;const fallback=imageSrc('/assets/branding/jamanvaar-logo.png');if(fallback && img.dataset.retried!=='yes'){img.dataset.retried='yes';img.src=fallback;}else img.hidden=true;}} />
         <div className="restaurant-heading">
           <div className="name">{effectiveBrand?.welcomeTitle || info.restaurant.name}</div>
           <div className="sub">{info.branch.name}{info.table ? ` · Table ${info.table.displayNumber}` : ' · Menu'}</div>
@@ -332,7 +332,7 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
   };
   useEffect(()=>{if(initialDishId){setPicking(menu.items.find(i=>i.id===initialDishId)??null);onDishOpened?.();}},[initialDishId,menu.items,onDishOpened]);
   const groups = useMemo(() => new Map(menu.modifierGroups.map((g) => [g.id, g])), [menu]);
-  const visible = menu.items.map(local).filter((i) => (diet==='ALL'||i.dietaryType===diet) && (category === 'ALL' || i.categoryId === category) && (!query || `${i.name} ${i.description ?? ''}`.toLowerCase().includes(query.toLowerCase())));
+  const visible = menu.items.map(local).filter((i) => (diet==='ALL'||i.dietaryType===diet) && (category === 'ALL' || i.categoryId === category) && (!query || `${i.name} ${i.description ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())));
 
   const quickAdd = (item: MenuItem) => {
     // A dish with nothing to choose goes straight into the cart; one with options (or a required choice) opens the sheet.
@@ -348,7 +348,7 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
   return (
     <>
       <section className={`menu-hero ${lowBandwidth?'text-only':''}`}>
-        <div className="hero-copy"><span className="eyebrow">FRESH FROM OUR KITCHEN</span><h1>Good food.<br /><em>Great company.</em></h1><p>{info.branding?.welcomeMessage || 'Pick your favourites, make them yours, and let us take care of the rest.'}</p><div className="hero-note"><Icon name="plate" />{info.table ? `Delivered to table ${info.table.displayNumber}` : 'Prepared fresh for you'}</div></div>
+        <div className="hero-copy"><span className="eyebrow">{info.branch.name}</span><h1>{info.table ? 'Table '+info.table.displayNumber : info.restaurant.name}</h1><p>{info.branding?.welcomeMessage || 'Choose a dish, add your preferences and review your cart.'}</p><div className="hero-note"><Icon name="plate" />{info.table ? `Ordering for table ${info.table.displayNumber}` : 'Prepared fresh for you'}</div></div>
         {!lowBandwidth&&<div className="hero-photo"><DishPhoto source={info.branding?.coverUrl||(menu.items.find(i => i.imageUrl && /\.(?:jpe?g|png|webp)(?:\?|$)|\/public\/qr\/images\//i.test(i.imageUrl)) || menu.items.find(i => i.imageUrl && !i.imageUrl.includes('placeholder')))?.imageUrl} name="From our menu" /><span>{info.restaurant.name}</span></div>}
       </section>
       {!info.ordering.enabled && <p className="availability-note" role="status">{info.ordering.availability?.message || 'Ordering is currently paused. You can still browse the menu.'}</p>}
@@ -356,21 +356,25 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
       {placed && placed.status !== 'COMPLETED' && placed.status !== 'CANCELLED' && (
         <button className="banner" onClick={onStatus}>Your order {placed.orderNumber ?? ''} is {placed.status.toLowerCase()} — view status</button>
       )}
-      <div className="search"><Icon name="search" /><input type="search" placeholder="Find your next favourite…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search the menu" />{query && <button className="link" aria-label="Clear search" onClick={() => setQuery('')}>Clear</button>}</div>
-      {languages.length>1 && <nav className="chips" aria-label="Language">{languages.map(l=><button key={l} className={language===l?'chip on':'chip'} onClick={()=>{setLanguage(l);store.set('jv_qr_language',l);}}>{({en:'English',hi:'\u0939\u093f\u0928\u094d\u0926\u0940',gu:'\u0a97\u0ac1\u0a9c\u0ab0\u0abe\u0aa4\u0ac0'} as Record<string,string>)[l] ?? l}</button>)}</nav>}
-      {diets.length>0 && <nav className="chips" aria-label="Dietary filters"><button className={diet==='ALL'?'chip on':'chip'} onClick={()=>setDiet('ALL')}>All diets</button>{diets.map(d=><button key={d} className={diet===d?'chip on':'chip'} onClick={()=>setDiet(d)}>{d.replaceAll('_',' ')}</button>)}</nav>}
+      <div className="search"><Icon name="search" /><input type="search" placeholder="Search dishes…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search the menu" />{query && <button className="link" aria-label="Clear search" onClick={() => setQuery('')}>Clear</button>}</div>
+      {languages.length>1 && <nav className="chips" aria-label="Language">{languages.map(l=><button key={l} aria-pressed={language===l} className={language===l?'chip on':'chip'} onClick={()=>{setLanguage(l);store.set('jv_qr_language',l);}}>{({en:'English',hi:'\u0939\u093f\u0928\u094d\u0926\u0940',gu:'\u0a97\u0ac1\u0a9c\u0ab0\u0abe\u0aa4\u0ac0'} as Record<string,string>)[l] ?? l}</button>)}</nav>}
+      {diets.length>0 && <nav className="chips" aria-label="Dietary filters"><button aria-pressed={diet==='ALL'} className={diet==='ALL'?'chip on':'chip'} onClick={()=>setDiet('ALL')}>All diets</button>{diets.map(d=><button key={d} aria-pressed={diet===d} className={diet===d?'chip on':'chip'} onClick={()=>setDiet(d)}>{d.replaceAll('_',' ')}</button>)}</nav>}
       <label className="compact-choice"><input type="checkbox" checked={lowBandwidth} onChange={e=>{setLowBandwidth(e.target.checked);store.set('jv_qr_compact',e.target.checked?'yes':'no');}}/> Text-only menu (save data)</label>
       <nav className="chips chips-categories" aria-label="Categories">
         <button className={category === 'ALL' ? 'chip on' : 'chip'} onClick={() => setCategory('ALL')}>All</button>
         {menu.categories.map((c) => (
-          <button key={c.id} className={category === c.id ? 'chip chip-photo on' : 'chip chip-photo'} onClick={() => setCategory(c.id)}>
+          <button key={c.id} aria-pressed={category===c.id} className={category === c.id ? 'chip chip-photo on' : 'chip chip-photo'} onClick={() => setCategory(c.id)}>
             {c.imageUrl && <img className="chip-photo-img" src={imageSrc(c.imageUrl)} alt="" loading="lazy" decoding="async" />}
             <span>{local(c).name}</span>
           </button>
         ))}
       </nav>
       {!!info.advanced?.recommendationIds.length&&<section className="recommendations"><h3>Pairs well with your meal</h3><div className="chips">{info.advanced.recommendationIds.map(id=>menu.items.find(i=>i.id===id)).filter((item):item is MenuItem=>!!item).filter(i=>diet==='ALL'||i.dietaryType===diet).map(local).map(item=><button className="chip" key={item.id} onClick={()=>quickAdd(item)} aria-label={`Add recommended ${item.name}`}>{item.name} · {inr(item.price)} +</button>)}</div></section>}
-      <div className="menu-title"><div><span className="eyebrow">MADE FOR YOUR APPETITE</span><h2>{category === 'ALL' ? 'Explore our menu' : local(menu.categories.find(c => c.id === category) || { name: 'Our menu' }).name}</h2></div><span>{visible.length} dishes</span></div>
+      <div className="menu-title"><div><span className="eyebrow">MADE FOR YOUR APPETITE</span><h2>{category === 'ALL' ? 'Explore our menu' : local(menu.categories.find(c => c.id === category) || { name: 'Our menu' }).name}</h2></div><span>{visible.length} {visible.length===1?'dish':'dishes'}</span></div>
+      {(query || category!=='ALL' || diet!=='ALL') && <div className="guest-filter-summary">
+        <span role="status">{visible.length} matching {visible.length===1?'dish':'dishes'}</span>
+        <button className="link" onClick={()=>{setQuery('');setDiet('ALL');setCategory('ALL');}}>Clear all filters</button>
+      </div>}
       <ul className="items">
         {visible.map((i) => (
           <li key={i.id} className="item">
@@ -380,6 +384,7 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
               {i.description && <div className="idesc">{i.description}</div>}
               {!!i.allergens?.length && <p className="allergen-note">Declared allergens: {i.allergens.join(', ')}</p>}
               <div className="price">{inr(i.price)}</div>
+              {cart.lines.some(line=>line.itemId===i.id) && <small className="guest-added">{cart.lines.reduce((sum,line)=>sum+(line.itemId===i.id?line.quantity:0),0)} in cart</small>}
             </div>
             <button className="add" onClick={() => quickAdd(i)} aria-label={`Add ${i.name}`}>Add</button>
           </li>
@@ -387,7 +392,7 @@ function MenuScreen({ info, menu, cart, setCart, onCart, placed, onStatus,initia
         {visible.length === 0 && <li className="muted pad">{query || category !== 'ALL' || diet !== 'ALL' ? 'Nothing matches your search.' : 'No dishes are available right now. Please ask a team member.'}</li>}
       </ul>
       {itemCount(cart) > 0 && (
-        <button className="cartbar" onClick={onCart}><Icon name="bag" /><span>{itemCount(cart)} item{itemCount(cart) === 1 ? '' : 's'}<small>{inr(estimatedSubtotal(cart))}</small></span><span className="cart-action">View Cart <Icon name="arrow" /></span></button>
+        <button className="cartbar" onClick={onCart}><Icon name="bag" /><span>{itemCount(cart)} item{itemCount(cart) === 1 ? '' : 's'}<small>Subtotal {inr(estimatedSubtotal(cart))}</small></span><span className="cart-action">View Cart <Icon name="arrow" /></span></button>
       )}
       {limitNotice && <p className="warn" role="status">{limitNotice}</p>}
       {picking && <Picker item={picking} groups={picking.modifierGroupIds.map((id) => groups.get(id)).filter((g): g is MenuGroup => !!g)} allowMods={info.ordering.settings.allowModifiers} allowNotes={info.ordering.settings.allowCustomerNotes} onClose={() => setPicking(null)}
@@ -516,8 +521,8 @@ function CartScreen({ token, menu, settings, cart, setCart, gone, onBack, onNext
   return (
     <section className="page">
       <button className="link" onClick={onBack}>← Menu</button>
-      <span className="eyebrow">YOUR PICKS, PREPARED FRESH</span><h2>Your cart</h2>
-      {cart.lines.length === 0 && <p className="muted">Your cart is empty.</p>}
+      <span className="eyebrow">REVIEW YOUR ORDER</span><h2>Your cart</h2>
+      {cart.lines.length === 0 && <p className="muted">Your cart is empty. <button className="link" onClick={onBack}>Browse the menu</button></p>}
       <ul className="lines">
         {cart.lines.map((l, index) => (
           <li key={l.key} className={gone.includes(l.key) ? 'gone' : ''}>
@@ -575,6 +580,13 @@ function Checkout({ token, info, cart, setCart, onBack, onPlaced }: { token: str
   const [error, setError] = useState<string | null>(null);
   const menuOnly = info.mode === 'MENU_ONLY';
   const ready = (info.ordering.enabled||(!!pickupAt&&orderType==='TAKEAWAY')) && (orderType!=='TAKEAWAY'||asap||!!pickupAt) && (!s.minimumOrder || (quote?.total ?? 0) >= s.minimumOrder) && (!s.requireCustomerName || name.trim()) && (!s.requireCustomerPhone || phone.trim()) && (!menuOnly || orderType === 'TAKEAWAY' || (orderType === 'DINE_IN' && tableNumber.trim()));
+  const missingDetails = [
+    menuOnly && !orderType && 'Choose dine-in or takeaway.',
+    menuOnly && orderType==='DINE_IN' && !tableNumber.trim() && 'Enter your table number.',
+    orderType==='TAKEAWAY' && !asap && !pickupAt && 'Choose a pickup time.',
+    s.requireCustomerName && !name.trim() && 'Enter your name.',
+    s.requireCustomerPhone && !phone.trim() && 'Enter your phone number.',
+  ].filter(Boolean);
 
   const submit = async () => {
     if (submitLock.current) return; // Latch before React renders, including two taps in the same event turn.
@@ -620,8 +632,8 @@ function Checkout({ token, info, cart, setCart, onBack, onPlaced }: { token: str
   return (
     <section className="page">
       <button className="link" onClick={onBack}>← Cart</button>
-      <span className="eyebrow">ONE LAST THING</span><h2>Checkout</h2>
-      <p className="muted">{info.restaurant.name}{info.table ? ` · Table ${info.table.displayNumber}` : ''}</p>
+      <span className="eyebrow">CONFIRM YOUR DETAILS</span><h2>Checkout</h2>
+      <p className="muted">{info.restaurant.name} &middot; {info.branch.name}{info.table ? ` · Table ${info.table.displayNumber}` : ''}</p>
       <ul className="lines compact">{cart.lines.map((l) => <li key={l.key}><span>{l.name} × {l.quantity}</span></li>)}</ul>
       {menuOnly && (
         <fieldset><legend>How would you like it?</legend>
@@ -648,6 +660,7 @@ function Checkout({ token, info, cart, setCart, onBack, onPlaced }: { token: str
       {!s.allowCash&&!s.allowOnlinePayment&&<p className="warn">No payment method is currently available. Please ask a team member.</p>}
       {quoteError&&<p className="warn" role="alert">{quoteError} <button className="link" onClick={retryQuote}>Retry price check</button></p>}
       {error && <p className="warn" role="alert">{error}</p>}
+      {!!missingDetails.length && <p className="muted" role="status">{missingDetails.join(' ')}</p>}
       <button className="primary" disabled={busy || !quote || !ready || !(s.allowCash||s.allowOnlinePayment)} onClick={() => void submit()}>{busy ? paymentMethod === 'ONLINE' ? 'Opening secure payment…' : 'Placing…' : quote ? `${paymentMethod==='ONLINE'?'Pay online':info.branding?.orderButtonLabel || 'Place order'} · ${inr(quote.total)}` : (info.branding?.orderButtonLabel || 'Place order')}</button>
       <div className="secure-note"><Icon name="shield" />Confirmed prices. Secure checkout.</div>
     </section>

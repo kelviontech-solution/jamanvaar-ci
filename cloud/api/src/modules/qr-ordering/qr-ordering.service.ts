@@ -28,6 +28,7 @@ export interface QrEntitlement {
 
 /** Computed from real orders and codes at the time of asking; nothing here is reported by a client. */
 export interface QrUsageSnapshot {
+  lastOrderAt?: string | null;
   activeTables: number;
   ordersToday: number;
   revenueToday: number;
@@ -175,10 +176,10 @@ export class QrOrderingService {
     const [activeTables, orders] = await this.prisma.runAsPlatform((tx) =>
       Promise.all([
         tx.qrCode.count({ where: { restaurantId, status: 'ACTIVE' } }),
-        tx.syncedOrder.findMany({ where: { restaurantId, source: 'QR', createdAt: { gte: dayStart }, NOT: { status: { in: ['CANCELLED', 'VOIDED', 'REFUNDED'] } } }, select: { totalAmount: true } })
+        tx.syncedOrder.findMany({ where: { restaurantId, source: 'QR', createdAt: { gte: dayStart }, NOT: { status: { in: ['DRAFT', 'CANCELLED', 'VOIDED', 'REFUNDED'] } } }, select: { totalAmount: true, createdAt:true }, orderBy:{createdAt:'desc'} })
       ])
     );
-    return { activeTables, ordersToday: orders.length, revenueToday: orders.reduce((s, o) => s + o.totalAmount, 0) / 100, reportedAt: new Date().toISOString() };
+    return { activeTables, lastOrderAt: orders[0]?.createdAt?.toISOString() ?? null, ordersToday: orders.length, revenueToday: orders.reduce((s, o) => s + o.totalAmount, 0) / 100, reportedAt: new Date().toISOString() };
   }
 
   // ---------------------------------------------------------------- Super Admin surface
@@ -217,7 +218,7 @@ export class QrOrderingService {
       hasUsageData: true,
       usageReportedAt: usage.reportedAt,
       status,
-      lastActivityAt: usage.ordersToday > 0 ? usage.reportedAt : null
+      lastActivityAt: usage.lastOrderAt ?? null
     };
   }
 

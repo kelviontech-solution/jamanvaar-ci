@@ -55,6 +55,15 @@ export async function admitPaidKioskOrder(prisma: PrismaService, paymentId: stri
 /** email -> most recently emailed 6-digit code, captured by the spy createTestApp() installs. */
 const lastOtpByEmail = new Map<string, string>();
 
+/** Read mail sent to the isolated browser fixture by the test mailer. */
+export function readFixtureLoginMail(email: string) {
+  if (!email.endsWith('@example.invalid')) throw new Error('Expected an isolated test mailbox');
+  const code = lastOtpByEmail.get(email);
+  if (!code) throw new Error('Login mail missing from test mailbox');
+  lastOtpByEmail.delete(email);
+  return code;
+}
+
 export async function createTestApp(
   configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder
 ): Promise<INestApplication> {

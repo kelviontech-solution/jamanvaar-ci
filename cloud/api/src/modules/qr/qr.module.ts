@@ -1,3 +1,4 @@
+import { QrSetupController } from './qr-setup.controller';
 import {QrAttentionService} from './qr-attention.service';
 import { QrMenuStatusService } from './qr-menu-status.service';
 import {QrReceiptService} from './qr-receipt.service';
@@ -49,7 +50,7 @@ import { PlatformNotificationsModule } from '../platform-notifications/platform-
  */
 @Module({
   imports: [TenantAuthModule, PrismaModule, AuditModule, ApplicationEntitlementsModule, OrderSyncModule, MenuPublicationsModule, PlatformAuthModule, PaymentsModule, PlatformNotificationsModule],
-  controllers: [QrReceiptController,QrSiteLoyaltyController,QrRestaurantPageController,QrWorkflowsController,QrCrmController,CrmController,QrOperationsController,QrOperationsPublicController,QrPublicController, QrRestaurantController, QrLegacyGuestController, QrRuntimeController, QrAdvancedController, QrAdvancedPublicController, QrGroupController],
+  controllers: [QrSetupController,QrReceiptController,QrSiteLoyaltyController,QrRestaurantPageController,QrWorkflowsController,QrCrmController,CrmController,QrOperationsController,QrOperationsPublicController,QrPublicController, QrRestaurantController, QrLegacyGuestController, QrRuntimeController, QrAdvancedController, QrAdvancedPublicController, QrGroupController],
   providers: [QrMenuStatusService,QrAttentionService,QrReceiptService,QrRestaurantPageService,QrWorkflowsService,QrCrmService,QrOperationsService,QrLoyaltyService, QrPromotionsService, QrGroupService, QrAdvancedService, QrPublicService, QrAdminService, QrMenuService, QrSettingsService, QrReservationsService, DeviceAuthGuard, QrRateLimiter, QrRateLimitInterceptor, QrSessions, QrAdmission, QrResolutionCache, QrMetrics, { provide: APP_INTERCEPTOR, useClass: QrCacheFlushInterceptor }],
   exports: [QrPublicService, QrAdminService, QrSettingsService, QrMenuService, QrAdmission]
 })

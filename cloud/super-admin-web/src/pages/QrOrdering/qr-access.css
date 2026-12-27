@@ -1,0 +1,20 @@
+.qr-access-form .form-section-label, .qr-access-form > details > summary {
+  color:var(--jv-text);font-size:15px;font-weight:700;line-height:1.5;letter-spacing:normal;text-transform:none;
+}
+.qr-access-form > details {border:1px solid var(--jv-border);padding:14px;border-radius:12px}
+.qr-access-form > details > summary {cursor:pointer}
+.qr-access-form > details[open] > summary {margin-bottom:12px}
+.qr-access-form .form-row {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.qr-access-form .form-field {display:flex;flex-direction:column;gap:6px;min-width:0}
+.qr-access-form .form-field label {font-weight:600;font-size:13px}
+.qr-access-form .form-field input[type=number] {display:block;min-height:44px;width:100%;border:1px solid var(--jv-border);padding:10px;border-radius:9px;color:var(--jv-text);background:var(--jv-surface)}
+.qr-access-form .form-field input:disabled {background:var(--jv-bg-muted);opacity:.75}
+.qr-access-form .field-hint,.qr-access-form .form-note {font-size:13px;line-height:1.5;color:var(--jv-text-muted)}
+.qr-access-form details > button {padding:10px 14px;border:1px solid var(--jv-border);border-radius:10px;font-size:13px;margin-top:10px}
+
+.qr-package-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.qr-package-grid article{display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--jv-bg-muted);border-radius:12px;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.qr-package-grid article p,.qr-package-grid article details{font-size:13px;line-height:1.45}
+.qr-package-grid article button{min-height:44px;margin-top:auto;white-space:normal}
+.qr-access-form summary{cursor:pointer;font-weight:600;padding-block:6px}
+.qr-access-form section[aria-label="QR feature bundles"]{min-width:0;grid-template-columns:minmax(0,1fr)}

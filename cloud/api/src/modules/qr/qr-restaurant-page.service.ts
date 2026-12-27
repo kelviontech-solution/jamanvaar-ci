@@ -106,6 +106,15 @@ export class QrRestaurantPageService {
     const row = own ?? (key !== 'restaurant' ? await tx.syncedEntity.findUnique({ where: this.where(rid, PUBLIC, 'restaurant') }) : null);
     return { row, source: own ? key : 'restaurant', content: row ? restaurantPageSchema.parse((row.payload as any).content) : undefined };
   }
+  async publicationStatus(restaurantId: string, branchId: string) {
+    return this.prisma.runAsTenant(restaurantId, async tx => {
+      const access = await this.access.resolveQrCapability(tx, restaurantId, 'QR_RESTAURANT_PAGE', branchId);
+      if (!access.enabled) return 'Access unavailable';
+      const page = await this.content(tx, restaurantId, branchId);
+      if (!page.content?.enabled) return 'Not published';
+      return page.source === 'restaurant' ? 'Published from restaurant defaults' : 'Published for this branch';
+    });
+  }
   async editor(user: User, key = 'restaurant') {
     const s = await this.scope(user, key);
     const menu = await this.menus.build(s.restaurantId, s.branchId);

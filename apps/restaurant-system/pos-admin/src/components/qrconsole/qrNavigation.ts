@@ -20,12 +20,13 @@ import {
 } from "lucide-react";
 
 export const QR_PAGES = [
+ {id:'SETUP',label:'Setup guide',group:'Today',icon:QrCode,description:'Choose where guests will scan. You can come back to this guide after each step.'},
  {id:'RECEIPTS',label:'Bills & receipts',group:'Payments',icon:ReceiptText,description:'Customise guest bills and PDF receipts for this branch.'},
  {id:'WEBSITE_QR',label:'Restaurant Page QR',group:'Website & QR',icon:QrCode,description:'Design and print the QR that opens your restaurant website. Separate from table ordering codes.'},
  {id:'RESTAURANT_PAGE',label:'Restaurant website',group:'Website & QR',icon:Paintbrush,description:'Design your mobile website, publish it and share your restaurant QR.'},
  {id:'OPERATIONS',label:'Operations Hub',group:'Orders & service',icon:LayoutDashboard,description:'Branch service controls, guest follow-up, handovers and acceptance.'},
  {id:'ONBOARDING',label:'Guided Menu Setup',group:'Menu',icon:UtensilsCrossed,description:'Load cuisine templates, review pricing and publish your shared guest menu.'},
- {id:'ACCEPTANCE',label:'Payment Acceptance',group:'Payments',icon:CreditCard,description:'Check configuration and record a real phone checkout against verified payment.'},
+ {id:'ACCEPTANCE',label:'Payment Acceptance',group:'Payments',icon:CreditCard,description:'Check payment setup and confirm a real phone payment. Live payments charge the customer.'},
  {id:'RECONCILIATION',label:'Collection Reconciliation',group:'Payments',icon:ReceiptText,description:'Close the day using collection-date totals by collector, method and branch.'},
  {id:'CALENDAR',label:'Pickup Calendar',group:'Orders & service',icon:CalendarClock,description:'Review booked pickup slots and complete guest handovers.'},
  {id:'RESERVATIONS',label:'Reservations',group:'Orders & service',icon:CalendarCheck,description:'Confirm, decline or seat table requests sent from your restaurant website.'},
@@ -117,11 +118,11 @@ export const QR_PAGES = [
   },
   {
     id: "ADVANCED",
-    label: "Guest engagement",
+    label: "Customer experience",
     group: "Customers",
     icon: Sparkles,
     description:
-      "Configure licensed languages, loyalty, promotions and operational tools.",
+      "Choose what guests can do and how staff receive alerts.",
   },
   {
     id: "ANALYTICS",
@@ -162,7 +163,7 @@ export type QrTab = (typeof QR_PAGES)[number]["id"];
 // Service rules. "Restaurant default vs. branch override" is already called out per-page by the
 // scope banner in QrConsole.tsx (see the tab list there) — unaffected by this reshuffle.
 export const QR_GROUP_ORDER = ['Today', 'Orders & service', 'Menu', 'Website & QR', 'Customers', 'Payments', 'Settings'];
-const TASK_ORDER: QrTab[] = ['OVERVIEW','ANALYTICS','ORDERS','SERVICE','CALENDAR','RESERVATIONS','OPERATIONS','MENU','ONBOARDING','PERFORMANCE','RESTAURANT_PAGE','WEBSITE_QR','TABLES','DESIGN','PRINTPACK','BRAND','CRM','ADVANCED','PAYMENTS','ACCEPTANCE','RECONCILIATION','RECEIPTS','RULES','PICKUP','SETTINGS','SUPPORT'];
+const TASK_ORDER: QrTab[] = ['OVERVIEW','SETUP','ANALYTICS','ORDERS','SERVICE','CALENDAR','RESERVATIONS','OPERATIONS','MENU','ONBOARDING','PERFORMANCE','TABLES','DESIGN','PRINTPACK','RESTAURANT_PAGE','WEBSITE_QR','BRAND','CRM','ADVANCED','PAYMENTS','ACCEPTANCE','RECONCILIATION','RECEIPTS','RULES','PICKUP','SETTINGS','SUPPORT'];
 export const QR_NAVIGATION = [...QR_PAGES].sort((a,b) => {
   const rank = (group: string) => {const index = QR_GROUP_ORDER.indexOf(group);return index < 0 ? QR_GROUP_ORDER.length : index;};
   return rank(a.group) - rank(b.group) || TASK_ORDER.indexOf(a.id) - TASK_ORDER.indexOf(b.id);

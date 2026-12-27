@@ -479,8 +479,8 @@ export class QrAdminService {
       const restaurant = await tx.restaurant.findFirstOrThrow({ where: { id: restaurantId }, select: { timezone: true } });
       const dayStart = startOfDayIn(restaurant.timezone);
       const [tables, activeCodes, totalCodes, orders, events] = await Promise.all([
-        tx.syncedEntity.findMany({ where: { restaurantId, entityType: 'DINING_TABLE', ...(branchId ? { payload: { path: ['branchId'], equals: branchId } } : {}) }, select: { payload: true } }),
-        tx.qrCode.count({ where: { restaurantId, ...(branchId ? { branchId } : {}), status: QR_STATUS.ACTIVE } }),
+        tx.syncedEntity.findMany({ where: { restaurantId, entityType: 'DINING_TABLE', ...(branchId ? { payload: { path: ['branchId'], equals: branchId } } : {}) }, select: { externalId:true, payload: true } }),
+        tx.qrCode.findMany({ where: { restaurantId, ...(branchId ? { branchId } : {}), status: QR_STATUS.ACTIVE }, select: { tableId:true, branchId:true, mode:true } }),
         tx.qrCode.count({ where: { restaurantId, ...(branchId ? { branchId } : {}) } }),
         tx.syncedOrder.findMany({ where: { restaurantId, source: 'QR', ...(branchId ? { branchId } : {}), createdAt: { gte: dayStart } }, select: { status: true, paymentStatus: true, totalAmount: true, tableLabel: true, branchId: true } }),
         tx.qrEvent.groupBy({ by: ['type'], where: { restaurantId, ...(branchId ? { branchId } : {}), createdAt: { gte: dayStart } }, _count: { _all: true } })
@@ -488,6 +488,12 @@ export class QrAdminService {
       return { tables, activeCodes, totalCodes, orders, events };
     });
     const liveTables = data.tables.filter((t) => isObject(t.payload) && t.payload.deleted !== true);
+    const mappedTables = new Map(data.activeCodes.filter(c=>c.mode==='TABLE_ORDER' && c.tableId).map(c=>[c.tableId,c.branchId]));
+    const tablesWithoutActiveCode = liveTables.filter(table=>{
+      const payload=table.payload as Record<string,unknown>;
+      return payload.isActive!==false && (!mappedTables.has(table.externalId) ||
+        (!!payload.branchId && mappedTables.get(table.externalId)!==payload.branchId));
+    }).length;
     const placed = data.orders.filter((o) => !['DRAFT', 'CANCELLED', 'VOIDED', 'REFUNDED'].includes(o.status));
     const done = data.orders.filter((o) => ['COMPLETED', 'SERVED'].includes(o.status));
     const count = (type: string) => data.events.find((e) => e.type === type)?._count._all ?? 0;
@@ -499,7 +505,8 @@ export class QrAdminService {
       tables: liveTables.length,
       activeTables: liveTables.filter((t) => (t.payload as Record<string, unknown>).isActive !== false).length,
       codesGenerated: data.totalCodes,
-      activeCodes: data.activeCodes,
+      activeCodes: data.activeCodes.length,
+      tablesWithoutActiveCode,
       today: {
         scans: count(QR_EVENT.SCANNED),
         menuViews: count(QR_EVENT.MENU_VIEWED),

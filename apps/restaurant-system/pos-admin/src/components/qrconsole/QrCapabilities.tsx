@@ -31,6 +31,19 @@ const toggles = [
   ["capacityEnabled", "QR_KITCHEN_CAPACITY", "Shared kitchen workload"],
   ["promotionsEnabled", "QR_PROMOTIONS", "Coupons and menu recommendations"],
 ] as const;
+const featureTools: Record<string,string> = {multilingualEnabled:'Translations', feedbackEnabled:'Feedback',notificationsEnabled:'Alerts',promotionsEnabled:'Promotions'};
+const featureHelp: Record<typeof toggles[number][0],string> = {
+  inventoryEnabled:'Reserve portions during checkout so two guests cannot buy the same last dish.',
+  loyaltyEnabled:'Let verified customers earn rewards on eligible orders.',
+  groupEnabled:'Let guests at one table join the same ordering session.',
+  multilingualEnabled:'Let guests switch between the menu languages you prepare in Translations.',
+  feedbackEnabled:'Ask guests to rate an order privately. Review replies in Feedback.',
+  historyEnabled:'Let guests revisit earlier orders on the same browser.',
+  notificationsEnabled:'Show staff new orders and payment updates. Choose events under Alert types.',
+  capacityEnabled:'Adjust waiting times or pause new orders when the kitchen gets busy.',
+  promotionsEnabled:'Offer coupons and suggest extra dishes. Manage discount codes in Promotions.',
+};
+const languageNames:Record<string,string> = {en:'English',hi:'Hindi',gu:'Gujarati',mr:'Marathi',ta:'Tamil',te:'Telugu',bn:'Bengali',kn:'Kannada',ml:'Malayalam',pa:'Punjabi',ur:'Urdu'};
 const labels: Record<string, string> = {
   QR_RESTAURANT_PAGE: 'Restaurant website & mobile page builder',
   QR_GROUP_ORDERING: "Shared ordering",
@@ -53,11 +66,13 @@ export function QrCapabilities({
   section: requestedSection,
   hideNavigation = false,
   onOpenSettings,
+  onOpenTool,
 }: {
   showToast: (message: string) => void;
   section?: string;
   hideNavigation?: boolean;
   onOpenSettings?: () => void;
+  onOpenTool?: (section:string) => void;
 }) {
   const [data, setData] = useState<Configuration | null>(null),
     [changes, setChanges] = useState<Record<string, any>>({}),
@@ -77,6 +92,8 @@ export function QrCapabilities({
   const [menuError, setMenuError] = useState(''), [menuLoading, setMenuLoading] = useState(true), [reportLoading, setReportLoading] = useState(false), [reportError, setReportError] = useState(''), [ledgerLoading, setLedgerLoading] = useState(false), [ledgerError, setLedgerError] = useState('');
   const ledgerRequest = useRef(0);
   const [ledgerRevision, setLedgerRevision] = useState(0);
+  const [dishQuery,setDishQuery]=useState("");
+  const [languageCode,setLanguageCode]=useState("");
   const [locale, setLocale] = useState("hi"),
     [entity, setEntity] = useState("items"),
     [itemId, setItemId] = useState(""),
@@ -243,22 +260,18 @@ export function QrCapabilities({
   const entities = entity === "items" ? preview.items : preview.categories;
   const text = settings.translations?.[locale]?.[entity]?.[itemId];
   const sectionFlag = ({ Translations: 'multilingualEnabled', Promotions: 'promotionsEnabled', Feedback: 'feedbackEnabled', Alerts: 'notificationsEnabled' } as Record<string, string>)[section];
-  const sectionCapability = toggles.find(t => t[0] === sectionFlag)?.[1];
+  const sectionToggle = toggles.find(t => t[0] === sectionFlag);
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-jaman-border bg-white p-5">
-        <h2 className="text-xl font-bold text-jaman-navy">
-          Advanced QR capabilities
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          {data.module.planName} · {data.usage.activeCodes} active codes ·{" "}
-          {data.usage.activeBranches} active branches
-        </p>
-        <p className="mt-2 text-xs text-slate-500">
-          Optional access comes from Super Admin plans and add-ons. Existing
-          ordering continues to work independently.
-        </p>
-        <button type="button" className="qr-btn secondary mt-3" disabled={busy} onClick={() => void refreshAccess()}>Refresh access & saved settings</button>
+      <div className="rounded-xl border border-jaman-border bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">{section === 'Settings' ? 'Feature controls' : section}</h2>
+          <details className="text-sm">
+            <summary className="cursor-pointer">{data.module.planName} &middot; Access details</summary>
+            <p>{data.usage.activeCodes} active QR codes across {data.usage.activeBranches} branches</p>
+            <button type="button" className="qr-btn secondary mt-2" disabled={busy} onClick={() => void refreshAccess()}>Refresh access & saved settings</button>
+          </details>
+        </div>
         {!hideNavigation && (
           <div className="mt-4 flex flex-wrap gap-2">
             {[
@@ -301,7 +314,7 @@ export function QrCapabilities({
         </p>
       )}
       {['Settings', 'Translations'].includes(section) && (menuError || menuLoading) && <section className="rounded-xl border bg-white p-4 text-sm" aria-label="Menu choices status"><p role={menuError ? 'alert' : 'status'}>{menuError ? `Menu choices could not load: ${menuError}. Other advanced features are still available.` : 'Loading menu choices…'}</p>{menuError && <button className="qr-btn secondary mt-2" disabled={menuLoading} onClick={() => void loadPreview()}>Retry menu choices</button>}</section>}
-      {sectionFlag && sectionCapability && licensed(sectionCapability) && !settings[sectionFlag] && <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm" aria-label="Guest feature status"><strong>Included, but switched off for guests</strong><p className="mt-1">You can manage this section. To make it available to guests, turn it on in Feature controls and save.</p><button type="button" className="qr-btn secondary mt-3" onClick={async () => { if (hideNavigation && onOpenSettings) onOpenSettings(); else if (await requestQrLeave()) { discard(); setSection('Settings'); } }}>Open Feature controls</button></section>}
+      {sectionFlag && sectionToggle && licensed(sectionToggle[1]) && !settings[sectionFlag] && <section className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm" aria-label="Guest feature status"><strong>{sectionToggle[2]} is off</strong><p className="mt-1">Open Feature controls, switch on <b>{sectionToggle[2]}</b> and save changes.</p><button type="button" className="qr-btn secondary mt-3" onClick={async () => { if (hideNavigation && onOpenSettings) onOpenSettings(); else if (await requestQrLeave()) { discard(); setSection('Settings'); } }}>Open Feature controls</button></section>}
       {(section === 'Settings' || section === 'Translations' && licensed('QR_MULTILINGUAL')) && (
         <section className="qr-capabilities-save" style={{ top: stickyTop }} aria-label="Save advanced QR changes">
           <div role="status"><strong>{dirty ? 'You have unsaved changes' : 'All changes saved'}</strong><p>{section === 'Translations' ? 'Save language settings and the translation you are editing before switching tools.' : 'Save these preferences for the current branch scope before switching tools.'}</p></div>
@@ -318,38 +331,63 @@ export function QrCapabilities({
               ? `Branch preferences: ${data.overrideKeys.map(key => toggles.find(t => t[0] === key)?.[2] ?? key.replace(/([A-Z])/g, ' $1').toLowerCase()).join(", ")}`
               : "Settings follow restaurant defaults."}
           </p>
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
-            {toggles.map(([flag, cap, label]) => (
-              <article
-                key={flag}
-                className="rounded-xl border p-4 text-sm"
-              >
-                <label className="flex items-center justify-between gap-3">
-                <span>
-                  <b>{label}</b>
-                  <small className="mt-1 block text-slate-500">
-                    {licensed(cap)
-                      ? "Included in your license"
-                      : accessReason(cap)}
-                  </small>
-                </span>
-                <input
-                  type="checkbox"
-                  disabled={busy || !licensed(cap)}
-                  checked={!!settings[flag]}
-                  onChange={(e) =>
-                    setChanges({ ...changes, [flag]: e.target.checked })
-                  }
-                />
-                </label>
-                {licensed(cap) ? <p className="mt-2 text-xs text-slate-500">{settings[flag] ? flag in pendingChanges ? 'Will turn on after saving' : 'Saved preference: on' : flag in pendingChanges ? 'Will turn off after saving' : 'Saved preference: off'}</p> : requestAccess(cap, label)}
-              </article>
-            ))}
-          </div>
+          {toggles.every(([, cap]) => !licensed(cap)) ? (
+            // None of these are on this restaurant's plan at all — a grid of 9 near-identical
+            // "not included, request it" cards was dead weight with nothing actually usable on
+            // the page. One summary with a compact request-list reads in a glance instead.
+            <div className="my-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+              <p className="text-sm font-bold text-jaman-navy">
+                Guest engagement add-ons aren't included in your current plan
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                These are optional, sold separately by Super Admin. Request the ones you want — each
+                raises a support ticket and nothing on your plan changes until it's approved.
+              </p>
+              <ul className="mt-3 divide-y divide-slate-200">
+                {toggles.map(([flag, cap, label]) => (
+                  <li key={flag} className="py-2.5">
+                    <p className="text-sm font-semibold text-slate-700">{label}</p>
+                    {requestAccess(cap, label)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="my-4 grid gap-3 sm:grid-cols-2">
+              {toggles.map(([flag, cap, label]) => (
+                <article
+                  key={flag}
+                  className="rounded-xl border p-4 text-sm"
+                >
+                  <label className="flex items-center justify-between gap-3">
+                  <span>
+                    <b>{label}</b>
+                    <span className="block mt-1 text-sm text-slate-600">{featureHelp[flag]}</span>
+                    <small className="mt-1 block text-slate-500">
+                      {licensed(cap)
+                        ? "Included in your license"
+                        : accessReason(cap)}
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox" role="switch" className="qg-switch"
+                    disabled={busy || !licensed(cap)}
+                    checked={!!settings[flag]}
+                    onChange={(e) =>
+                      setChanges({ ...changes, [flag]: e.target.checked })
+                    }
+                  />
+                  </label>
+                  {licensed(cap) ? <p className="mt-2 text-xs text-slate-500">{settings[flag] ? flag in pendingChanges ? 'Will turn on after saving' : 'Saved preference: on' : flag in pendingChanges ? 'Will turn off after saving' : 'Saved preference: off'}</p> : requestAccess(cap, label)}
+                  {licensed(cap) && featureTools[flag] && onOpenTool && <button type="button" className="qr-btn secondary mt-2" disabled={busy} onClick={()=>onOpenTool(featureTools[flag])}>Open {featureTools[flag]}</button>}
+                </article>
+              ))}
+            </div>
+          )}
           {licensed('QR_GROUP_ORDERING') && <fieldset className="my-4 grid gap-3 sm:grid-cols-2" disabled={busy}><legend className="font-bold">Shared table limits</legend><label className="text-sm">Maximum guests per session<input className={input} type="number" min="2" max="30" value={settings.maxGuests} onChange={e => setChanges({ ...changes, maxGuests: Number(e.target.value) })} /></label><label className="text-sm">Session duration (minutes)<input className={input} type="number" min="10" max="240" value={settings.sessionMinutes} onChange={e => setChanges({ ...changes, sessionMinutes: Number(e.target.value) })} /></label></fieldset>}
           {licensed("QR_KITCHEN_CAPACITY") && (
-            <fieldset className="my-5">
-              <legend className="font-bold">Advanced workload estimates</legend>
+            <details className="my-5"><summary className="cursor-pointer font-bold">Advanced workload estimates</summary><fieldset>
+
               <p className="text-sm text-slate-500">
                 Counts unfinished dish quantities across POS, Captain, Kiosk and
                 QR in this branch. No accepted order is automatically cancelled.
@@ -358,9 +396,9 @@ export function QrCapabilities({
                 {[
                   [
                     "workloadLimit",
-                    "Stop new QR orders at units (0 = unlimited)",
+                    "Pause new orders at this many unfinished dishes (0 for no limit)",
                   ],
-                  ["busyAtWorkload", "Busy estimate threshold (0 = off)"],
+                  ["busyAtWorkload", "Show longer waits at this many unfinished dishes (0 to disable)"],
                   ["busyExtraMinutes", "Extra minutes when busy"],
                 ].map(([key, label]) => (
                   <label key={key} className="text-xs">
@@ -381,32 +419,23 @@ export function QrCapabilities({
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset></details>
           )}
           {licensed("QR_PROMOTIONS") && (
-            <label className="block text-sm">
-              Recommended menu items (customers choose whether to add)
-              <select
-                className={input}
-                multiple
-                size={5}
-                value={settings.recommendationIds ?? []}
-                onChange={(e) =>
-                  setChanges({
-                    ...changes,
-                    recommendationIds: Array.from(e.target.selectedOptions).map(
-                      (o) => o.value,
-                    ),
-                  })
-                }
-              >
-                {preview.items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <fieldset className="mt-4">
+              <legend className="font-bold">Recommended dishes</legend>
+              <p className="text-sm">Guests can add these suggestions to their order. {(settings.recommendationIds??[]).length} of 20 selected.</p>
+              <input type="search" className={input} aria-label="Search recommended dishes" placeholder="Search dishes" value={dishQuery} onChange={e=>setDishQuery(e.target.value)}/>
+              <div className="qg-picks">
+                {preview.items.filter(i=>i.name.toLowerCase().includes(dishQuery.trim().toLowerCase())).map(i=>{
+                  const ids:string[]=settings.recommendationIds??[];
+                  const checked=ids.includes(i.id);
+                  return <label key={i.id}><input type="checkbox" checked={checked} disabled={!checked && ids.length>=20}
+                    onChange={()=>setChanges({...changes,recommendationIds:checked?ids.filter(id=>id!==i.id):[...ids,i.id]})}/>{i.name}</label>;
+                })}
+                {!preview.items.some(i=>i.name.toLowerCase().includes(dishQuery.trim().toLowerCase())) && <p>No matching dishes. Check the menu or clear your search.</p>}
+              </div>
+            </fieldset>
           )}
           {licensed("QR_NOTIFICATIONS") && (
             <fieldset className="my-4">
@@ -435,7 +464,7 @@ export function QrCapabilities({
                         })
                       }
                     />{" "}
-                    {type.replaceAll("_", " ")}
+                    {type.charAt(0)+type.slice(1).toLowerCase().replaceAll("_"," ")}
                   </label>
                 ))}
               </div>
@@ -481,22 +510,25 @@ export function QrCapabilities({
           ) : (
             <fieldset disabled={busy}>
               <div className="my-4 grid gap-4 sm:grid-cols-2">
-                <label className="text-sm">
-                  Enabled languages (comma separated codes)
-                  <input
-                    className={input}
-                    value={settings.languages?.join(",")}
-                    onChange={(e) =>
-                      setChanges({
-                        ...changes,
-                        languages: e.target.value
-                          .split(",")
-                          .map((v) => v.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                  />
-                </label>
+                <fieldset>
+                  <legend className="font-bold">Guest languages</legend>
+                  <p className="text-sm">Change the default before removing it. Save your choices before translating dishes.</p>
+                  <div className="qg-picks">
+                    {[...new Set<string>([...(settings.languages??[]),...Object.keys(languageNames)])].map(code=>{
+                      const langs:string[]=settings.languages??[];
+                      const checked=langs.includes(code);
+                      return <label key={code}><input type="checkbox" checked={checked}
+                        disabled={code===settings.defaultLanguage || (!checked && langs.length>=20)}
+                        onChange={()=>setChanges({...changes,languages:checked?langs.filter(l=>l!==code):[...langs,code]})}/>
+                        {languageNames[code]??code}</label>;
+                    })}
+                  </div>
+                  <details><summary>Another language</summary>
+                    <input className={input} value={languageCode} placeholder="Language code, e.g. fr" aria-label="Additional language code" onChange={e=>setLanguageCode(e.target.value.trim())}/>
+                    <button className="qr-btn secondary" disabled={!/^[a-z]{2}(-[A-Z]{2})?$/.test(languageCode) || settings.languages?.includes(languageCode) || (settings.languages?.length??0)>=20}
+                      onClick={()=>{setChanges({...changes,languages:[...(settings.languages??[]),languageCode]});setLanguageCode('');}}>Add language</button>
+                  </details>
+                </fieldset>
                 <label className="text-sm">
                   Default language
                   <select
@@ -510,14 +542,13 @@ export function QrCapabilities({
                     }
                   >
                     {settings.languages?.map((l: string) => (
-                      <option key={l}>{l}</option>
+                      <option key={l} value={l}>{languageNames[l]??l}</option>
                     ))}
                   </select>
                 </label>
               </div>
               <p className="text-xs text-slate-500">
-                Missing text falls back to the canonical menu. Enter reviewed
-                translations; prices and item identities stay the same.
+                Guests see the original menu wherever a translation is missing. Translating a dish keeps its price unchanged.
               </p>
               {/* Coverage before publishing: the single trailing sentence further down only ever
                   described the one language/field combination currently open for editing, so an
@@ -586,7 +617,7 @@ export function QrCapabilities({
                         ...(settings.languages ?? []),
                       ]),
                     ].map((l) => (
-                      <option key={l}>{l}</option>
+                      <option key={l} value={l}>{languageNames[l]??l}</option>
                     ))}
                   </select>
                 </label>
@@ -797,10 +828,13 @@ export function QrCapabilities({
                 {feedback.total} responses (most recent 500)
               </p>
               {feedback.distribution.map((r: any) => (
-                <span key={r.rating} className="mr-4 text-sm">
-                  {r.rating} stars: {r.count}
-                </span>
+                <div key={r.rating} className="flex items-center gap-3 text-sm my-2">
+                  <span className="w-16">{r.rating} {r.rating===1?'star':'stars'}</span>
+                  <progress className="w-full max-w-md accent-brand" aria-label={r.rating+' star responses'} max={Math.max(1,feedback.total)} value={r.count}/>
+                  <strong>{r.count}</strong>
+                </div>
               ))}
+              {!feedback.total && <p className="text-sm">No responses for these filters. Try a wider date range or choose All ratings.</p>}
               {feedback.feedback.map((r: any) => (
                 <article key={r.id} className="mt-4 rounded-xl border p-4">
                   <b>{r.rating}/5</b>
@@ -821,10 +855,9 @@ export function QrCapabilities({
       )}
       {section === "Alerts" && (
         <div className="rounded-2xl border bg-white p-5">
-          <h3 className="font-bold">Recoverable operational alerts</h3>
+          <h3 className="font-bold">Order and payment alerts</h3>
           <p className="mt-1 text-sm text-slate-500">
-            These alerts come from authoritative orders and confirmed
-            collections. Closing this screen does not erase them.
+            See recent orders and payment updates here. Closing this page keeps your alerts.
           </p>
           {!licensed("QR_NOTIFICATIONS") ? (
             <div className="mt-3"><p>{accessReason('QR_NOTIFICATIONS')}</p>{requestAccess('QR_NOTIFICATIONS', 'Operational alerts')}</div>
@@ -848,14 +881,14 @@ export function QrCapabilities({
               )}
             </>
           ) : (
-            <p className="mt-3">Enable operational alerts in Settings.</p>
+            <p className="mt-3">Turn on Operational alerts under Feature controls to start receiving updates.</p>
           )}
         </div>
       )}
       {section === "Collections" && (
         <div className="rounded-2xl border bg-white p-5">
           <h3 className="font-bold">
-            Payment attempts and confirmed collections
+            Payments and collections
           </h3>
           <label className="block text-sm">Find order, table or customer<input disabled={busy} className={input} value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setOrderCursor('');}} /></label><div className="flex flex-wrap gap-3"><button className={button} disabled={busy || reportLoading || !orderCursor} onClick={()=>setOrderCursor('')}>Newest orders</button><button className={button} disabled={busy || reportLoading || !orderNext} onClick={()=>setOrderCursor(orderNext||'')}>Older orders</button></div>
           {reportLoading ? <p role="status">Loading orders…</p> : !reportError && !orders.length && <p>No QR orders match this search.</p>}

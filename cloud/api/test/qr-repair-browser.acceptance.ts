@@ -6,7 +6,7 @@ import { resolve, extname, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, readFixtureLoginMail } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('real QR customer browser acceptance on isolated API', () => {
@@ -24,8 +24,13 @@ describe('real QR customer browser acceptance on isolated API', () => {
   const email = `repair-browser-${stamp}@example.invalid`;
   const origin = 'http://localhost:5528';
   const root = resolve(__dirname, '../../..');
-  const build = resolve(root, '.jamanvaar/repair-build/qr-journey');
-  const evidence = resolve(root, '.jamanvaar/repair-browser-journey');
+  const build = process.env.QR_BROWSER_BUILD || resolve(root, '.jamanvaar/repair-build/qr-journey');
+  const evidence = process.env.QR_BROWSER_EVIDENCE || resolve(root, '.jamanvaar/repair-browser-journey');
+  const platformBuild=process.env.QR_BROWSER_PLATFORM_BUILD;
+  const adminBuild=process.env.QR_BROWSER_OWNER_BUILD;
+  const ownerEmail=`repair-owner-${stamp}@example.invalid`;
+  const ownerPassword='Browser-owner-fixture-'+stamp;
+  let activeBranch:string;
   const pageErrors: string[] = [];
   const platform = (method: 'post' | 'get', path: string) => request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${auth}`);
   const required = (response: request.Response, status = 201) => {
@@ -47,7 +52,7 @@ describe('real QR customer browser acceptance on isolated API', () => {
       await platform('post', '/api/v1/restaurants').send({
         name: 'Repair Browser Restaurant',
         ownerName: 'Test Owner',
-        ownerEmail: `repair-owner-${stamp}@example.invalid`
+        ownerEmail,ownerPassword,skipInviteEmail:true
       })
     );
     restaurantId = rest.restaurant.id;
@@ -59,13 +64,14 @@ describe('real QR customer browser acceptance on isolated API', () => {
         maxBranches: 3,
         maxDevices: 10,
         maxUsers: 10,
-          entitlements: { restaurantAdmin: true, posTerminal: true, qrTableOrdering: true, kotKdsRouting: true }
+          entitlements: { restaurantAdmin: true, posTerminal: true, qrTableOrdering: true, qrRestaurantPage: true, kotKdsRouting: true }
       })
     ).id;
     required(
       await platform('post', '/api/v1/subscriptions').send({ restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 86400000).toISOString() })
     );
     const branch = await prisma.runAsTenant(restaurantId, (tx) => tx.branch.findFirstOrThrow({ where: { restaurantId } }));
+    activeBranch=branch.id;
     const key = required(
       await platform('post', '/api/v1/activation-keys').send({
         restaurantId,
@@ -127,11 +133,14 @@ describe('real QR customer browser acceptance on isolated API', () => {
       // The QR production app is mounted under /q/, so its absolute asset URLs carry that
       // prefix. Match the deployed mount without serving an HTML fallback as a JS module.
       const assetPath = pathname.replace(/^\/q\/assets\//, '/assets/');
-      let file = resolve(build, '.' + assetPath);
-      if (!file.startsWith(build + sep) || !existsSync(file) || !statSync(file).isFile()) file = resolve(build, 'index.html');
+      const owner=adminBuild && pathname.startsWith('/qr/');
+      const platformPage=platformBuild && pathname.startsWith('/platform/');
+      const directory=owner?adminBuild!:platformPage?platformBuild!:build;
+      let file=resolve(directory,'.'+(owner?pathname.slice(3):platformPage?pathname.slice('/platform'.length):assetPath));
+      if(!file.startsWith(directory+sep)||!existsSync(file)||!statSync(file).isFile()) file=resolve(directory,owner?'qr.html':'index.html');
       res.setHeader(
         'Content-Type',
-        ({ '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.wasm': 'application/wasm' } as Record<string, string>)[extname(file)] ??
+        ({ '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg':'image/svg+xml', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.png':'image/png', '.webp':'image/webp' } as Record<string, string>)[extname(file)] ??
           'application/octet-stream'
       );
       createReadStream(file).pipe(res);
@@ -163,8 +172,114 @@ describe('real QR customer browser acceptance on isolated API', () => {
     await app?.close();
   });
 
+  it.runIf(!!platformBuild)('reviews branch readiness and previews a package via platform login and test email', async()=>{
+    const consolePage=await browser.newPage({viewport:{width:1600,height:1000}});
+    const errors:string[]=[];
+    consolePage.on('pageerror',e=>errors.push(e.message));
+    consolePage.setDefaultTimeout(15000);
+    try {
+      await consolePage.goto(origin+'/platform/login',{waitUntil:'domcontentloaded'});
+      await consolePage.locator('input[type=email]').fill(email);
+      await consolePage.locator('input[type=password]').fill('isolated-browser-fixture-password');
+      await consolePage.locator('button[type=submit]').click();
+      const input=consolePage.getByPlaceholder('123456');
+      await input.waitFor();
+      await input.fill(readFixtureLoginMail(email));
+      await consolePage.locator('button[type=submit]').click();
+      await consolePage.waitForURL(url=>!url.pathname.endsWith('/login'),{waitUntil:'domcontentloaded'});
+      await consolePage.goto(origin+'/platform/qr-ordering',{waitUntil:'domcontentloaded'});
+      await consolePage.getByPlaceholder(/Search restaurant, branch/).fill('Repair Browser Restaurant');
+      const row=consolePage.getByRole('row').filter({hasText:'Repair Browser Restaurant'}).first();
+      await row.getByRole('button',{name:'Review setup'}).click();
+      await consolePage.getByText('Branch launch checks',{exact:true}).waitFor();
+      await consolePage.getByText('Order destination',{exact:false}).first().waitFor();
+      await consolePage.screenshot({path:resolve(evidence,'platform-branch.png')});
+      await consolePage.getByRole('button',{name:'Manage QR settings'}).click();
+      const add=consolePage.getByRole('button',{name:/Add [0-9]+ to draft/}).first();
+      await add.click();
+      await consolePage.getByText('Undo package',{exact:true}).click();
+      await add.click();
+      await consolePage.getByText('Undo package',{exact:true}).waitFor();
+      await consolePage.screenshot({path:resolve(evidence,'platform-packages.png')});
+      await consolePage.getByRole('button',{name:'Discard changes'}).click();
+      expect(errors).toEqual([]);
+    } finally {
+      await consolePage.close();
+    }
+  });
+
+  it.runIf(!!adminBuild)('lets a new restaurant owner set up tables and return to the inline guide',async()=>{
+    const activation=required(await platform('post','/api/v1/activation-keys').send({
+      restaurantId,allowedDeviceType:'POS_ADMIN',branchId:activeBranch,expiresAt:new Date(Date.now()+86400000).toISOString()
+    }));
+    const admin=await browser.newPage({viewport:{width:1440,height:980}});
+    admin.setDefaultTimeout(12000);
+    const errors:string[]=[];
+    admin.on('pageerror',e=>errors.push(e.message));
+    try{
+      await admin.goto(origin+'/qr/activate/');
+      await admin.locator('input[autocomplete=username]').fill(ownerEmail);
+      await admin.locator('input[autocomplete=current-password]').fill(ownerPassword);
+      await admin.getByLabel('Management activation key').fill(activation.code);
+      await admin.getByRole('button',{name:'Sign in & activate'}).click();
+      await admin.waitForURL('**/qr/admin/**');
+      await admin.getByRole('button',{name:'Setup guide',exact:true}).first().click();
+      await admin.getByRole('button',{name:'Start guided setup'}).click();
+      await admin.getByRole('heading',{name:'Check the guest menu'}).waitFor();
+      await admin.getByText('Jump to a step',{exact:true}).click();
+      await admin.getByRole('button',{name:/Connect tables/}).click();
+      await admin.getByRole('button',{name:'Add table',exact:true}).waitFor();
+      await admin.getByRole('button',{name:'Add table',exact:true}).click();
+      await admin.getByLabel('Table number or name').fill('A01');
+      await admin.getByLabel('Number of tables').fill('2');
+      await admin.getByRole('button',{name:'Add 2 tables'}).click();
+      await admin.getByRole('button',{name:'Generate selected QR codes (2)'}).waitFor();
+      await admin.locator('.qg-tables').scrollIntoViewIfNeeded();
+      await admin.screenshot({path:resolve(evidence,'owner-tables.png'),animations:'disabled'});
+      await admin.getByText('Guest preview',{exact:true}).click();
+      await admin.getByRole('button',{name:'Add Repair Thali'}).first().click();
+      await admin.getByText('Review practice cart (1)').click();
+      await admin.getByText('Confirm practice order (1)').click();
+      await admin.getByText('Simulate kitchen handoff').click();
+      await admin.getByText('Mark practice ticket ready').click();
+      await admin.getByText('Complete practice service').click();
+      await admin.getByText('Practice complete').waitFor();
+      expect(await prisma.runAsTenant(restaurantId,tx=>tx.syncedOrder.count({where:{restaurantId,source:'QR'}}))).toBe(0);
+      await admin.getByRole('button',{name:'All steps',exact:true}).first().click();
+      await admin.getByRole('button',{name:'Start guided setup'}).waitFor();
+      await admin.screenshot({path:resolve(evidence,'owner-guide.png')});
+      await admin.setViewportSize({width:390,height:844});
+      await admin.waitForFunction(()=>document.querySelector('#qr-admin-sidebar')!.getBoundingClientRect().right<=1);
+      await admin.screenshot({path:resolve(evidence,'owner-mobile.png'),animations:'disabled'});
+      await admin.getByRole('button',{name:'Start guided setup'}).click();
+      await admin.getByRole('heading',{name:'Check the guest menu'}).waitFor();
+      await admin.getByText('Guest preview',{exact:true}).click();
+      await admin.locator('.qg-mobile-preview').scrollIntoViewIfNeeded();
+      await admin.screenshot({path:resolve(evidence,'owner-mobile-preview.png'),animations:'disabled'});
+      await admin.getByRole('button',{name:'All steps',exact:true}).first().click();
+      expect(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      await admin.setViewportSize({width:1440,height:980});
+      await admin.getByRole('button',{name:/^Website Entrance/}).click();
+      await admin.getByRole('button',{name:'Start guided setup'}).click();
+      await admin.getByText('Edit this preview',{exact:true}).click();
+      await admin.getByLabel('Website title',{exact:true}).fill('Garden Cafe');
+      await admin.locator('.qpb-device').getByText('Garden Cafe',{exact:true}).first().waitFor();
+      await admin.locator('.qpb-quick-edit').evaluate(el=>el.scrollIntoView({block:'start'}));
+      await admin.screenshot({path:resolve(evidence,'owner-website.png'),animations:'disabled'});
+      expect(errors).toEqual([]);
+    }catch(e){
+      console.log('Owner page errors',errors,'alerts',await admin.getByRole('alert').allTextContents());
+      throw e;
+    }finally{await admin.close();}
+  });
+
   it('enforces required bread and configured minimum before creating a cart line', async () => {
     await page.goto(`${origin}/q/${qrToken}`);
+    await page.getByRole('button', { name: 'Add Repair Thali', exact: true }).waitFor();
+    await page.getByRole('searchbox',{name:'Search the menu'}).fill('no matches here');
+    await page.getByRole('button',{name:'Clear all filters'}).click();
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll<HTMLImageElement>('.top img,.items img')).every(img=>img.complete && img.naturalWidth>0), undefined, {timeout:8000});
+    await page.screenshot({path:resolve(evidence,'menu.png'),fullPage:true});
     await page.getByRole('button', { name: 'Add Repair Thali', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Repair Thali', exact: true });
     expect(await dialog.getByRole('button', { name: /^Choose / }).isDisabled()).toBe(true);
@@ -174,10 +289,13 @@ describe('real QR customer browser acceptance on isolated API', () => {
     await dialog.getByRole('button', { name: 'Fewer', exact: true }).click();
     await dialog.getByText('Roti', { exact: true }).click();
     await dialog.getByRole('button', { name: /^Add 2/ }).click();
+    await page.getByText('2 in cart',{exact:true}).waitFor();
     await page.getByRole('button', { name: /View Cart/ }).click();
+    await page.screenshot({path:resolve(evidence,'cart.png'),fullPage:true});
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
   });
   it('preserves guest details when reviewing the cart and returning to checkout', async () => {
+    await page.screenshot({path:resolve(evidence,'checkout.png'),fullPage:true});
     await page.getByPlaceholder('How should we call you?').fill('Browser Guest');
     await page.getByPlaceholder('Your mobile number').fill('9876543210');
     await page.getByPlaceholder('Any special requests?').fill('Keep these instructions');

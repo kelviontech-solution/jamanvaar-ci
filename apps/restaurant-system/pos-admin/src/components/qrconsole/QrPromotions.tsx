@@ -133,9 +133,7 @@ export function QrPromotions({
         Coupons and promotions
       </h3>
       <p className="mt-1 text-sm text-slate-500">
-        Uses the same coupon records as your other apps. Branch-bound consoles
-        create local promotions. Usage is reserved at order submission; failed
-        duplicate taps cannot consume it twice.
+        Choose a discount, add a coupon code and review the dates before saving. Branch accounts create offers for their own branch.
       </p>
       <button type="button" className="qr-btn secondary mt-3" disabled={listLoading || busy} onClick={() => void load().catch(() => {})}>{listLoading ? 'Loading promotions…' : 'Refresh saved promotions'}</button>
       {listError && <p role="alert" className="my-3 text-sm text-rose-700">Saved promotions could not be refreshed: {listError}. Use Refresh saved promotions to retry.</p>}
@@ -145,6 +143,16 @@ export function QrPromotions({
           {error}
         </p>
       )}
+      {!edit && <div className="qg-links mt-3" aria-label="Discount templates">
+        <button type="button" disabled={busy} onClick={()=>setForm({...form,discountType:'PERCENTAGE',discountValue:10,minOrderValue:0,firstOrderOnly:true})}>10% off a first order</button>
+        <button type="button" disabled={busy} onClick={()=>setForm({...form,discountType:'FLAT',discountValue:50,minOrderValue:500,firstOrderOnly:false})}>Save INR 50 on INR 500</button>
+      </div>}
+      <p className="qg-practice" role="status">
+        <strong>{form.code || 'Coupon preview'}</strong> &middot; {form.discountType==='PERCENTAGE'?form.discountValue+'%':'INR '+form.discountValue} off
+        {form.minOrderValue>0?' on eligible orders from INR '+form.minOrderValue:''}
+        {form.maxDiscountAmount?' up to INR '+form.maxDiscountAmount:''}
+        {form.firstOrderOnly?' (first order only)':''}
+      </p>
       <fieldset disabled={busy} className="my-4 grid gap-4 md:grid-cols-2">
         <label className="text-sm">
           Coupon code

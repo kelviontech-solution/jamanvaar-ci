@@ -39,7 +39,7 @@ import {
 import '../../components/shared.css';
 
 type StatusFilter = 'ALL' | RestaurantQrStatus;
-type UsageFilter = 'ALL' | 'REPORTING' | 'NOT_REPORTING';
+type UsageFilter = 'NO_TABLES' | 'WITH_TABLES' | 'ALL' | 'REPORTING' | 'NOT_REPORTING';
 
 const RESTAURANTS_ENDPOINT = '/api/v1/qr-ordering/restaurants';
 const METRICS_ENDPOINT = '/api/v1/qr-ordering/metrics';
@@ -205,6 +205,8 @@ export function QrOrderingPage() {
     return restaurants.filter((r) => {
       if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
       if (planFilter !== 'ALL' && r.planTier !== planFilter) return false;
+      if (usageFilter === 'NO_TABLES' && (!r.hasUsageData || r.activeQrTables !== 0)) return false;
+      if (usageFilter === 'WITH_TABLES' && (!r.hasUsageData || r.activeQrTables < 1)) return false;
       if (usageFilter === 'REPORTING' && !r.hasUsageData) return false;
       if (usageFilter === 'NOT_REPORTING' && r.hasUsageData) return false;
       if (q) {
@@ -228,7 +230,7 @@ export function QrOrderingPage() {
   // Usage-derived aggregates are only meaningful if at least one restaurant reports.
   const anyUsageReported = (metrics?.restaurantsReportingUsage ?? 0) > 0;
   const reportingCoverage = metrics
-    ? `${formatCount(metrics.restaurantsReportingUsage)} of ${formatCount(metrics.totalRestaurants)} restaurants reporting`
+    ? `${formatCount(metrics.restaurantsReportingUsage)} of ${formatCount(metrics.totalRestaurants)} restaurants checked`
     : '';
 
   return (
@@ -236,12 +238,12 @@ export function QrOrderingPage() {
       <div className="page-header">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 className="page-title">QR Ordering Suite Control</h1>
+            <h1 className="page-title">QR ordering</h1>
             <Badge tone="gold">SaaS Fleet</Badge>
           </div>
           <p className="page-subtitle">
-            Platform control for QR table ordering entitlements, quotas and fleet health. Usage figures are
-            reported by each restaurant&apos;s POS; the platform never estimates them.
+            Review restaurant setup, grant access and set limits. Owners publish their menu and website in Restaurant Admin.
+
           </p>
         </div>
         <Button variant="ghost" onClick={() => void loadData()} disabled={loading}>
@@ -300,14 +302,14 @@ export function QrOrderingPage() {
               iconClass="stat-tile-icon-blue"
             />
             <StatTile
-              label="Reporting usage"
+              label="Usage available"
               value={formatCount(metrics.restaurantsReportingUsage)}
-              sub={`${formatCount(metrics.restaurantsWithoutUsageData)} have never reported QR usage`}
+              sub={`${formatCount(metrics.restaurantsWithoutUsageData)} without usage data`}
               icon={<Signal className="w-5 h-5" />}
               iconClass="stat-tile-icon-purple"
             />
             <StatTile
-              label="Active QR tables"
+              label="Active QR codes"
               value={formatCount(metrics.totalActiveTables)}
               sub={anyUsageReported ? reportingCoverage : NO_USAGE_LABEL}
               icon={<QrCode className="w-5 h-5" />}
@@ -323,7 +325,7 @@ export function QrOrderingPage() {
               measured={anyUsageReported}
             />
             <StatTile
-              label="QR revenue today"
+              label="Order value today"
               value={formatRupees(metrics.qrRevenueToday)}
               sub={anyUsageReported ? reportingCoverage : NO_USAGE_LABEL}
               icon={<Gauge className="w-5 h-5" />}
@@ -333,7 +335,7 @@ export function QrOrderingPage() {
             <StatTile
               label="Approaching quota"
               value={formatCount(metrics.restaurantsApproachingLimit)}
-              sub="Candidates for a table quota or plan upgrade"
+              sub="Candidates for a QR code limit or plan upgrade"
               icon={<Sliders className="w-5 h-5" />}
               iconClass="stat-tile-icon-orange"
             />
@@ -357,11 +359,11 @@ export function QrOrderingPage() {
           >
             <Info className="w-4 h-4" style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              <strong style={{ color: 'var(--jv-text)' }}>Reading this page:</strong> a{' '}
-              <span style={{ fontWeight: 800, color: 'var(--jv-text)' }}>{EM_DASH}</span> means the restaurant
-              has not reported that measurement yet, not that it is zero. Active tables, orders, revenue and
-              last activity appear once the restaurant&apos;s POS reports QR usage to the platform. Entitlements
-              and quotas below are platform configuration and are always accurate.
+              Active codes include table and shared menu codes. Order value includes unpaid orders and excludes drafts, cancellations, voids and refunds.
+
+
+
+
               {metrics.restaurantsWithoutUsageData > 0 && (
                 <>
                   {' '}
@@ -418,7 +420,9 @@ export function QrOrderingPage() {
           style={{ height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid var(--jv-border)', fontSize: 13, background: 'var(--jv-surface)', color: 'var(--jv-text)' }}
         >
           <option value="ALL">Any usage state</option>
-          <option value="REPORTING">Reporting usage</option>
+          <option value="NO_TABLES">No active codes</option>
+          <option value="WITH_TABLES">Has active codes</option>
+          <option value="REPORTING">Usage available</option>
           <option value="NOT_REPORTING">No usage reported</option>
         </select>
 
@@ -478,11 +482,11 @@ export function QrOrderingPage() {
                   <tr>
                     <th>Restaurant &amp; branch</th>
                     <th>Plan</th>
-                    <th>Entitlement</th>
-                    <th>Active tables</th>
-                    <th>Reported today</th>
+                    <th>QR access</th>
+                    <th>Active codes</th>
+                    <th>Orders today</th>
                     <th>Status</th>
-                    <th>Last activity</th>
+                    <th>Latest order today</th>
                     <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
@@ -566,7 +570,7 @@ export function QrOrderingPage() {
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <Badge tone={r.qrEntitled ? 'success' : 'neutral'}>
-                              {r.qrEntitled ? 'Entitled' : 'Not entitled'}
+                              {r.qrEntitled ? 'Granted' : 'No access'}
                             </Badge>
                             {r.qrEntitled && (
                               <span style={{ fontSize: 11, color: 'var(--jv-text-muted)' }}>
@@ -576,14 +580,14 @@ export function QrOrderingPage() {
                           </div>
                         </td>
 
-                        {/* Active tables */}
+                        {/* Active codes */}
                         <td>
                           {r.hasUsageData ? (
                             <div>
                               <span className="mono" style={{ fontWeight: 700 }}>
-                                {formatCount(r.activeQrTables)} / {formatCount(quota)}
+                                {formatCount(r.activeQrTables)} {r.maxActiveTables == null ? "active (no limit)" : quota === 0 ? "active (limit 0)" : `/ ${formatCount(quota)}`}
                               </span>
-                              <div
+                              {quota > 0 && <div
                                 style={{
                                   width: 96,
                                   height: 5,
@@ -594,19 +598,19 @@ export function QrOrderingPage() {
                                 }}
                               >
                                 <div style={{ width: `${usedPct}%`, height: '100%', background: barColor }} />
-                              </div>
+                              </div>}
                             </div>
                           ) : (
                             <div>
                               <NoUsageCell />
                               <span style={{ fontSize: 11, color: 'var(--jv-text-muted)' }}>
-                                Quota {formatCount(quota)}
+                                {r.maxActiveTables == null ? "No limit" : `Limit ${formatCount(quota)}`}
                               </span>
                             </div>
                           )}
                         </td>
 
-                        {/* Reported today */}
+                        {/* Orders today */}
                         <td>
                           {r.hasUsageData ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -617,7 +621,7 @@ export function QrOrderingPage() {
                                 {formatRupees(r.revenueToday)}
                               </span>
                               <span style={{ fontSize: 11, color: 'var(--jv-text-muted)' }}>
-                                Reported {formatRelative(r.usageReportedAt)}
+                                Checked {formatRelative(r.usageReportedAt)}
                               </span>
                             </div>
                           ) : (
@@ -632,12 +636,12 @@ export function QrOrderingPage() {
                           </Badge>
                         </td>
 
-                        {/* Last activity */}
+                        {/* Latest order today */}
                         <td>
                           {r.lastActivityAt ? (
                             <span style={{ fontSize: 12.5 }}>{formatRelative(r.lastActivityAt)}</span>
                           ) : (
-                            <NoUsageCell note="No activity reported" />
+                            <NoUsageCell note="No orders today" />
                           )}
                         </td>
 
@@ -646,7 +650,7 @@ export function QrOrderingPage() {
                           <div className="row-actions">
                             <Button size="sm" variant="ghost" onClick={() => setPanelTarget({ row: r, tab: 'overview' })}>
                               <Eye className="w-3.5 h-3.5" />
-                              <span>View</span>
+                              <span>Review setup</span>
                             </Button>
                             <Button
                               size="sm"
@@ -654,7 +658,7 @@ export function QrOrderingPage() {
                               onClick={() => setPanelTarget({ row: r, tab: 'entitlement' })}
                             >
                               <Sliders className="w-3.5 h-3.5" />
-                              <span>Manage</span>
+                              <span>{r.qrEntitled ? 'Manage' : 'Grant access'}</span>
                             </Button>
                             <Button
                               size="sm"
@@ -672,9 +676,9 @@ export function QrOrderingPage() {
                               {isToggling ? (
                                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                               ) : r.qrOrderingEnabled ? (
-                                <X className="w-3.5 h-3.5" />
+                                <><X className="w-3.5 h-3.5" /> Pause</>
                               ) : (
-                                <Check className="w-3.5 h-3.5" />
+                                <><Check className="w-3.5 h-3.5" /> Enable</>
                               )}
                             </Button>
                           </div>
