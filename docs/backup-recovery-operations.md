@@ -108,4 +108,4 @@ You need the encryption key, the newest `db-*.dump.enc` and `config-*.tar.gz.enc
 
 Orders, menu, tables and staff come back from the cloud. Sales made offline that never reached the cloud are lost with the computer. The dead computer's own recovery copy is stored, but no screen can load it onto a replacement yet.
 
-The dead computer's cash shift stays open, and one open shift blocks the branch's day close on every POS. No screen can close it yet.
+The dead computer's cash shift stays open and blocks the branch's day close. On another POS, open Close Business Day, Step 2, and choose "That computer cannot be used". A manager enters the counted cash and the reason.
