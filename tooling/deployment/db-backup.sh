@@ -2,7 +2,7 @@
 # Whole-database backups of the kiosk stack: logins, billing, payment history, everything the per-restaurant
 # snapshots in Super Admin deliberately leave out. Reads the live database; never writes to it.
 #
-#   db-backup.sh hourly         encrypted dump, kept 48 hours
+#   db-backup.sh hourly         encrypted dump without kiosk welcome videos, kept 48 hours
 #   db-backup.sh daily          encrypted dump + configuration bundle, kept 30 days
 #   db-backup.sh restore-test   restores the newest dump into a throwaway, network-less Postgres and checks it
 #   db-backup.sh decrypt FILE   writes the decrypted file to stdout (for a real recovery)
@@ -22,6 +22,9 @@ NET=${S3_NETWORK:-bridge}
 OBJECTS=${OBJECTS_VOLUME:-kiosk_backend_backups}
 MODE=${1:-}
 MIN_TABLES=60
+# Welcome videos (up to 40 MB each) live in the database and rarely change. 48 hourly copies of them would fill the disk.
+HOURLY_SKIP='public."KioskWelcomeVideo"'
+MIN_FREE_MB=${MIN_FREE_MB:-4096}
 VARS="BACKUP_ENCRYPTION_KEY_B64 BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_S3_FORCE_PATH_STYLE SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASSWORD SMTP_FROM_NAME SMTP_FROM_EMAIL"
 mkdir -p "$OUT/hourly" "$OUT/daily"
 
@@ -65,9 +68,12 @@ prune_local() { # keeps the newest file of each type however old it is
   done
 }
 dump() {
-  local kind=$1 hours=$2 name tables
+  local kind=$1 hours=$2 name tables free skip=()
+  free=$(df --output=avail -BM "$OUT" | tail -1 | tr -dc 0-9)
+  [ "$free" -ge "$MIN_FREE_MB" ] || { log "only ${free} MB free on the disk, not writing another backup"; false; }
+  [ "$kind" = hourly ] && skip=(--exclude-table-data="$HOURLY_SKIP")
   name="db-$(date -u +%Y%m%dT%H%M%SZ).dump.enc"
-  docker exec "$DB" pg_dump -U postgres -d jamanvaar -Fc | store "$kind" "$name"
+  docker exec "$DB" pg_dump -U postgres -d jamanvaar -Fc "${skip[@]}" | store "$kind" "$name"
   # pg_restore -l stops reading after the table of contents, so the rest is drained to keep the pipe intact.
   tables=$(helper none decrypt < "$OUT/$kind/$name" | docker exec -i "$DB" sh -c 'pg_restore -l; cat >/dev/null' | grep -c 'TABLE DATA')
   [ "$tables" -ge "$MIN_TABLES" ] || { log "only $tables tables in $name"; false; }
