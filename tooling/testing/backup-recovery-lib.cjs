@@ -84,10 +84,10 @@ async function activatePos(page, token) {
   return device.id;
 }
 // The pad can unlock by itself on the last digit, so what counts is that it is gone, not that the button was clicked.
-async function unlock(page) {
+async function unlock(page, role = 'Cashier') {
   const pad = page.getByRole('button', { name: 'UNLOCK TERMINAL', exact: true });
   for (let i = 0; i < 3; i++) {
-    await login(page, 'pos', 'Cashier').catch(() => {});
+    await login(page, 'pos', role).catch(() => {});
     if (await pad.waitFor({ state: 'hidden', timeout: 8000 }).then(() => true, () => false)) return;
   }
   throw Error('the staff PIN did not unlock the POS');

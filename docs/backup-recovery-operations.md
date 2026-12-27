@@ -57,13 +57,23 @@ Restaurant snapshots leave out logins, billing, customer balances and gateway hi
 
 | Job on the production VM (UTC) | What it does | Kept |
 | --- | --- | --- |
-| `12 * * * *` hourly | Database dump, checked by decrypting it and listing its tables | 48 hours |
+| `12 * * * *` hourly | Database dump without kiosk welcome videos, checked by decrypting it and listing its tables | 48 hours |
 | `40 21 * * *` daily | Database dump plus `.env`, nginx and compose files | 30 days |
 | `30 22 * * 0` restore-test | Restores the newest dump into a throwaway Postgres with no network and compares row counts | Log only |
 
 Files are in `~/backups/db`, the log is `~/backups/db/backup.log`. The scripts are installed in `~/kiosk-backup`. A failure emails the active Platform Owners. If the VM or cron itself stops, no email is sent, so look at the log weekly.
 
-Everything is encrypted with `BACKUP_ENCRYPTION_KEY_B64`. Keep that key outside the server. Without it no backup can be opened.
+Everything is encrypted with `BACKUP_ENCRYPTION_KEY_B64`. Keep that key outside the server. Without it no backup can be opened. No backup is written when less than 4 GB of disk is free, and the owners are emailed.
+
+## Open a backup on a Windows PC
+
+Put `open-backup.ps1`, `db-backup-helper.cjs` (both in `tooling/deployment`) and the `.enc` file in one folder. Node.js is required. Run this in PowerShell and paste the key when asked:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File open-backup.ps1 -File "db-20261227T111201Z.dump.enc"
+```
+
+Add `-CheckOnly` to test that the key works without leaving an opened file behind. To look inside, create an empty Postgres database and run `pg_restore --no-owner --no-privileges -d DATABASE_NAME FILE.dump`. The opened file holds customer data. Delete it afterwards.
 
 ## Switch to a cloud bucket
 
@@ -87,7 +97,8 @@ You need the encryption key, the newest `db-*.dump.enc` and `config-*.tar.gz.enc
 3. `docker compose --profile oracle up -d db` and wait until it is healthy.
 4. `tooling/deployment/db-backup.sh decrypt db-FILE | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error`
 5. Start `backend`, then the other apps. Point DNS at the new server, issue the certificate with certbot, then start `proxy`. The restored nginx file also contains the other sites on the current VM. Remove their blocks if those sites are not on the new server.
-6. Check `/api/v1/health`, sign in, and restore-test one snapshot.
+6. An hourly dump has no kiosk welcome videos. If any restaurant uses them, load that one table from the newest daily dump.
+7. Check `/api/v1/health`, sign in, and restore-test one snapshot.
 
 ## Replace a dead POS computer
 
@@ -96,3 +107,5 @@ You need the encryption key, the newest `db-*.dump.enc` and `config-*.tar.gz.enc
 3. On the new computer, sign in with the Restaurant ID and owner password, enter the key, then use the usual staff PIN.
 
 Orders, menu, tables and staff come back from the cloud. Sales made offline that never reached the cloud are lost with the computer. The dead computer's own recovery copy is stored, but no screen can load it onto a replacement yet.
+
+The dead computer's cash shift stays open, and one open shift blocks the branch's day close on every POS. No screen can close it yet.
