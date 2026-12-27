@@ -50,3 +50,62 @@ Soft deletion now requires a final snapshot that passes verification. Pause inco
 - The dashboard compares retained bytes created in two rolling 30-day periods. Retention can reduce the older figure. Set BACKUP_RESTAURANT_LIMIT_BYTES for a per-restaurant warning at 90%. This is a warning threshold, not a storage quota.
 - Record-count alerts start after two new cloud snapshots. They flag a drop greater than 30% from at least ten synced entities, orders or users. Review the comparison before restoring anything.
 - ZIP jobs run in one API process. Route polling and downloads to the same instance. Files contain unencrypted reports. Use restricted encrypted temporary storage. The process removes archives after 15 minutes. A process crash can leave orphan files, so configure temporary-directory cleanup. Restart interrupted jobs from the dashboard.
+
+## Whole-database backups
+
+Restaurant snapshots leave out logins, billing, customer balances and gateway history. `tooling/deployment/db-backup.sh` covers those: an encrypted copy of the entire database. It only reads the live database.
+
+| Job on the production VM (UTC) | What it does | Kept |
+| --- | --- | --- |
+| `12 * * * *` hourly | Database dump without kiosk welcome videos, checked by decrypting it and listing its tables | 48 hours |
+| `40 21 * * *` daily | Database dump plus `.env`, nginx and compose files | 30 days |
+| `30 22 * * 0` restore-test | Restores the newest dump into a throwaway Postgres with no network and compares row counts | Log only |
+
+Files are in `~/backups/db`, the log is `~/backups/db/backup.log`. The scripts are installed in `~/kiosk-backup`. A failure emails the active Platform Owners. If the VM or cron itself stops, no email is sent, so look at the log weekly.
+
+Everything is encrypted with `BACKUP_ENCRYPTION_KEY_B64`. Keep that key outside the server. Without it no backup can be opened. No backup is written when less than 4 GB of disk is free, and the owners are emailed.
+
+## Open a backup on a Windows PC
+
+Put `open-backup.ps1`, `db-backup-helper.cjs` (both in `tooling/deployment`) and the `.enc` file in one folder. Node.js is required. Run this in PowerShell and paste the key when asked:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File open-backup.ps1 -File "db-20261227T111201Z.dump.enc"
+```
+
+Add `-CheckOnly` to test that the key works without leaving an opened file behind. To look inside, create an empty Postgres database and run `pg_restore --no-owner --no-privileges -d DATABASE_NAME FILE.dump`. The opened file holds customer data. Delete it afterwards.
+
+## Switch to a cloud bucket
+
+With a bucket configured the API looks for every backup there, including older ones. Copy the existing files first, or they are reported as missing.
+
+1. Create a private bucket and a key that can read, write, list and delete objects in that bucket only.
+2. Add `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY` to `~/kiosk/.env`. Do not restart yet.
+3. Run `~/kiosk-backup/db-backup.sh migrate-objects`. It reads every file back and deletes nothing. It is safe to repeat.
+4. Run `cd ~/kiosk && docker compose --profile oracle up -d --no-deps backend`.
+5. Run step 3 again to pick up snapshots made in between.
+6. In Super Admin, Backups should say the storage is off-site. Verify and restore-test one old and one new snapshot.
+
+If the provider rejects uploads because of checksums, set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` and repeat step 4.
+
+## Rebuild after losing the whole server
+
+You need the encryption key, the newest `db-*.dump.enc` and `config-*.tar.gz.enc`, and access to the repository.
+
+1. On a new server with Docker, clone the repository to `~/kiosk` and run `docker build -f cloud/api/Dockerfile -t kiosk-backend:latest .`
+2. `export BACKUP_ENCRYPTION_KEY_B64=...` then `tooling/deployment/db-backup.sh decrypt config-FILE | tar xzf - -C ~/kiosk`
+3. `docker compose --profile oracle up -d db` and wait until it is healthy.
+4. `tooling/deployment/db-backup.sh decrypt db-FILE | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error`
+5. Start `backend`, then the other apps. Point DNS at the new server, issue the certificate with certbot, then start `proxy`. The restored nginx file also contains the other sites on the current VM. Remove their blocks if those sites are not on the new server.
+6. An hourly dump has no kiosk welcome videos. If any restaurant uses them, load that one table from the newest daily dump.
+7. Check `/api/v1/health`, sign in, and restore-test one snapshot.
+
+## Replace a dead POS computer
+
+1. In Super Admin, Devices, revoke the dead computer. It counts towards the plan's device limit until then.
+2. Issue a new POS activation key for the same branch.
+3. On the new computer, sign in with the Restaurant ID and owner password, enter the key, then use the usual staff PIN.
+
+Orders, menu, tables and staff come back from the cloud. Sales made offline that never reached the cloud are lost with the computer. The dead computer's own recovery copy is stored, but no screen can load it onto a replacement yet.
+
+The dead computer's cash shift stays open, and one open shift blocks the branch's day close on every POS. No screen can close it yet.
