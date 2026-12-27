@@ -265,7 +265,7 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
      */
     async pushDeviceBackup(data: unknown): Promise<void> {
       if (!isActivated()) return;
-      await deviceFetch('/api/v1/devices/me/backups', { method: 'POST', body: JSON.stringify({ data }) });
+      await request('/api/v1/devices/me/backups', 'Backup upload failed', { method: 'POST', body: JSON.stringify({ data }) });
     },
 
     /** Picks up a restaurant-identity edit made on another device (or by Super Admin). */

@@ -632,6 +632,11 @@ model Device {
   status          DeviceStatus @default(PENDING)
   lastSeenAt      DateTime?
   lastSyncAt      DateTime? // last time this device's local runtime successfully synced
+  backupRequestedAt DateTime?
+  backupCheckedAt DateTime?
+  backupPending Int?
+  backupPendingSince DateTime?
+  backupIssue String?
   lastBackupAt    DateTime? // last time this device reported a completed local backup
   syncStatus      String? // free-form status string reported by the device (e.g. "ok", "stale", "error: <reason>")
   // sha256 hash of the opaque bearer credential issued once at activation-redeem
@@ -957,6 +962,8 @@ enum BackupStatus {
 enum BackupCadence {
   DAILY
   WEEKLY
+  HOURLY
+  MONTHLY
 }
 
 model Backup {
@@ -966,6 +973,8 @@ model Backup {
   deviceId           String?
   device             Device?       @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   method             BackupMethod  @default(MANUAL)
+  periodKey          String?       @unique
+  sourceKind         String?
   cadence            BackupCadence?
   status             BackupStatus  @default(COMPLETED)
   sizeBytes          Int
@@ -980,6 +989,8 @@ model Backup {
   createdAt          DateTime      @default(now())
 
   restoreJobs BackupRestoreJob[]
+
+  @@index([restaurantId, cadence, createdAt])
 
   @@index([restaurantId])
   @@index([deviceId])

@@ -1,3 +1,4 @@
+import {beforeBulkChange} from './components/backup/beforeChange';
 import {OperationsConsole} from './components/operations/OperationsConsole';
 import { activeAdminBranch, saveAdminBranch } from './adminBranchScope';
 import { AdminBranchWorkspace } from './components/header/AdminBranchWorkspace';
@@ -606,7 +607,13 @@ export default function PosAdminApp() {
     (i: any) => i.status === 'LOW_STOCK' || i.status === 'OUT_OF_STOCK'
   ).length;
 
-  const handleApplyBulkPrice = () => {
+  const [savingPrices,setSavingPrices]=useState(false);
+  const handleApplyBulkPrice = async () => {
+    if(savingPrices)return;
+    setSavingPrices(true);
+    try{if(!await beforeBulkChange())return}
+    catch(e){showToast(e instanceof Error?e.message:'Unable to save a backup');return}
+    finally{setSavingPrices(false)}
     const multiplier = 1 + bulkPercent / 100;
     menuItems.forEach((item) => {
       const raw = item.price * multiplier;
@@ -1490,7 +1497,7 @@ export default function PosAdminApp() {
         {isBulkPriceModalOpen && (
           <Modal
             isOpen={isBulkPriceModalOpen}
-            onClose={() => setIsBulkPriceModalOpen(false)}
+            onClose={() => {if(!savingPrices)setIsBulkPriceModalOpen(false)}}
             title="Quick Bulk Menu Price Adjustment"
             maxWidth="md"
           >
@@ -1539,11 +1546,11 @@ export default function PosAdminApp() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                <Button variant="outline" size="sm" onClick={() => setIsBulkPriceModalOpen(false)}>
+                <Button variant="outline" size="sm" disabled={savingPrices} onClick={() => setIsBulkPriceModalOpen(false)}>
                   Cancel
                 </Button>
                 <button
-                  onClick={handleApplyBulkPrice}
+                  disabled={savingPrices} onClick={handleApplyBulkPrice}
                   className="px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
                   Apply {bulkPercent > 0 ? `+${bulkPercent}%` : `${bulkPercent}%`} to {menuItems.length} Dishes

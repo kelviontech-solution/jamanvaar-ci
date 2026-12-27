@@ -131,6 +131,10 @@ export class DevicesService {
     const now = new Date();
     const q = query.q?.trim();
     const scope: Prisma.DeviceWhereInput = {
+      // A deleted restaurant's terminals kept showing here as live devices, with nothing to tell
+      // a Super Admin the restaurant behind them was gone. Still fully visible from the Deleted
+      // Restaurants page; this just stops them from also appearing in the live Devices list.
+      restaurant: { deletedAt: null },
       ...(query.restaurantId ? { restaurantId: query.restaurantId } : {}),
       ...(query.type ? { type: query.type as never } : {}),
       ...(query.status ? { status: query.status as never } : {}),

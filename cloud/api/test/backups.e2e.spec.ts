@@ -273,6 +273,26 @@ describe('Real off-device backups (S3-compatible storage)', () => {
 
     const deviceRow = await prisma.runAsPlatform((tx) => tx.device.findUniqueOrThrow({ where: { id: deviceId } }));
     expect(deviceRow.lastBackupAt).not.toBeNull();
+    await authed('post','/api/v1/platform/backups/devices/'+deviceId+'/request',platformToken).send({}).expect(201);
+    const check=()=>authed('post','/api/v1/devices/me/backups/status',deviceToken).send({pending:3}).expect(201);
+    const status=await check();
+    expect(status.body.requested).toBeTruthy();
+    expect(status.body.deviceId).toEqual(deviceId);
+    expect(status.body.device.createdAt).toEqual(backupRes.body.createdAt);
+    expect(status.body.device.storageKey).toBeUndefined();
+    const report=(pending:number,issue:string|null)=>authed('post','/api/v1/devices/me/backups/status',deviceToken).send({pending,issue});
+    await report(3,'arbitrary message').expect(400);
+    const since=new Date(Date.now()-31*60000);
+    await prisma.runAsPlatform(tx=>tx.device.update({where:{id:deviceId},data:{backupPendingSince:since}}));
+    await report(4,'SIZE').expect(201);
+    const terminal=()=>prisma.runAsPlatform(tx=>tx.device.findUniqueOrThrow({where:{id:deviceId},select:{backupPendingSince:true,backupIssue:true,backupRequestedAt:true}}));
+    expect(await terminal()).toMatchObject({backupPendingSince:since,backupIssue:'SIZE',backupRequestedAt:expect.any(Date)});
+    await authed('post','/api/v1/devices/me/backups',deviceToken).send({data:{test:true},requested:status.body.requested}).expect(201);
+    expect((await check()).body.requested).toBeNull();
+    const health=await authed('get','/api/v1/platform/backups/health',platformToken).expect(200);
+    expect(health.body.find((r:any)=>r.id===restaurantId).devices.find((d:any)=>d.id===deviceId)).toMatchObject({backupPending:3,backupIssue:null,backupPendingSince:since.toISOString()});
+    await report(0,null).expect(201);
+    expect((await terminal()).backupPendingSince).toBeNull();
   });
 
   it('a revoked device can no longer push a backup', async () => {

@@ -18,10 +18,14 @@ export class SubscriptionsService {
   list() {
     return this.prisma.runAsPlatform((tx) =>
       tx.subscription.findMany({
+        // A deleted restaurant's subscription has no live tenant behind it any more -- it kept
+        // showing here as a normal, seemingly-active row (counted in the status tabs, "Suspend"
+        // still offered) with nothing to tell a Super Admin apart a live subscription from a
+        // dead restaurant's leftover one. The restaurant's own data (its subscription history
+        // included) is still fully visible from the Deleted Restaurants page -- this just stops
+        // it from also cluttering the live, day-to-day Subscriptions list.
+        where: { restaurant: { deletedAt: null } },
         orderBy: { createdAt: 'desc' },
-        // security-audit: a deleted restaurant's subscription still listed here with no way for
-        // the UI to tell -- Renew and Change Tier both looked fully usable on it. deletedAt was
-        // never selected at all; now it is, so the UI can hide those actions.
         include: { plan: true, restaurant: { select: { id: true, name: true, status: true, deletedAt: true } } }
       })
     );

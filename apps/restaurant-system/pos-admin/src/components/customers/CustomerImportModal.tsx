@@ -1,3 +1,4 @@
+import {beforeBulkChange} from '../backup/beforeChange';
 import React, { useRef, useState } from 'react';
 import { Modal, Button } from '@jamanvaar/ui';
 import { previewCustomerCsv, applyCustomerCsv, CUSTOMER_CSV_SAMPLE, type CustomerCsvPreview, type CustomerCsvStrategy } from '@jamanvaar/business';
@@ -77,6 +78,7 @@ export const CustomerImportModal: React.FC<CustomerImportModalProps> = ({ isOpen
     if (!preview) return;
     setBusy(true);
     try {
+        if(!await beforeBulkChange())return;
       const applied = applyCustomerCsv(preview, strategy);
       AuditRepository.log({
         action: 'CUSTOMER_CSV_IMPORTED',

@@ -57,7 +57,8 @@ import {
   LayoutGrid,
   Megaphone,
   AlertTriangle,
-  TrendingUp
+  TrendingUp,
+  Trash2
 } from 'lucide-react';
 import './layout.css';
 
@@ -143,7 +144,8 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/owners', label: 'Restaurant Owners', icon: Users },
       { to: '/branches', label: 'Branches', icon: Building2 },
       { to: '/subscriptions', label: 'Subscriptions', icon: Repeat },
-      { to: '/billing', label: 'Invoices & Billing', icon: CreditCard }
+      { to: '/billing', label: 'Invoices & Billing', icon: CreditCard },
+      { to: '/restaurants/deleted', label: 'Deleted Accounts', icon: Trash2 }
     ]
   },
   {

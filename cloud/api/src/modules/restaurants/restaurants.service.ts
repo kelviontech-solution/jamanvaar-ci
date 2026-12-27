@@ -1,3 +1,4 @@
+import { BackupsService } from '../backups/backups.service';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomInt, randomBytes, randomUUID, pbkdf2Sync } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
@@ -65,6 +66,7 @@ export class RestaurantsService {
     private readonly audit: AuditService,
     private readonly email: EmailService,
     private readonly entitySync: EntitySyncService,
+    private readonly backups: BackupsService,
     private readonly config: ConfigService
   ) {}
 
@@ -555,11 +557,16 @@ export class RestaurantsService {
    * or viewed through `listDeleted`/`getDeletedRestaurantById`.
    */
   async softDelete(id: string, reason: string | undefined, actor: PlatformUser) {
+    const active=await this.prisma.runAsPlatform(tx=>tx.restaurant.findFirst({where:{id,deletedAt:null},select:{id:true}}));
+    if (!active) throw new NotFoundException('Restaurant not found');
+    const final=await this.backups.triggerForRestaurant(id,90);
+    const checked=await this.backups.verifyBackup(final.id,actor);
+    if (checked.verificationStatus!=='VERIFIED') throw new ConflictException('Deletion stopped because the final snapshot failed verification');
     return this.prisma.runAsPlatform(async (tx) => {
       const existing = await tx.restaurant.findFirst({ where: { id, deletedAt: null } });
       if (!existing) throw new NotFoundException('Restaurant not found');
 
-      const updated = await tx.restaurant.update({ where: { id }, data: { deletedAt: new Date() } });
+      const updated = await tx.restaurant.update({ where: { id,deletedAt:null }, data: { deletedAt: new Date() } });
 
       await this.audit.log(
         {
@@ -568,7 +575,7 @@ export class RestaurantsService {
           restaurantId: id,
           action: 'RESTAURANT_DELETED',
           category: 'RESTAURANT',
-          details: { name: existing.name, restaurantCode: existing.restaurantCode, previousStatus: existing.status, reason: reason || undefined }
+          details: { finalBackupId:final.id, name: existing.name, restaurantCode: existing.restaurantCode, previousStatus: existing.status, reason: reason || undefined }
         },
         tx
       );

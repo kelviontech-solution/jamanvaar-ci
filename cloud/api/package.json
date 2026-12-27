@@ -29,6 +29,8 @@
     "@nestjs/platform-express": "^11.2.7",
     "@nestjs/throttler": "^6.7.1",
     "@prisma/client": "^5.22.0",
+    "@types/archiver": "^6.0.4",
+    "archiver": "^7.0.1",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",

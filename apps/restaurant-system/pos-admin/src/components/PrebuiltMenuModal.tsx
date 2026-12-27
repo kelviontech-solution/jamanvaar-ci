@@ -1,3 +1,4 @@
+import {beforeBulkChange} from './backup/beforeChange';
 import React, { useEffect, useState } from 'react';
 import { CachedImg, Modal, Button, MenuCategoryIcon } from '@jamanvaar/ui';
 import { PREBUILT_MENU_TEMPLATES, db, AuditRepository, KeyValueStore } from '@jamanvaar/database';
@@ -49,6 +50,7 @@ export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported
       <div className="flex justify-end gap-3"><Button variant="outline" disabled={busy} onClick={onClose}>Close</Button><Button disabled={busy || !selected.length} onClick={async () => {
         setBusy(true); setMessage('');
         try {
+        if(!await beforeBulkChange())return;
           if (tenant !== KeyValueStore.get('jamanvaar_tenant_id')) throw Error('Restaurant changed. Close and preview again.');
           const result = MenuBuilderService.executeSelectiveImport([template.id], selected, {}, {}, { selectedOnly: true, selectedCategoryKeys: categories, duplicateStrategy: strategy });
           AuditRepository.log({ action: 'MENU_TEMPLATE_IMPORTED', category: 'MENU', details: `${template.name}: ${result.summaryMessage}`, username: getCurrentAdminName() });

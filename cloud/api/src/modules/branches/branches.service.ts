@@ -20,6 +20,12 @@ export class BranchesService {
   list(query: { restaurantId?: string; branchId?:string; q?: string; status?: string; page?: unknown; pageSize?: unknown } = {}) {
     const paging = parsePaging(query);
     const scope = {
+      // A deleted restaurant's branches kept showing here, still badged ACTIVE, with nothing to
+      // tell a Super Admin the restaurant behind them was gone -- the fleet-wide Branches page
+      // never synced with a restaurant delete. The restaurant's own branches are still fully
+      // visible from the Deleted Restaurants page; this just stops them from also appearing in
+      // the live, day-to-day Branches list.
+      restaurant: { deletedAt: null },
       ...(query.restaurantId ? { restaurantId: query.restaurantId } : {}),
       ...(query.branchId ? { id:query.branchId } : {}),
       ...(query.q?.trim()

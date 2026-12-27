@@ -1,3 +1,4 @@
+import {requestDeviceBackup} from '@jamanvaar/sync';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
 import { db, ShiftRepository, PrintQueueRepository } from '@jamanvaar/database';
@@ -244,6 +245,7 @@ export const PosShiftAndCashView: React.FC = () => {
     ); } catch (error) { showToast(error instanceof Error ? error.message : 'Could not close shift.'); return; }
     if (!closed) { showToast('Register no longer available. Refresh and try again.'); return; }
 
+    requestDeviceBackup();
     // Spool Shift Closing Summary to Report Printer
     const printer = PosPrinterService.getPrinterForRole('REPORT');
     const rawPayload = `

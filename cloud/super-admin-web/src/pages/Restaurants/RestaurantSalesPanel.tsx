@@ -85,11 +85,25 @@ export function RestaurantSalesPanel({ restaurantId }: { restaurantId: string })
             {tile('Cancelled', String(data.totals.cancelledOrders))}
           </div>
 
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--jv-text)', marginBottom: 8 }}>Sales by day</div>
+            <DailyTrendChart rows={data.byDay} />
+            {data.byDay.length > 0 && (
+              <details style={{ marginTop: 10 }}>
+                <summary style={{ cursor: 'pointer', fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)' }}>
+                  View as table
+                </summary>
+                <div style={{ marginTop: 8 }}>
+                  <Breakdown rows={data.byDay.map((d) => [d.date, d.orders, d.sales])} />
+                </div>
+              </details>
+            )}
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-            <Breakdown title="By payment method" rows={data.byPaymentMethod.map((m) => [m.method, m.orders, m.sales])} />
-            <Breakdown title="By branch" rows={data.byBranch.map((b) => [b.branchName, b.orders, b.sales])} />
-            <Breakdown title="Top items" rows={data.topItems.map((i) => [i.name, i.quantity, i.revenue])} countLabel="Qty" />
-            <Breakdown title="By day" rows={data.byDay.slice(-14).map((d) => [d.date, d.orders, d.sales])} />
+            <BarBreakdown title="By payment method" rows={data.byPaymentMethod.map((m) => [m.method, m.orders, m.sales])} />
+            <BarBreakdown title="By branch" rows={data.byBranch.map((b) => [b.branchName, b.orders, b.sales])} />
+            <BarBreakdown title="Top items" rows={data.topItems.map((i) => [i.name, i.quantity, i.revenue])} countLabel="Qty" />
           </div>
         </div>
       )}
@@ -97,10 +111,72 @@ export function RestaurantSalesPanel({ restaurantId }: { restaurantId: string })
   );
 }
 
-function Breakdown({ title, rows, countLabel = 'Orders' }: { title: string; rows: Array<[string, number, number]>; countLabel?: string }) {
+/** A thin single-series bar chart for sales-per-day: one bar per day in the selected range,
+ *  a native tooltip for the exact figure (the hover layer), and a date-range caption instead
+ *  of a label under every bar (avoids label collision on the 90-day view). */
+function DailyTrendChart({ rows }: { rows: Array<{ date: string; orders: number; sales: number }> }) {
+  if (rows.length === 0) return <div style={{ fontSize: 12, color: 'var(--jv-text-light)' }}>Nothing in this period.</div>;
+  const max = Math.max(...rows.map((r) => r.sales), 1);
+  const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   return (
     <div>
-      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--jv-text)', marginBottom: 6 }}>{title}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: rows.length > 45 ? 1 : 2, height: 110 }}>
+        {rows.map((r) => (
+          <div
+            key={r.date}
+            title={`${shortDate(r.date)}: ${inr(r.sales)} (${r.orders} order${r.orders === 1 ? '' : 's'})`}
+            style={{
+              flex: 1,
+              minWidth: 2,
+              height: `${Math.max((r.sales / max) * 100, r.sales > 0 ? 2 : 0.5)}%`,
+              background: 'var(--jv-accent)',
+              borderRadius: '2px 2px 0 0'
+            }}
+          />
+        ))}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--jv-text-muted)', marginTop: 4 }}>
+        <span>{shortDate(rows[0].date)}</span>
+        <span>{shortDate(rows[rows.length - 1].date)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** A proportional bar behind each row's amount, so relative magnitude reads at a glance
+ *  alongside the exact figures (one series, so one color: the app's own accent, not a
+ *  per-row hue). */
+function BarBreakdown({ title, rows, countLabel = 'Orders' }: { title?: string; rows: Array<[string, number, number]>; countLabel?: string }) {
+  const max = Math.max(...rows.map((r) => r[2]), 1);
+  return (
+    <div>
+      {title && <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--jv-text)', marginBottom: 8 }}>{title}</div>}
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 12, color: 'var(--jv-text-light)' }}>Nothing in this period.</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {rows.map(([name, count, amount]) => (
+            <div key={name}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginBottom: 2 }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                <span style={{ fontWeight: 700, flexShrink: 0 }}>
+                  {inr(amount)} <span className="muted" style={{ fontWeight: 400 }}>· {count} {countLabel.toLowerCase()}</span>
+                </span>
+              </div>
+              <div style={{ height: 6, borderRadius: 3, background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', overflow: 'hidden' }}>
+                <div style={{ width: `${(amount / max) * 100}%`, height: '100%', background: 'var(--jv-accent)', borderRadius: 2 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Breakdown({ rows, countLabel = 'Orders' }: { rows: Array<[string, number, number]>; countLabel?: string }) {
+  return (
+    <div>
       {rows.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--jv-text-light)' }}>Nothing in this period.</div>
       ) : (

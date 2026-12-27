@@ -51,6 +51,7 @@ const isoDay = (d = new Date()) => d.toISOString().slice(0, 10);
 const NOTIFICATION_TYPE_AREA: Record<string, Area> = {
   SUBSCRIPTION_EXPIRING: 'subscriptions',
   BACKUP_FAILED: 'ops',
+  BACKUP_HEALTH: 'ops',
   INVOICE_OVERDUE: 'billing',
   DEVICES_OFFLINE: 'devices',
   KEYS_EXPIRING: 'devices',
@@ -271,7 +272,7 @@ export class PlatformNotificationsService {
    * Looks at the platform's current state and announces whatever needs attention. Safe to run as
    * often as you like: every event has a stable key, so nothing is announced twice.
    */
-  async scan() {
+  async scan(coverage?:Array<{id:string;name:string;deletedAt:Date|null;alerts:string[]}>) {
     const db = this.prisma.platformDb;
     const now = new Date();
     const day = isoDay(now);
@@ -336,6 +337,18 @@ export class PlatformNotificationsService {
         link: restaurantLink(b.restaurantId, 'backups'),
         dedupeKey: `backup-failed:${b.id}`
       });
+    }
+
+    if(coverage){
+      activeKeysByType.set('BACKUP_HEALTH',new Set());
+      for(const r of coverage){
+        if(r.deletedAt)continue;
+        const alerts=r.alerts.filter(note=>note!=='Snapshot failed');
+        if(!alerts.length)continue;
+        await add({type:'BACKUP_HEALTH',severity:alerts.some(note=>note.includes('failed'))?'CRITICAL':'WARNING',
+          title:r.name+' needs backup attention',body:alerts.join('. '),restaurantId:r.id,targetType:'restaurant',targetId:r.id,
+          link:'/backups',dedupeKey:'backup-health:'+r.id+':'+day+':'+alerts.join('|')});
+      }
     }
 
     // Unpaid invoices past their due date.

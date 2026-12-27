@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { activeAdminBranch } from '../adminBranchScope';
 import { CustomerRepository, FeedbackRepository, ReservationRepository } from '@jamanvaar/database';
 import {
-  EntitySyncEngine,
+  EntitySyncEngine, startTerminalBackup,
   SyncOutboxEngine,
   InventoryLedgerSync,
   syncDiningTables,
@@ -26,7 +26,7 @@ import {
   syncInventoryMasters
 } from '@jamanvaar/sync';
 import {
-  getStoredDeviceToken,
+  getStoredDeviceToken, deviceFetch, getStoredDeviceId,
   pushEntitySync,
   pullEntitySync,
   pushOrderSync,
@@ -88,6 +88,7 @@ export function usePosAdminDeviceSync(
     // still applies whatever it pulls back in case another admin device edited a record first.
     const syncStaff = () => syncStaffUsers({ push: true });
 
+    const stopBackup=restaurantAccess?startTerminalBackup(deviceFetch,getStoredDeviceId,15):undefined;
     const stopLocalChanges = startLocalChangeSync({ customers: true, menu: true, tables: true, staff: true, promotions: true, inventory: restaurantAccess, complaints: restaurantAccess, segments: restaurantAccess, campaigns: restaurantAccess });
     void syncMenuCatalog({ push: true });
     void syncPromotions({ pushCombos: true, pushCoupons: true });
@@ -145,6 +146,7 @@ export function usePosAdminDeviceSync(
     void syncKioskConfiguration({ push: true }).catch(() => {});
     }, 15000);
     return () => {
+      stopBackup?.();
       stopLocalChanges();
       clearInterval(interval);
       clearInterval(orderInterval);

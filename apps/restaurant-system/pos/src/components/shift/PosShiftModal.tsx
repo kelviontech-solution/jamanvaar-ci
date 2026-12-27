@@ -1,3 +1,4 @@
+import {requestDeviceBackup} from '@jamanvaar/sync';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState } from 'react';
 import { usePosStore } from '../../store/posStore';
@@ -27,6 +28,7 @@ export const PosShiftModal: React.FC = () => {
     const closed = ShiftRepository.closeShift(currentShift.id, actualVal, closingNotes);
 
     if (closed) {
+      requestDeviceBackup();
       setFeedback(`Shift closed successfully! Cash Variance: ₹${closed.cashVariance}`);
       setTimeout(() => {
         setFeedback('');

@@ -297,7 +297,7 @@ ESC/POS Command Engine Verified OK
             { id: 'HARDWARE', label: 'Hardware & Printers' },
             { id: 'REPORTS', label: 'Reports & Design', icon: <FileText className="w-3.5 h-3.5" aria-hidden="true" /> },
             { id: 'INSTANT_BILL', label: 'Instant Bill', icon: <Zap className="w-3.5 h-3.5" aria-hidden="true" /> },
-            { id: 'DATABASE', label: 'Local DB & Sync' },
+            { id: 'DATABASE', label: 'Backups & Sync' },
             { id: 'LICENSE', label: 'Subscription & License', icon: <Award className="w-3.5 h-3.5" aria-hidden="true" /> }
           ]}
         />
@@ -1170,7 +1170,8 @@ ESC/POS Command Engine Verified OK
       {/* TAB 2: LOCAL DB & SYNC */}
       {activeSettingsTab === 'DATABASE' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {isManagerOrAboveRole(currentUser) && <div className="lg:col-span-2 space-y-4"><InterruptedOperationRecoveryPanel/><DeviceRecoveryPanel/><ReleaseTerminalPanel/></div>}
+          <div className="lg:col-span-2"><DeviceRecoveryPanel/></div>
+          {isManagerOrAboveRole(currentUser) && <div className="lg:col-span-2 space-y-4"><InterruptedOperationRecoveryPanel/><ReleaseTerminalPanel/></div>}
           <div className="lg:col-span-2 bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs shrink-0">
             <h2 className="text-sm font-bold text-jaman-navy mb-3">Connection &amp; diagnostics</h2>
             <ConnectionPanel appVersion={typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'} />

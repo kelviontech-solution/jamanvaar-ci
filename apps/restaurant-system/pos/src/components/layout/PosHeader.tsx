@@ -1,3 +1,4 @@
+import { BackupProtection } from '@jamanvaar/ui';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePosStore } from '../../store/posStore';
 import { BrandHeader, NotificationDrawerModal, sound, useAiAccess, ConnectionBadge } from '@jamanvaar/ui';
@@ -588,6 +589,7 @@ export const PosHeader: React.FC = () => {
                   <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                   <span>{isOnline ? 'Online' : 'Offline'} • Local Database Active</span>
                 </div>
+                <BackupProtection compact/>
               </div>
 
               {/* Current Shift Snapshot */}

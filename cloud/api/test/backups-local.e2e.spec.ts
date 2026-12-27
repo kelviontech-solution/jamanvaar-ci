@@ -96,6 +96,18 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     expect(fleet.body.stats.storageNote).toMatch(/this server/i);
   });
 
+  it('reports fleet coverage and scopes menu previews to menu data', async () => {
+    const [row] = await rows();
+    const health = await api('get','/api/v1/platform/backups/health').expect(200);
+    expect(health.body.find((r:any)=>r.id===otherRestaurantId).last).toBeFalsy();
+    const preview=await api('post',`/api/v1/platform/backups/${row.id}/preview-restore`).send({scope:'MENU'}).expect(201);
+    expect(preview.body.previewSummary).toMatchObject({scope:'MENU',willRestore:{syncedOrders:0,syncedEntities:2}});
+    const report=await api('get',`/api/v1/platform/backups/${row.id}/report/csv`).expect(200);
+    expect(report.text).toContain('Paneer Tikka');
+    const copy=await app.get(BackupsService).report(row.id,'encrypted','test');
+    expect(copy.equals(await app.get(BackupStorageService).downloadRaw(row.storageKey))).toBe(true);
+  });
+
   it('encrypts what it stores (BUG-074): the file on disk is neither JSON nor gzip and holds no readable data', async () => {
     const [row] = await rows();
     expect(row.encrypted).toBe(true);
@@ -158,12 +170,14 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     expect((await rows()).some((r) => r.status === 'COMPLETED')).toBe(true);
   });
 
-  it('takes a snapshot for restaurants that have none recent, and skips ones that do (BUG-072)', async () => {
+  it('takes an independent daily cloud copy despite a recent device or manual backup', async () => {
     const svc = app.get(BackupsService);
+    await svc.createBackup(restaurantId,{test:'device'},{method:'AUTOMATIC',deviceId:originalDeviceId});
     const res = await svc.snapshotStaleRestaurants();
+    expect((await rows()).filter(row=>row.cadence==='DAILY' && !row.deviceId)).toHaveLength(1);
     expect(res.failed).toBe(0);
     // otherRestaurant has never been backed up and has no synced data yet: it is snapshotted too (its
-    // restaurant record and staff are worth having); the one backed up moments ago is skipped.
+    // restaurant record and staff are worth having). Device uploads cannot satisfy this schedule.
     const forOther = await prisma.runAsPlatform((tx) => tx.backup.count({ where: { restaurantId: otherRestaurantId } }));
     expect(forOther).toBe(1);
     const again = await svc.snapshotStaleRestaurants();
@@ -333,5 +347,54 @@ describe('Backups: local storage, encryption, failures, retention, schedule, res
     const res = await api('post', `/api/v1/platform/backups/${row.id}/preview-restore`).send({ targetType: 'PRODUCTION_RESTORE' });
     require('fs').writeFileSync(file, original);
     expect(res.status).toBe(409);
+  });
+
+  it('uses the stored menu scope even when confirmation requests full recovery',async()=>{
+    const snap = await app.get(BackupsService).triggerForRestaurant(restaurantId);
+    const preview=await api('post','/api/v1/platform/backups/'+snap.id+'/preview-restore').send({scope:'MENU'}).expect(201);
+    const confirmed=await api('post','/api/v1/platform/backups/restore-jobs/'+preview.body.id+'/confirm').send({confirmed:true,scope:'FULL'}).expect(201);
+    expect(confirmed.body.restored.syncedOrders).toBe(0);
+    expect(confirmed.body.restored.syncedEntities).toBeGreaterThan(0);
+  });
+
+  it('honours overrides, keeps hourly and monthly periods independent and filters history',async()=>{
+    const svc=app.get(BackupsService);
+    const endpoint='/api/v1/platform/backups/schedule/'+restaurantId;
+    const policy={hour:4,weekday:1,hourly:false,monthly:true};
+    await api('post',endpoint).send({policy:{...policy,hour:25}}).expect(400);
+    await api('post',endpoint).send({policy}).expect(201);
+    try {
+      await svc.snapshotHourlyRestaurants();
+      await svc.snapshotMonthlyRestaurants();
+      await svc.snapshotMonthlyRestaurants();
+      expect((await rows()).filter(b=>b.cadence==='HOURLY')).toHaveLength(0);
+      const month=(await rows()).filter(b=>b.cadence==='MONTHLY');
+      expect(month).toHaveLength(1);
+      expect(month[0].retentionDays).toBe(365);
+      const history=await api('get','/api/v1/platform/backups?cadence=MONTHLY&restaurantId='+restaurantId).expect(200);
+      expect(history.body.backups.map((b:any)=>b.id)).toEqual([month[0].id]);
+    }finally{await api('post',endpoint).send({policy:null}).expect(201)}
+  });
+
+  it('verifies pre-change business snapshots without letting them replace the daily copy',async()=>{
+    const svc=app.get(BackupsService);
+    const user=await prisma.runAsPlatform(tx=>tx.user.findFirstOrThrow({where:{restaurantId,role:'OWNER'}}));
+    const before=(await svc.health()).find(r=>r.id===restaurantId)?.last;
+    const saved=await svc.createFromTenant(user,{menuItems:[{name:'Before'}]},true);
+    expect(saved).toMatchObject({sourceKind:'BEFORE_CHANGE',verificationStatus:'VERIFIED'});
+    expect((await svc.health()).find(r=>r.id===restaurantId)?.last).toEqual(before);
+  });
+
+  it('requires a verified final snapshot before deletion and records its expiry',async()=>{
+    const endpoint='/api/v1/restaurants/'+otherRestaurantId+'/delete';
+    const storage=app.get(BackupStorageService);
+    vi.spyOn(storage,'downloadRaw').mockRejectedValueOnce(new Error('offline'));
+    await auth(request(app.getHttpServer()).patch(endpoint)).send({reason:'Backup test'}).expect(409);
+    await auth(request(app.getHttpServer()).patch(endpoint)).send({reason:'Backup test'}).expect(200);
+    const health=await api('get','/api/v1/platform/backups/health').expect(200);
+    const row=health.body.find((r:any)=>r.id===otherRestaurantId);
+    expect(row.finalVerified).toBe(true);
+    expect(row.finalId).toBeTruthy();
+    expect(Date.parse(row.expires)).toBeGreaterThan(Date.now());
   });
 });

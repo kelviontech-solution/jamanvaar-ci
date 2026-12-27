@@ -93,6 +93,11 @@ export class ActivationKeysService {
     const now = new Date();
     const q = query.q?.trim();
     const scope: Prisma.ActivationKeyWhereInput = {
+      // A deleted restaurant's activation keys kept showing here as if still redeemable, with
+      // nothing to tell a Super Admin the restaurant behind them was gone. Still fully visible
+      // from the Deleted Restaurants page; this just stops them from also cluttering the live,
+      // day-to-day Activation Keys list.
+      restaurant: { deletedAt: null },
       ...(query.restaurantId ? { restaurantId: query.restaurantId } : {}),
       ...(query.branchId ? { branchId: query.branchId } : {}),
       ...(query.batchId ? { batchId: query.batchId } : {}),

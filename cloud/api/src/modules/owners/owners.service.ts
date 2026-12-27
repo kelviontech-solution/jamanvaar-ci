@@ -43,7 +43,12 @@ export class OwnersService {
   async list() {
     const owners = await this.prisma.runAsPlatform((tx) =>
       tx.user.findMany({
-        where: { role: 'OWNER' },
+        // A deleted restaurant's owner kept showing here as ACTIVE with nothing to tell a Super
+        // Admin the restaurant behind them was gone -- the Restaurant Owners page never synced
+        // with a restaurant delete. The owner's own record is still fully visible from the
+        // Deleted Restaurants page; this just stops them from also appearing in the live,
+        // day-to-day Owners list.
+        where: { role: 'OWNER', restaurant: { deletedAt: null } },
         orderBy: { createdAt: 'desc' },
         select: { ...OWNER_SELECT, restaurant: { select: { id: true, name: true, status: true } } },
         // Grows one-for-one with restaurant count, platform-wide, with no filter -- a safety

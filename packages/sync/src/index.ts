@@ -33,3 +33,6 @@ export * from './local_change_sync';
 
 export * from './kiosk_configuration';
 export * from './terminal_owner_auth';
+
+export * from './automatic_backup';
+export * from './terminal_backup';

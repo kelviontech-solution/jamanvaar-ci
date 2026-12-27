@@ -19,12 +19,22 @@ const BACKUP_ELIGIBLE_DEVICE_TYPES = ['POS', 'POS_ADMIN'] as const;
 export class DeviceBackupsController {
   constructor(private readonly backups: BackupsService) {}
 
+  @Post('status')
+  status(@Body('pending') pending: unknown, @Body('issue') issue: unknown, @CurrentDevice() device: Device) {
+    if (!['POS', 'POS_ADMIN'].includes(device.type)) throw new ForbiddenException();
+    if (typeof pending !== 'number' || !Number.isSafeInteger(pending) || pending < 0 || pending > 2147483647)
+      throw new BadRequestException('Invalid pending count');
+    if (issue != null && issue !== 'SIZE' && issue !== 'CAPTURE' && issue !== 'UPLOAD')
+      throw new BadRequestException('Invalid backup issue');
+    return this.backups.deviceStatus(device, pending, issue as string | null | undefined);
+  }
+
   @Post()
-  create(@Body() body: { data?: unknown }, @CurrentDevice() device: Device) {
+  create(@Body() body: { data?: unknown; requested?: string }, @CurrentDevice() device: Device) {
     if (!(BACKUP_ELIGIBLE_DEVICE_TYPES as readonly string[]).includes(device.type)) {
       throw new ForbiddenException(`${device.type} devices may not upload a backup`);
     }
     if (body.data === undefined) throw new BadRequestException('Missing "data" field');
-    return this.backups.createFromDevice(device, body.data);
+    return this.backups.createFromDevice(device, body.data, body.requested);
   }
 }

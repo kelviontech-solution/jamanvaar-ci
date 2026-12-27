@@ -34,6 +34,7 @@ import {
   statusTone
 } from '../../components/ui';
 import { formatAuditEvent } from '../../lib/auditFormatter';
+import { relativeTime } from '../../lib/relativeTime';
 import { exportRowsToCsv } from '../../lib/csvExport';
 import { formatIndianPhone } from '../../lib/formatPhone';
 import '../../components/shared.css';
@@ -103,6 +104,28 @@ const STAFF_ROLE_LABELS: Record<string, string> = {
   'role-cashier': 'Cashier',
   'role-captain': 'Captain',
   'role-chef': 'Chef'
+};
+
+/** Mirrors the Device.type enum — plain names for the Support & Diagnostics fleet breakdown. */
+const DEVICE_TYPE_LABELS: Record<string, string> = {
+  POS: 'POS Terminal',
+  POS_ADMIN: 'POS Admin',
+  KDS: 'Kitchen Display',
+  KIOSK: 'Self-Order Kiosk',
+  KIOSK_ADMIN: 'Kiosk Admin',
+  CAPTAIN: 'Captain App'
+};
+
+/** formatAuditEvent's badgeTone values don't line up 1:1 with the typed Badge component's
+ *  BadgeTone (it has no 'info'/'danger'), so the Support & Diagnostics timeline dot is colored
+ *  directly instead of going through <Badge>. */
+const AUDIT_DOT_COLORS: Record<string, string> = {
+  success: '#10b981',
+  warning: '#f59e0b',
+  danger: '#ef4444',
+  info: 'var(--jv-accent)',
+  gold: 'var(--jv-gold)',
+  neutral: 'var(--jv-text-light)'
 };
 
 type Tab =
@@ -761,8 +784,8 @@ export function RestaurantDetailPage() {
   async function handleVerifyBackup(backupId: string) {
     setVerifyingBackupId(backupId);
     try {
-      const res = await api.post<{ isValid: boolean; sha256Hex: string }>(`/api/v1/platform/backups/${backupId}/verify`);
-      showToast(`Backup verified! Checksum: ${res.sha256Hex?.slice(0, 16)}… Valid: ${res.isValid}`);
+      const res = await api.post<{ verificationStatus: string; verificationNote: string }>(`/api/v1/platform/backups/${backupId}/verify`);
+      showToast(`${res.verificationStatus === 'VERIFIED' ? 'Backup verified' : 'Verification failed'}. ${res.verificationNote}`);
       if (id) {
         const updated = await api.get<Backup[]>(`/api/v1/restaurants/${id}/backups`);
         setBackups(updated);
@@ -2247,6 +2270,15 @@ export function RestaurantDetailPage() {
                   <div style={{ fontSize: 11.5, color: 'var(--jv-success-text)', marginTop: 2, fontWeight: 600 }}>
                     ₹{reportsData.metrics.collectedRevenue.toLocaleString('en-IN')} collected
                   </div>
+                  {(() => {
+                    const base = reportsData.metrics.collectedRevenue + reportsData.metrics.outstandingReceivables;
+                    const pct = base > 0 ? (reportsData.metrics.collectedRevenue / base) * 100 : 0;
+                    return (
+                      <div style={{ height: 6, borderRadius: 3, background: 'var(--jv-border)', overflow: 'hidden', marginTop: 8 }} title={`${pct.toFixed(0)}% collected`}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--jv-success-text)' }} />
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div style={{ padding: 16, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
@@ -2267,6 +2299,14 @@ export function RestaurantDetailPage() {
                   <div style={{ fontSize: 11.5, color: 'var(--jv-text-muted)', marginTop: 2 }}>
                     {reportsData.metrics.offlineDevices} offline / standby
                   </div>
+                  {reportsData.metrics.devicesCount > 0 && (
+                    <div
+                      style={{ height: 6, borderRadius: 3, background: 'var(--jv-border)', overflow: 'hidden', marginTop: 8 }}
+                      title={`${reportsData.metrics.onlineDevices} of ${reportsData.metrics.devicesCount} terminals online`}
+                    >
+                      <div style={{ width: `${(reportsData.metrics.onlineDevices / reportsData.metrics.devicesCount) * 100}%`, height: '100%', background: 'var(--jv-success-text)' }} />
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ padding: 16, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
@@ -2401,7 +2441,7 @@ export function RestaurantDetailPage() {
             )}
 
             {diagnostics ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
                 <div style={{ padding: 14, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Tenant Status</div>
                   <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--jv-text)', marginTop: 4 }}>{diagnostics.restaurant.status}</div>
@@ -2418,11 +2458,110 @@ export function RestaurantDetailPage() {
                     {diagnostics.activeSubscription?.plan?.name || 'No Active Plan'}
                   </div>
                 </div>
+                <div style={{ padding: 14, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Branches</div>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--jv-text)', marginTop: 4 }}>{diagnostics.branches.length}</div>
+                </div>
+                <div style={{ padding: 14, background: 'var(--jv-surface-subtle)', borderRadius: 10, border: '1px solid var(--jv-border)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--jv-text-muted)', textTransform: 'uppercase' }}>Staff &amp; Owners</div>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--jv-text)', marginTop: 4 }}>{diagnostics.owners.length}</div>
+                </div>
               </div>
             ) : (
               <SkeletonCard rows={2} />
             )}
           </Card>
+
+          {diagnostics && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, alignItems: 'start' }}>
+              <Card style={{ padding: 20 }}>
+                <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800, color: 'var(--jv-text)' }}>Terminal Fleet</h3>
+                <p style={{ margin: '0 0 16px', fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                  Every POS, KDS, Kiosk and admin device this tenant has registered, by connectivity and type.
+                </p>
+                {diagnostics.devices.length === 0 ? (
+                  <EmptyState title="No terminals registered" description="This restaurant has not activated any devices yet." />
+                ) : (
+                  <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {(() => {
+                      const total = diagnostics.devices.length;
+                      const online = diagnostics.onlineDevicesCount;
+                      const pct = total ? Math.round((online / total) * 100) : 0;
+                      const r = 42;
+                      const circumference = 2 * Math.PI * r;
+                      return (
+                        <svg width={108} height={108} viewBox="0 0 108 108" style={{ flexShrink: 0 }}>
+                          <circle cx={54} cy={54} r={r} fill="none" stroke="var(--jv-border)" strokeWidth={12} />
+                          <circle
+                            cx={54}
+                            cy={54}
+                            r={r}
+                            fill="none"
+                            stroke="var(--jv-success-text)"
+                            strokeWidth={12}
+                            strokeLinecap="round"
+                            strokeDasharray={`${(pct / 100) * circumference} ${circumference}`}
+                            transform="rotate(-90 54 54)"
+                          />
+                          <text x={54} y={50} textAnchor="middle" fontSize={20} fontWeight={900} fill="var(--jv-text)">{pct}%</text>
+                          <text x={54} y={66} textAnchor="middle" fontSize={10} fill="var(--jv-text-muted)">online</text>
+                        </svg>
+                      );
+                    })()}
+                    <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(() => {
+                        const byType = diagnostics.devices.reduce<Record<string, { total: number; online: number }>>((acc, d) => {
+                          const bucket = (acc[d.type] ??= { total: 0, online: 0 });
+                          bucket.total += 1;
+                          const isOnline = d.status === 'ACTIVE' && d.lastSeenAt && Date.now() - new Date(d.lastSeenAt).getTime() < 60 * 60 * 1000;
+                          if (isOnline) bucket.online += 1;
+                          return acc;
+                        }, {});
+                        const maxCount = Math.max(...Object.values(byType).map((b) => b.total), 1);
+                        return Object.entries(byType).map(([type, counts]) => (
+                          <div key={type}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3 }}>
+                              <span style={{ fontWeight: 700, color: 'var(--jv-text)' }}>{DEVICE_TYPE_LABELS[type] ?? type}</span>
+                              <span className="muted">{counts.online} / {counts.total} online</span>
+                            </div>
+                            <div style={{ height: 8, borderRadius: 4, background: 'var(--jv-surface-subtle)', overflow: 'hidden', display: 'flex' }}>
+                              <div style={{ width: `${(counts.online / maxCount) * 100}%`, background: 'var(--jv-success-text)' }} />
+                              <div style={{ width: `${((counts.total - counts.online) / maxCount) * 100}%`, background: 'var(--jv-border)' }} />
+                            </div>
+                          </div>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+                )}
+              </Card>
+
+              <Card style={{ padding: 20 }}>
+                <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800, color: 'var(--jv-text)' }}>Recent Platform Activity</h3>
+                <p style={{ margin: '0 0 16px', fontSize: 12, color: 'var(--jv-text-muted)' }}>
+                  The last events recorded for this tenant across sign-ins, licensing and terminals.
+                </p>
+                {diagnostics.recentAudits.length === 0 ? (
+                  <EmptyState title="No recent activity" description="Operational events for this restaurant will appear here." />
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {diagnostics.recentAudits.slice(0, 8).map((a) => {
+                      const event = formatAuditEvent(a.action, a.category);
+                      return (
+                        <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, flexShrink: 0, background: AUDIT_DOT_COLORS[event.badgeTone] ?? 'var(--jv-text-light)' }} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--jv-text)' }}>{event.title}</div>
+                            <div style={{ fontSize: 11, color: 'var(--jv-text-muted)' }}>{relativeTime(a.createdAt)}</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
         </div>
       )}
 
@@ -2499,7 +2638,7 @@ export function RestaurantDetailPage() {
                           {b.verificationStatus === 'VERIFIED' ? (
                             <Badge tone="success">✓ SHA-256 VERIFIED</Badge>
                           ) : (
-                            <Badge tone="neutral">UNCHECKED</Badge>
+                            <Badge tone={b.verificationStatus === 'CORRUPT' ? 'error' : 'neutral'}>{b.verificationStatus === 'CORRUPT' ? 'CORRUPT' : 'UNCHECKED'}</Badge>
                           )}
                         </td>
                         <td>

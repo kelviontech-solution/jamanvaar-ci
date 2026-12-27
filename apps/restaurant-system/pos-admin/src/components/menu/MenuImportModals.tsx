@@ -1,3 +1,4 @@
+import {beforeBulkChange} from '../backup/beforeChange';
 import { useEffect, useState } from 'react';
 import { Modal, Button } from '@jamanvaar/ui';
 import { db, AuditRepository, scanMenuDuplicates, archiveConfirmedDuplicates, captureMenuCleanupBackup, restoreMenuCleanupBackup, menuCleanupReportIsCurrent, type MenuCleanupReport } from '@jamanvaar/database';
@@ -19,6 +20,7 @@ export function MenuCsvPreviewModal({ preview, onClose }: { preview: MenuCsvPrev
     {message && <p role="status">{message}</p>}
     <div className="flex gap-3 justify-end"><Button variant="outline" onClick={() => downloadMenuFile('menu-csv-errors.csv', '\uFEFF' + [toCsvRow(['row', 'severity', 'message']), ...preview.errors.map(i => toCsvRow([i.row, 'ERROR', i.message])), ...preview.warnings.map(i => toCsvRow([i.row, 'WARNING', i.message]))].join('\r\n'))}>Download Error Report</Button><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy || !preview.rows.length || !!message} onClick={async () => {
       setBusy(true); try {
+        if(!await beforeBulkChange())return;
         const result = applyMenuCsv(preview, strategy); AuditRepository.log({ action: 'MENU_CSV_IMPORTED', category: 'MENU', details: `${result.itemsImported} imported, ${result.itemsSkipped} existing skipped, ${preview.errors.length} invalid rows omitted.`, username: getCurrentAdminName() });
         let publication = 'Saved locally; publication pending.';
         try { const published = await publishMenuToGuests('CSV menu import'); publication = `Published menu version ${published.version} to QR ordering and connected terminals.`; }

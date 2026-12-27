@@ -150,8 +150,8 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
     if (byOrderType.size > 0) doc.text(`By order type: ${[...byOrderType.entries()].map(([type, count]) => `${type} (${count})`).join(', ')}`);
     doc.moveDown(0.8);
 
-    const customerEntities = (Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [])
-      .filter((e) => e.entityType === 'CUSTOMER');
+    const syncedEntitiesAll = Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [];
+    const customerEntities = syncedEntitiesAll.filter((e) => e.entityType === 'CUSTOMER');
     sectionTitle(doc, 'Customers', customerEntities.length);
     if (customerEntities.length === 0) emptyNote(doc);
     else table(doc, [
@@ -161,6 +161,49 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       return [
         String(c.name ?? 'Valued Guest'), String(c.phone ?? ''), String(c.loyaltyPoints ?? 0),
         c.updatedAt ? new Date(c.updatedAt as string).toLocaleDateString('en-IN') : '—'
+      ];
+    }));
+
+    const categoryEntities = syncedEntitiesAll.filter((e) => e.entityType === 'MENU_CATEGORY');
+    const categoryNameById = new Map<string, string>();
+    for (const e of categoryEntities) {
+      const payload = (e.payload ?? {}) as Record<string, unknown>;
+      categoryNameById.set(String(e.externalId ?? ''), String(payload.name ?? ''));
+    }
+    sectionTitle(doc, 'Menu Categories', categoryEntities.length);
+    if (categoryEntities.length === 0) emptyNote(doc);
+    else table(doc, [
+      { label: 'Category', width: 280 }, { label: 'Active', width: 105 }, { label: 'Sort Order', width: 110 }
+    ], categoryEntities.map((e) => {
+      const c = (e.payload ?? {}) as Record<string, unknown>;
+      return [String(c.name ?? ''), c.isActive === false ? 'No' : 'Yes', String(c.sortOrder ?? '—')];
+    }));
+
+    const menuItemEntities = syncedEntitiesAll.filter((e) => e.entityType === 'MENU_ITEM');
+    sectionTitle(doc, 'Menu Items', menuItemEntities.length);
+    if (menuItemEntities.length === 0) emptyNote(doc);
+    else table(doc, [
+      { label: 'Dish', width: 170 }, { label: 'Category', width: 130 }, { label: 'Price (Rs.)', width: 75 }, { label: 'SKU', width: 80 }, { label: 'Available', width: 40 }
+    ], menuItemEntities.map((e) => {
+      const d = (e.payload ?? {}) as Record<string, unknown>;
+      return [
+        String(d.name ?? ''), categoryNameById.get(String(d.categoryId ?? '')) ?? '—',
+        d.price !== undefined ? Number(d.price).toFixed(2) : '—', String(d.sku ?? '—'),
+        d.isAvailable === false ? 'No' : 'Yes'
+      ];
+    }));
+
+    const inventoryEntities = syncedEntitiesAll.filter((e) => e.entityType === 'INVENTORY_ITEM');
+    sectionTitle(doc, 'Inventory', inventoryEntities.length);
+    if (inventoryEntities.length === 0) emptyNote(doc);
+    else table(doc, [
+      { label: 'Item', width: 150 }, { label: 'Category', width: 95 }, { label: 'Stock', width: 60 },
+      { label: 'Unit', width: 50 }, { label: 'Status', width: 85 }, { label: 'Supplier', width: 55 }
+    ], inventoryEntities.map((e) => {
+      const i = (e.payload ?? {}) as Record<string, unknown>;
+      return [
+        String(i.name ?? ''), String(i.category ?? '—'), String(i.currentStock ?? '—'), String(i.unit ?? '—'),
+        String(i.status ?? '—'), String(i.supplierName ?? '—')
       ];
     }));
 
@@ -181,9 +224,12 @@ export function buildBackupPdfBuffer(snapshot: Record<string, unknown>, meta: Ba
       { label: 'Application', width: 300 }, { label: 'Enabled', width: 195 }
     ], ents.map((e) => [String(e.appCode ?? ''), e.enabled ? 'Yes' : 'No']));
 
-    const entities = (Array.isArray(snapshot.syncedEntities) ? (snapshot.syncedEntities as Array<Record<string, unknown>>) : [])
-      .filter((e) => e.entityType !== 'CUSTOMER'); // customers get their own readable section above, not this raw technical list
-    sectionTitle(doc, 'Synced Menu / Data Records', entities.length);
+    // Customers, menu categories/items and inventory each get their own readable section above;
+    // this stays a catch-all for everything else still carried as a raw synced record (modifier
+    // groups, tax groups, shifts, cash movements, payment transactions, staff transfers, ...).
+    const READABLE_ENTITY_TYPES = new Set(['CUSTOMER', 'MENU_CATEGORY', 'MENU_ITEM', 'INVENTORY_ITEM']);
+    const entities = syncedEntitiesAll.filter((e) => !READABLE_ENTITY_TYPES.has(String(e.entityType)));
+    sectionTitle(doc, 'Other Synced Records', entities.length);
     if (entities.length === 0) emptyNote(doc);
     else table(doc, [
       { label: 'Entity Type', width: 140 }, { label: 'External ID', width: 220 }, { label: 'Sync Version', width: 135 }

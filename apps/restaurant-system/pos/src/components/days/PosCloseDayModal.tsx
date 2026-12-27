@@ -1,3 +1,4 @@
+import {requestDeviceBackup} from '@jamanvaar/sync';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState, useEffect, useReducer} from 'react';
 import { BusinessDay } from '@jamanvaar/types';
@@ -111,6 +112,7 @@ export const PosCloseDayModal: React.FC<PosCloseDayModalProps> = ({
           closedBy: closedByName
         });
 
+    requestDeviceBackup();
         setClosedResult({ closedDay: res.closedDay, newDay: res.newDay });
         setIsProcessing(false);
         setStep(6); // SUCCESS

@@ -1,5 +1,7 @@
+import { BackupControls } from './BackupControls';
+import { RecoveryPanel, ExportSummary, type Health, type Change, type ExportReport } from './RecoveryPanel';
 import { RefreshButton } from '../../components/RefreshButton';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { api, ApiError } from '../../api/client';
 import { useDebounced } from '../../hooks/usePagedList';
 import { Pager } from '../../components/Pager';
@@ -31,6 +33,10 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import './backups.css';
 
+function cloudSnapshot(b: BackupItem) {
+  return !b.deviceId && (!b.sourceKind || b.sourceKind === 'CLOUD');
+}
+
 interface BackupItem {
   id: string;
   restaurantId: string;
@@ -38,8 +44,9 @@ interface BackupItem {
   restaurantCity: string | null;
   deviceId: string | null;
   deviceType: string;
+  sourceKind?: string;
   method: 'MANUAL' | 'AUTOMATIC';
-  cadence?: 'DAILY' | 'WEEKLY' | null;
+  cadence?: 'DAILY' | 'WEEKLY' | 'HOURLY' | 'MONTHLY' | null;
   status: 'COMPLETED' | 'FAILED';
   sizeBytes: number;
   errorMessage: string | null;
@@ -89,6 +96,18 @@ export function BackupsPage() {
   const { can } = useAuth();
   const canWrite = can('ops', 'write');
   const [data, setData] = useState<BackupFleetResponse | null>(null);
+  const [health, setHealth] = useState<Health[]>([]);
+  const [healthError, setHealthError] = useState(false);
+  const [report, setReport] = useState<ExportReport>();
+  const [restaurantId, selectRestaurant] = useState('');
+  const [cadence, setCadence] = useState('');
+  const [deviceId, setDeviceId] = useState('');
+  const [branch, setBranch] = useState('');
+  const [method, setMethod] = useState('');
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [base, setBase] = useState<{ id: string; restaurantId: string }>();
+  const [changes, setChanges] = useState<Change[]>();
   const [restaurants, setRestaurants] = useState<RestaurantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,11 +143,23 @@ export function BackupsPage() {
   // Scheduled backup/retention/verification jobs run automatically (see jobs.service.ts) but had
   // no visibility anywhere in Super Admin — an operator had no way to tell whether retention or
   // the nightly snapshot sweep was actually running, or when it last did (BK-05).
-  const [jobsStatus, setJobsStatus] = useState<Array<{ name: string; description: string; lastRunAt: string | null; lastOk: boolean | null; lastError: string | null }> | null>(null);
+  const [jobsStatus, setJobsStatus] = useState<Array<{
+    name: string;
+    description: string;
+    lastRunAt: string | null;
+    lastOk: boolean | null;
+    lastError: string | null;
+  }> | null>(null);
   useEffect(() => {
-    api.get<{ jobs: typeof jobsStatus }>('/api/v1/platform/jobs').then((r) => setJobsStatus(r.jobs)).catch(() => setJobsStatus(null));
+    api
+      .get<{ jobs: typeof jobsStatus }>('/api/v1/platform/jobs')
+      .then((r) => setJobsStatus(r.jobs))
+      .catch(() => setJobsStatus(null));
   }, []);
-  const backupJobs = jobsStatus?.filter((j) => j.name.startsWith('backup') || j.name === 'scheduled-backups' || j.name === 'scheduled-weekly-backups') ?? [];
+  const backupJobs =
+    jobsStatus?.filter(
+      (j) => j.name.startsWith('backup') || j.name === 'scheduled-backups' || j.name === 'scheduled-weekly-backups'
+    ) ?? [];
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -139,7 +170,11 @@ export function BackupsPage() {
     setVerifyingId(backupId);
     try {
       const res = await api.post<any>(`/api/v1/platform/backups/${backupId}/verify`, {});
-      showToast(res.verificationStatus === 'VERIFIED' ? `Backup verified. ${res.verificationNote ?? ''}` : `Backup is CORRUPT. ${res.verificationNote ?? ''}`);
+      showToast(
+        res.verificationStatus === 'VERIFIED'
+          ? `Backup verified. ${res.verificationNote ?? ''}`
+          : `Backup is CORRUPT. ${res.verificationNote ?? ''}`
+      );
       load();
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : 'Verification failed');
@@ -157,7 +192,9 @@ export function BackupsPage() {
         `/api/v1/platform/backups/restore-jobs/${restorePreviewJob.id}/confirm`,
         { confirmed: true }
       );
-      showToast(`Restored ${res.restored.syncedEntities} menu/data records and ${res.restored.syncedOrders} orders. A safety snapshot of the previous state was taken first.`);
+      showToast(
+        `Restored ${res.restored.syncedEntities} menu/data records and ${res.restored.syncedOrders} orders. A safety snapshot of the previous state was taken first.`
+      );
       setRestoreConfirmOpen(false);
       setRestoreConfirmText('');
       setRestoreModalTarget(null);
@@ -173,7 +210,10 @@ export function BackupsPage() {
   const handleTestRestore = async (backup: any) => {
     setTestingRestoreId(backup.id);
     try {
-      const res = await api.post<{ ok: boolean; stage?: string; message?: string }>(`/api/v1/platform/backups/${backup.id}/test-restore`, {});
+      const res = await api.post<{ ok: boolean; stage?: string; message?: string }>(
+        `/api/v1/platform/backups/${backup.id}/test-restore`,
+        {}
+      );
       showToast(
         res.ok
           ? 'Test restore passed: it ran the real restore inside a transaction that was then rolled back, so nothing live changed.'
@@ -183,16 +223,18 @@ export function BackupsPage() {
       showToast(e instanceof ApiError ? e.message : 'Failed to test this backup');
     } finally {
       setTestingRestoreId(null);
+      void refreshHealth();
     }
   };
 
-  const handleOpenRestorePreview = async (backup: any) => {
+  const handleOpenRestorePreview = async (backup: any, scope = 'FULL') => {
     setRestoreModalTarget(backup);
     setPreviewLoading(true);
     setRestorePreviewJob(null);
     try {
       const job = await api.post<any>(`/api/v1/platform/backups/${backup.id}/preview-restore`, {
-        targetType: 'STAGING_PREVIEW'
+        targetType: 'STAGING_PREVIEW',
+        scope
       });
       setRestorePreviewJob(job);
     } catch (e) {
@@ -202,17 +244,40 @@ export function BackupsPage() {
     }
   };
 
-  const load = () => {
+  const refreshHealth = () =>
+    api
+      .get<Health[]>('/api/v1/platform/backups/health')
+      .then((rows) => {
+        setHealth(rows);
+        setHealthError(false);
+      })
+      .catch(() => setHealthError(true));
+  const loadId = useRef(0);
+  const load = (refresh = true) => {
+    const request = ++loadId.current;
+    if (refresh) void refreshHealth();
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ page: String(page), pageSize: '25' });
     if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
     if (statusFilter !== 'ALL') params.set('status', statusFilter);
+    if (restaurantId) params.set('restaurantId', restaurantId);
+    if (cadence) params.set('cadence', cadence);
+    if (deviceId) params.set('deviceId', deviceId);
+    if (branch) params.set('branch', branch);
+    if (method) params.set('method', method);
+    if (from) params.set('from', new Date(from + 'T00:00:00').toISOString());
+    if (until) {
+      const end = new Date(until + 'T00:00:00');
+      end.setDate(end.getDate() + 1);
+      params.set('until', end.toISOString());
+    }
     Promise.all([
       api.get<BackupFleetResponse>(`/api/v1/platform/backups?${params.toString()}`),
       api.get<RestaurantOption[]>('/api/v1/restaurants')
     ])
       .then(([fleet, rests]) => {
+        if (request !== loadId.current) return;
         setData(fleet);
         setRestaurants(rests.map((r) => ({ id: r.id, name: r.name })));
         if (rests.length > 0 && !selectedRestaurantId) {
@@ -220,20 +285,25 @@ export function BackupsPage() {
         }
       })
       .catch((err) => {
-        setError(err instanceof ApiError ? err.message : 'Failed to load fleet backups');
+        if (request === loadId.current) setError(err instanceof ApiError ? err.message : 'Failed to load fleet backups');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (request === loadId.current) setLoading(false);
+      });
   };
 
   useEffect(() => {
-    load();
+    void refreshHealth();
+  }, []);
+  useEffect(() => {
+    load(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, statusFilter, page]);
+  }, [debouncedSearch, statusFilter, restaurantId, branch, cadence, deviceId, method, from, until, page]);
 
   // A new search or status filter can match far fewer rows than whatever page was active.
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter]);
+  }, [debouncedSearch, statusFilter, restaurantId, branch, cadence, deviceId, method, from, until]);
 
   const handleDownload = async (restaurantId: string, backupId: string) => {
     setDownloadingId(backupId);
@@ -281,6 +351,76 @@ export function BackupsPage() {
     }
   };
 
+  const [exportingAll, setExportingAll] = useState(false);
+
+  const save = async (path: string) => {
+    try {
+      const file = await api.download('/api/v1/platform/backups/' + path);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file.blob);
+      link.download =
+        file.filename ??
+        (path.endsWith('/csv')
+          ? 'snapshot-' + path.split('/')[0] + '.csv'
+          : path.endsWith('/encrypted')
+            ? 'snapshot-' + path.split('/')[0] + '.json.gz.enc'
+            : 'jamanvaar-backups.zip');
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Download unavailable. Please retry.');
+    }
+  };
+  const handleExportAllPdf = async (retry?: string) => {
+    setExportingAll(true);
+    try {
+      const { id } = await api.post<{ id: string }>('/api/v1/platform/backups/exports', { retry });
+      for (;;) {
+        const status = await api.get<ExportReport>('/api/v1/platform/backups/exports/' + id);
+        setReport({ ...status, id });
+        if (status.state === 'Ready') {
+          await save('exports/' + id + '/file');
+          break;
+        }
+        if (status.state !== 'Building') break;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    } catch (e) {
+      setReport(undefined);
+      showToast(e instanceof ApiError ? e.message : 'Could not track export');
+    } finally {
+      setExportingAll(false);
+    }
+  };
+  const compare = async (b: { id: string; restaurantId: string }) => {
+    if (!base) {
+      setBase(b);
+      setChanges(undefined);
+      return;
+    }
+    try {
+      setChanges(await api.get<Change[]>('/api/v1/platform/backups/compare/' + base.id + '/' + b.id));
+      setBase(undefined);
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Comparison failed');
+    }
+  };
+  function timeline(id: string, device = '') {
+    setDeviceId(device);
+    setCadence('');
+    selectRestaurant(id);
+    setBranch('');
+    setSearch('');
+    setStatusFilter('ALL');
+    setMethod('');
+    setFrom('');
+    setUntil('');
+    setPage(1);
+    setBase(undefined);
+    setChanges(undefined);
+    document.getElementById('backup-timeline')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
   const handleTriggerSnapshot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRestaurantId) return;
@@ -304,7 +444,17 @@ export function BackupsPage() {
   return (
     <div className="backups-page-container">
       {toast && (
-        <div style={{ padding: '10px 16px', background: '#0B253A', color: '#fff', borderRadius: 8, marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+        <div
+          style={{
+            padding: '10px 16px',
+            background: '#0B253A',
+            color: '#fff',
+            borderRadius: 8,
+            marginBottom: 16,
+            fontSize: 13,
+            fontWeight: 600
+          }}
+        >
           {toast}
         </div>
       )}
@@ -314,6 +464,19 @@ export function BackupsPage() {
         actions={
           <div className="backups-header-actions">
             <RefreshButton loading={loading} onRefresh={load} />
+            <Button
+              variant="ghost"
+              icon={<FileText className="w-4 h-4" />}
+              disabled={!canWrite || exportingAll}
+              title={
+                !canWrite
+                  ? "You don't have permission to download backups"
+                  : "Every restaurant's latest snapshot, each as a readable PDF, in one ZIP"
+              }
+              onClick={() => handleExportAllPdf()}
+            >
+              {exportingAll ? 'Exporting…' : 'Export All (ZIP)'}
+            </Button>
             <Button
               variant="accent"
               icon={<Plus className="w-4 h-4" />}
@@ -327,8 +490,28 @@ export function BackupsPage() {
         }
       />
 
+      {report && (
+        <ExportSummary
+          report={report}
+          busy={exportingAll}
+          retry={() => handleExportAllPdf(report.id)}
+          save={() => save('exports/' + report.id + '/file')}
+        />
+      )}
+      {healthError ? (
+        <div role="alert">Recovery status unavailable. Refresh to retry.</div>
+      ) : (
+        health.length > 0 && <RecoveryPanel rows={health} choose={timeline} />
+      )}
+      {!!health.length && !healthError && (
+        <BackupControls rows={health} write={canWrite} reload={refreshHealth} timeline={timeline} />
+      )}
       {data?.stats.storageNote && (
-        <div className={data.stats.offsite && data.stats.encryptionEnabled ? 'banner' : 'banner banner-error'} role="note" style={{ marginBottom: 12 }}>
+        <div
+          className={data.stats.offsite && data.stats.encryptionEnabled ? 'banner' : 'banner banner-error'}
+          role="note"
+          style={{ marginBottom: 12 }}
+        >
           <strong>Backup storage:</strong> {data.stats.storageNote}
           {data.stats.encryptionEnabled ? ' Backups are encrypted (AES-256-GCM).' : ''}
         </div>
@@ -338,7 +521,9 @@ export function BackupsPage() {
         <Card style={{ marginBottom: 16 }}>
           <div style={{ padding: 16 }}>
             <h3 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 800 }}>Scheduled backup jobs</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, fontSize: 12.5 }}>
+            <div
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, fontSize: 12.5 }}
+            >
               {backupJobs.map((j) => (
                 <div key={j.name} style={{ border: '1px solid var(--jv-border)', borderRadius: 8, padding: 10 }}>
                   <div style={{ fontWeight: 700, marginBottom: 2 }}>{j.description}</div>
@@ -373,7 +558,9 @@ export function BackupsPage() {
               <div className="kpi-meta">
                 <span className="kpi-label">Total Snapshots</span>
                 <span className="kpi-value">{data.stats.total}</span>
-                <span className="kpi-sub">{data.stats.completed} completed, {data.stats.failed} failed</span>
+                <span className="kpi-sub">
+                  {data.stats.completed} completed, {data.stats.failed} failed
+                </span>
               </div>
             </Card>
 
@@ -385,7 +572,8 @@ export function BackupsPage() {
                 <span className="kpi-label">Storage Consumed</span>
                 <span className="kpi-value">{formatBytes(data.stats.totalBytes)}</span>
                 <span className="kpi-sub">
-                  Compressed{data.stats.encryptionEnabled ? ' and encrypted' : ''}, {data.stats.storageMode === 's3' ? 'in the off-site bucket' : "on this server's disk"}
+                  Compressed{data.stats.encryptionEnabled ? ' and encrypted' : ''},{' '}
+                  {data.stats.storageMode === 's3' ? 'in the off-site bucket' : "on this server's disk"}
                 </span>
               </div>
             </Card>
@@ -400,7 +588,9 @@ export function BackupsPage() {
                   {data.stats.successRatePercent != null ? `${data.stats.successRatePercent}%` : '—'}
                 </span>
                 <span className="kpi-sub">
-                  {data.stats.lastSuccessfulAt ? `Last good backup ${new Date(data.stats.lastSuccessfulAt).toLocaleString('en-IN')}` : 'No successful backup yet'}
+                  {data.stats.lastSuccessfulAt
+                    ? `Last good backup ${new Date(data.stats.lastSuccessfulAt).toLocaleString('en-IN')}`
+                    : 'No successful backup yet'}
                 </span>
               </div>
             </Card>
@@ -419,7 +609,87 @@ export function BackupsPage() {
         ) : null}
       </div>
 
-      {/* Search & Filter Toolbar */}
+      <section className="recovery-panel" id="backup-timeline">
+        <h3>Snapshot timeline</h3>
+        <div className="recovery-tools">
+          <select aria-label="Restaurant" value={restaurantId} onChange={(e) => timeline(e.target.value)}>
+            <option value="">All restaurants</option>
+            {health.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Branch" value={branch} disabled={!restaurantId} onChange={(e) => setBranch(e.target.value)}>
+            <option value="">All branches</option>
+            {health
+              .find((r) => r.id === restaurantId)
+              ?.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+          </select>
+          <select aria-label="Backup frequency" value={cadence} onChange={(e) => setCadence(e.target.value)}>
+            <option value="">All frequencies</option>
+            {['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY'].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <select aria-label="Terminal" disabled={!restaurantId} value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
+            <option value="">All sources</option>
+            {health
+              .find((r) => r.id === restaurantId)
+              ?.devices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name || d.type}
+                </option>
+              ))}
+          </select>
+          <select aria-label="Method" value={method} onChange={(e) => setMethod(e.target.value)}>
+            <option value="">All methods</option>
+            <option value="AUTOMATIC">Automatic</option>
+            <option value="MANUAL">Manual</option>
+          </select>
+          <label>
+            From <input type="date" max={until} value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label>
+            Through <input type="date" min={from} value={until} onChange={(e) => setUntil(e.target.value)} />
+          </label>
+          <button onClick={() => timeline('')}>Reset</button>
+        </div>
+        <p>
+          Branch results include restaurant-wide snapshots. CSV lists synced records and orders. Encrypted copies require the
+          original server key and recovery tooling.
+        </p>
+        {base && (
+          <p>
+            Comparing {base.id.slice(0, 8)}. Choose another snapshot of the same restaurant.{' '}
+            <button onClick={() => setBase(undefined)}>Cancel</button>
+          </p>
+        )}
+        {changes && (
+          <div className="recovery-scroll">
+            <h4>Changes from older to newer snapshot</h4>
+            {changes.length === 0 && <p>No records to compare.</p>}
+            {changes.map((c) => (
+              <details key={c.group}>
+                <summary>
+                  {c.group} / {c.previous} to {c.current} ({c.current - c.previous >= 0 ? '+' : ''}
+                  {c.current - c.previous}) / {c.changes.length} changed
+                </summary>
+                {c.changes.map((x) => (
+                  <p key={x.id}>
+                    {x.change} / {x.id}
+                  </p>
+                ))}
+              </details>
+            ))}
+            <button onClick={() => setChanges(undefined)}>Close comparison</button>
+          </div>
+        )}
+      </section>
       <div className="backups-toolbar">
         <SearchBar
           value={search}
@@ -439,7 +709,7 @@ export function BackupsPage() {
       </div>
 
       {error ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState message={error} onRetry={() => load()} />
       ) : loading ? (
         <SkeletonTable rows={6} />
       ) : (
@@ -456,7 +726,9 @@ export function BackupsPage() {
                   <th>Status</th>
                   <th>Integrity</th>
                   <th>Encryption</th>
-                  <th className="col-actions" style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="col-actions" style={{ textAlign: 'right' }}>
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -467,12 +739,25 @@ export function BackupsPage() {
                         icon={<Database className="w-8 h-8 text-secondary" />}
                         title="No Backups Found"
                         description={
-                          search || statusFilter !== 'ALL'
+                          restaurantId ||
+                          branch ||
+                          deviceId ||
+                          cadence ||
+                          method ||
+                          from ||
+                          until ||
+                          search ||
+                          statusFilter !== 'ALL'
                             ? 'No backups match your search or filter criteria.'
                             : 'No restaurant database snapshots have been recorded yet.'
                         }
                         action={
-                          <Button variant="accent" disabled={!canWrite} title={canWrite ? undefined : "You don't have permission to trigger backups"} onClick={() => setShowTriggerModal(true)}>
+                          <Button
+                            variant="accent"
+                            disabled={!canWrite}
+                            title={canWrite ? undefined : "You don't have permission to trigger backups"}
+                            onClick={() => setShowTriggerModal(true)}
+                          >
                             Trigger First Snapshot
                           </Button>
                         }
@@ -491,21 +776,34 @@ export function BackupsPage() {
                       </td>
                       <td>
                         <div className="source-cell">
-                          <Badge tone="neutral">{b.deviceType}</Badge>
-                          <span className="text-secondary text-xs">{b.method}{b.cadence ? ` · ${b.cadence}` : ''}</span>
+                          <Badge tone="neutral">
+                            {b.sourceKind === 'BEFORE_CHANGE'
+                              ? 'Before bulk change'
+                              : b.sourceKind === 'TENANT'
+                                ? 'Owner'
+                                : b.deviceType}
+                          </Badge>
+                          <span className="text-secondary text-xs">
+                            {b.method}
+                            {b.cadence ? ` · ${b.cadence}` : ''}
+                          </span>
                         </div>
                       </td>
                       <td className="font-mono text-sm">{formatBytes(b.sizeBytes)}</td>
-                      <td className="text-secondary text-sm">
-                        {new Date(b.createdAt).toLocaleString('en-IN')}
+                      <td className="text-secondary text-sm">{new Date(b.createdAt).toLocaleString('en-IN')}</td>
+                      <td>
+                        <Badge tone={b.status === 'COMPLETED' ? 'success' : 'error'}>{b.status}</Badge>
                       </td>
                       <td>
-                        <Badge tone={b.status === 'COMPLETED' ? 'success' : 'error'}>
-                          {b.status}
-                        </Badge>
-                      </td>
-                      <td>
-                        <Badge tone={b.verificationStatus === 'VERIFIED' ? 'success' : b.verificationStatus === 'CORRUPT' ? 'error' : 'neutral'}>
+                        <Badge
+                          tone={
+                            b.verificationStatus === 'VERIFIED'
+                              ? 'success'
+                              : b.verificationStatus === 'CORRUPT'
+                                ? 'error'
+                                : 'neutral'
+                          }
+                        >
                           {b.verificationStatus ?? 'UNVERIFIED'}
                         </Badge>
                       </td>
@@ -516,50 +814,114 @@ export function BackupsPage() {
                       </td>
                       <td className="col-actions" style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
+                          {canWrite && b.status === 'COMPLETED' && b.verificationStatus !== 'CORRUPT' && (
+                            <select
+                              aria-label="Snapshot actions"
+                              style={{ maxWidth: 104 }}
+                              value=""
+                              onChange={(e) => {
+                                switch (e.target.value) {
+                                  case 'pdf':
+                                    void handleDownloadPdf(b.restaurantId, b.id);
+                                    break;
+                                  case 'csv':
+                                    void save(b.id + '/report/csv');
+                                    break;
+                                  case 'encrypted':
+                                    void save(b.id + '/report/encrypted');
+                                    break;
+                                  case 'compare':
+                                    void compare(b);
+                                    break;
+                                  case 'menu':
+                                    void handleOpenRestorePreview(b, 'MENU');
+                                    break;
+                                }
+                              }}
+                            >
+                              <option value="">More</option>
+                              <option value="pdf" disabled={!cloudSnapshot(b)}>
+                                PDF report
+                              </option>
+                              <option value="csv" disabled={!cloudSnapshot(b)}>
+                                CSV records
+                              </option>
+                              <option value="encrypted" disabled={!b.encrypted}>
+                                Encrypted recovery copy
+                              </option>
+                              <option
+                                value="compare"
+                                disabled={
+                                  !cloudSnapshot(b) || (!!base && (base.id === b.id || base.restaurantId !== b.restaurantId))
+                                }
+                              >
+                                {base ? 'Compare with selected' : 'Compare snapshots'}
+                              </option>
+                              <option value="menu" disabled={!cloudSnapshot(b)}>
+                                Preview menu only
+                              </option>
+                            </select>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
                             className="btn-icon-only"
-                            disabled={verifyingId === b.id || !canWrite}
+                            disabled={b.status !== 'COMPLETED' || verifyingId === b.id || !canWrite}
                             onClick={() => handleVerifyBackup(b.id)}
                             title={canWrite ? 'Verify SHA256 checksum' : "You don't have permission to verify backups"}
                             aria-label="Verify SHA256 checksum"
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />
                           </Button>
+                          {cloudSnapshot(b) && b.status === 'COMPLETED' && (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="btn-icon-only"
+                                disabled={testingRestoreId === b.id || !canWrite}
+                                onClick={() => handleTestRestore(b)}
+                                title={
+                                  canWrite
+                                    ? 'Test restore — runs the real restore, then rolls it back; nothing live changes'
+                                    : "You don't have permission to test restores"
+                                }
+                                aria-label="Test restore"
+                              >
+                                <FlaskConical className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="btn-icon-only"
+                                disabled={!canWrite || b.verificationStatus === 'CORRUPT'}
+                                onClick={() => handleOpenRestorePreview(b)}
+                                title="Preview restore"
+                                aria-label="Preview restore"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </Button>
+                            </>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
                             className="btn-icon-only"
-                            disabled={testingRestoreId === b.id || !canWrite}
-                            onClick={() => handleTestRestore(b)}
-                            title={canWrite ? 'Test restore — runs the real restore, then rolls it back; nothing live changes' : "You don't have permission to test restores"}
-                            aria-label="Test restore"
-                          >
-                            <FlaskConical className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="btn-icon-only"
-                            onClick={() => handleOpenRestorePreview(b)}
-                            title="Preview restore"
-                            aria-label="Preview restore"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="btn-icon-only"
-                            disabled={downloadingId === b.id || b.status !== 'COMPLETED' || b.verificationStatus === 'CORRUPT' || !canWrite}
+                            disabled={
+                              downloadingId === b.id ||
+                              b.status !== 'COMPLETED' ||
+                              b.verificationStatus === 'CORRUPT' ||
+                              !canWrite
+                            }
                             onClick={() => handleDownload(b.restaurantId, b.id)}
                             title={
                               !canWrite
                                 ? "Downloading a backup requires write access — it contains the restaurant's full data (staff PINs, customers, orders)."
                                 : b.verificationStatus === 'CORRUPT'
-                                ? "This snapshot's stored file is missing or damaged and cannot be downloaded — trigger a fresh snapshot instead."
-                                : downloadingId === b.id ? 'Securing…' : 'Download backup'
+                                  ? "This snapshot's stored file is missing or damaged and cannot be downloaded — trigger a fresh snapshot instead."
+                                  : downloadingId === b.id
+                                    ? 'Securing…'
+                                    : 'Download backup'
                             }
                             aria-label="Download backup"
                           >
@@ -569,14 +931,22 @@ export function BackupsPage() {
                             variant="ghost"
                             size="sm"
                             className="btn-icon-only"
-                            disabled={downloadingPdfId === b.id || b.status !== 'COMPLETED' || b.verificationStatus === 'CORRUPT' || !canWrite}
+                            disabled={
+                              !cloudSnapshot(b) ||
+                              downloadingPdfId === b.id ||
+                              b.status !== 'COMPLETED' ||
+                              b.verificationStatus === 'CORRUPT' ||
+                              !canWrite
+                            }
                             onClick={() => handleDownloadPdf(b.restaurantId, b.id)}
                             title={
                               !canWrite
                                 ? "Downloading a backup requires write access — it contains the restaurant's full data (staff PINs, customers, orders)."
                                 : b.verificationStatus === 'CORRUPT'
-                                ? "This snapshot's stored file is missing or damaged and cannot be rendered — trigger a fresh snapshot instead."
-                                : downloadingPdfId === b.id ? 'Generating PDF…' : 'Download as a readable PDF report'
+                                  ? "This snapshot's stored file is missing or damaged and cannot be rendered — trigger a fresh snapshot instead."
+                                  : downloadingPdfId === b.id
+                                    ? 'Generating PDF…'
+                                    : 'Download as a readable PDF report'
                             }
                             aria-label="Download as PDF"
                           >
@@ -590,9 +960,20 @@ export function BackupsPage() {
               </tbody>
             </table>
           </div>
-          {data && data.totalPages !== undefined && data.page !== undefined && data.pageSize !== undefined && data.total !== undefined && (
-            <Pager page={data.page} pageSize={data.pageSize} total={data.total} totalPages={data.totalPages} onPage={setPage} loading={loading} />
-          )}
+          {data &&
+            data.totalPages !== undefined &&
+            data.page !== undefined &&
+            data.pageSize !== undefined &&
+            data.total !== undefined && (
+              <Pager
+                page={data.page}
+                pageSize={data.pageSize}
+                total={data.total}
+                totalPages={data.totalPages}
+                onPage={setPage}
+                loading={loading}
+              />
+            )}
         </div>
       )}
 
@@ -604,13 +985,18 @@ export function BackupsPage() {
           onClose={() => setRestoreModalTarget(null)}
           footer={
             <>
-              <Button variant="ghost" onClick={() => setRestoreModalTarget(null)}>Close</Button>
+              <Button variant="ghost" onClick={() => setRestoreModalTarget(null)}>
+                Close
+              </Button>
               {restorePreviewJob?.previewSummary?.restorableInCloud && (
                 <Button
                   variant="accent"
                   disabled={!canWrite}
                   title={canWrite ? undefined : "You don't have permission to restore backups"}
-                  onClick={() => { setRestoreConfirmText(''); setRestoreConfirmOpen(true); }}
+                  onClick={() => {
+                    setRestoreConfirmText('');
+                    setRestoreConfirmOpen(true);
+                  }}
                 >
                   Restore…
                 </Button>
@@ -622,26 +1008,37 @@ export function BackupsPage() {
             {restorePreviewJob?.previewSummary?.restorableInCloud ? (
               <div className="banner" role="note">
                 <span>
-                  <strong>What restoring does:</strong> it first takes a fresh snapshot of the restaurant as it is now, then puts the
-                  menu/data records and orders listed below back into the cloud. The restaurant&apos;s terminals pick them up on their next sync.
-                  {' '}It does <strong>not</strong> touch: {(restorePreviewJob.previewSummary.notRestored as string[]).join(', ')}.
+                  <strong>{restorePreviewJob.previewSummary.scope === 'MENU' ? 'Menu only' : 'Operational restore'}</strong>
                   <br />
-                  <strong>Conflict handling:</strong> every record in this backup unconditionally overwrites whatever is there now —
-                  including any order or edit made after this backup was taken. This is a full rollback for the records it covers, not a merge.
+                  After a safety snapshot, matching records are updated and missing records inserted.
+                  {restorePreviewJob.previewSummary.scope === 'MENU'
+                    ? ' Only menu categories and items are included. Orders remain unchanged.'
+                    : ' Existing settled orders and protected records remain guarded.'}
+                  <br />
+                  Excluded: {(restorePreviewJob.previewSummary.notRestored as string[]).join(', ')}.
                   <br />
                   <strong>Target:</strong> {restorePreviewJob.previewSummary.targetEnvironment}
                 </span>
               </div>
             ) : restorePreviewJob ? (
               <div className="banner banner-error" role="note">
-                {(restorePreviewJob.previewSummary?.notRestored as string[] | undefined)?.[0] ?? 'This backup cannot be restored from the cloud.'}
+                {(restorePreviewJob.previewSummary?.notRestored as string[] | undefined)?.[0] ??
+                  'This backup cannot be restored from the cloud.'}
               </div>
             ) : null}
 
             {previewLoading ? (
               <div className="page-loading">Reading the backup…</div>
             ) : restorePreviewJob ? (
-              <div style={{ background: 'var(--jv-surface-subtle)', border: '1px solid var(--jv-border)', borderRadius: 8, padding: 12, fontSize: 13 }}>
+              <div
+                style={{
+                  background: 'var(--jv-surface-subtle)',
+                  border: '1px solid var(--jv-border)',
+                  borderRadius: 8,
+                  padding: 12,
+                  fontSize: 13
+                }}
+              >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ color: 'var(--jv-text-muted)' }}>Restaurant:</span>
                   <strong>{restoreModalTarget.restaurantName}</strong>
@@ -674,48 +1071,61 @@ export function BackupsPage() {
       {/* Restore confirmation: a separate, typed-confirmation step. Restoring unconditionally
           overwrites current data for every record type the backup covers, so a click alone is
           not enough — the operator must type the restaurant's name to proceed. */}
-      {restoreConfirmOpen && restoreModalTarget && (() => {
-        const requiredPhrase = restoreModalTarget.restaurantName.trim().toUpperCase();
-        const matched = restoreConfirmText.trim().toUpperCase() === requiredPhrase;
-        return (
-          <Modal
-            title="Confirm restore"
-            onClose={() => { setRestoreConfirmOpen(false); setRestoreConfirmText(''); }}
-            footer={
-              <>
-                <Button variant="ghost" disabled={restoring} onClick={() => { setRestoreConfirmOpen(false); setRestoreConfirmText(''); }}>
-                  Cancel
-                </Button>
-                <Button variant="danger" disabled={!matched || restoring} onClick={handleConfirmRestore}>
-                  {restoring ? 'Restoring…' : 'Restore this data'}
-                </Button>
-              </>
-            }
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="banner banner-error" role="alert">
-                This takes a fresh safety snapshot of <strong>{restoreModalTarget.restaurantName}</strong> as it is now, then
-                unconditionally overwrites its current menu/data records and orders with what is in this backup — including
-                anything changed after the backup was taken. Its terminals pick up the change on their next sync. This cannot
-                be undone from here; only the safety snapshot taken first can reverse it.
+      {restoreConfirmOpen &&
+        restoreModalTarget &&
+        (() => {
+          const requiredPhrase = restoreModalTarget.restaurantName.trim().toUpperCase();
+          const matched = restoreConfirmText.trim().toUpperCase() === requiredPhrase;
+          return (
+            <Modal
+              title="Confirm restore"
+              onClose={() => {
+                setRestoreConfirmOpen(false);
+                setRestoreConfirmText('');
+              }}
+              footer={
+                <>
+                  <Button
+                    variant="ghost"
+                    disabled={restoring}
+                    onClick={() => {
+                      setRestoreConfirmOpen(false);
+                      setRestoreConfirmText('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button variant="danger" disabled={!matched || restoring} onClick={handleConfirmRestore}>
+                    {restoring ? 'Restoring…' : 'Restore this data'}
+                  </Button>
+                </>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="banner banner-error" role="alert">
+                  A safety snapshot of <strong>{restoreModalTarget.restaurantName}</strong> will be taken first.
+                  {restorePreviewJob?.previewSummary?.scope === 'MENU'
+                    ? ' Only menu items and categories will be written. Orders are excluded.'
+                    : ' Eligible synced records and orders will be written. Protected records remain excluded.'}
+                  Matching records may overwrite newer edits. Terminals receive these changes on their next sync.
+                </div>
+                <div className="form-field">
+                  <label htmlFor="restore-confirm-input">
+                    Type <strong>{requiredPhrase}</strong> to confirm
+                  </label>
+                  <input
+                    id="restore-confirm-input"
+                    type="text"
+                    value={restoreConfirmText}
+                    onChange={(e) => setRestoreConfirmText(e.target.value)}
+                    placeholder={requiredPhrase}
+                    autoComplete="off"
+                  />
+                </div>
               </div>
-              <div className="form-field">
-                <label htmlFor="restore-confirm-input">
-                  Type <strong>{requiredPhrase}</strong> to confirm
-                </label>
-                <input
-                  id="restore-confirm-input"
-                  type="text"
-                  value={restoreConfirmText}
-                  onChange={(e) => setRestoreConfirmText(e.target.value)}
-                  placeholder={requiredPhrase}
-                  autoComplete="off"
-                />
-              </div>
-            </div>
-          </Modal>
-        );
-      })()}
+            </Modal>
+          );
+        })()}
 
       {/* Trigger Snapshot Modal */}
       {showTriggerModal && (
@@ -728,7 +1138,12 @@ export function BackupsPage() {
                 Cancel
               </Button>
               {/* Inside the form via the `form` attribute so Enter and the button both submit it. */}
-              <Button type="submit" form="trigger-snapshot-form" variant="accent" disabled={triggering || data?.stats.storageConfigured === false}>
+              <Button
+                type="submit"
+                form="trigger-snapshot-form"
+                variant="accent"
+                disabled={triggering || data?.stats.storageConfigured === false}
+              >
                 {triggering ? 'Creating Snapshot...' : 'Create Snapshot Now'}
               </Button>
             </>
@@ -742,15 +1157,18 @@ export function BackupsPage() {
                 <AlertTriangle className="w-4 h-4" style={{ flexShrink: 0 }} />
                 <span>
                   Backup storage is not configured on this server, so snapshots cannot be created yet. Set{' '}
-                  <code>BACKUP_LOCAL_DIR</code> (works out of the box) or the <code>BACKUP_S3_*</code> variables for an
-                  off-site bucket, then restart the API.
+                  <code>BACKUP_LOCAL_DIR</code> (works out of the box) or the <code>BACKUP_S3_*</code> variables for an off-site
+                  bucket, then restart the API.
                 </span>
               </div>
             ) : (
               <div className="signing-status-card signing-status-card-ready">
                 <Database className="w-4 h-4" style={{ flexShrink: 0 }} />
                 <span>
-                  {data?.stats.storageNote ?? (data?.stats.storageMode === 's3' ? 'Stored off-site in the configured bucket.' : "Stored on this server's own disk.")}
+                  {data?.stats.storageNote ??
+                    (data?.stats.storageMode === 's3'
+                      ? 'Stored off-site in the configured bucket.'
+                      : "Stored on this server's own disk.")}
                 </span>
               </div>
             )}
@@ -779,8 +1197,8 @@ export function BackupsPage() {
               <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
               <span>
                 This exports the restaurant's cloud-side data (restaurant, branches, staff, devices, subscriptions, synced
-                menu/orders) as a compressed snapshot, uploaded to backup storage and audited under your Super Admin
-                credentials. Passwords and device credentials are never included.
+                menu/orders) as a compressed snapshot, uploaded to backup storage and audited under your Super Admin credentials.
+                Passwords and device credentials are never included.
               </span>
             </div>
           </form>

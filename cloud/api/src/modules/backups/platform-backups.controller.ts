@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { PlatformUser } from '@prisma/client';
 import { BackupsService } from './backups.service';
@@ -32,15 +32,29 @@ export class PlatformBackupsController {
   }
 
   @Get(':backupId/download')
-  async download(@Param('id') restaurantId: string, @Param('backupId') backupId: string, @CurrentPlatformUser() actor: PlatformUser) {
+  async download(
+    @Param('id') restaurantId: string,
+    @Param('backupId') backupId: string,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
     assertCanDownloadBackups(actor);
-    const url = await this.backups.getDownloadUrl(restaurantId, backupId, `/api/v1/restaurants/${restaurantId}/backups/${backupId}/file`, { actorType: 'PLATFORM', actorId: actor.id });
+    const url = await this.backups.getDownloadUrl(
+      restaurantId,
+      backupId,
+      `/api/v1/restaurants/${restaurantId}/backups/${backupId}/file`,
+      { actorType: 'PLATFORM', actorId: actor.id }
+    );
     return { url };
   }
 
   /** The decrypted backup as a JSON download, for storage that cannot hand out a direct link. */
   @Get(':backupId/file')
-  async file(@Param('id') restaurantId: string, @Param('backupId') backupId: string, @Res() res: Response, @CurrentPlatformUser() actor: PlatformUser) {
+  async file(
+    @Param('id') restaurantId: string,
+    @Param('backupId') backupId: string,
+    @Res() res: Response,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
     assertCanDownloadBackups(actor);
     const { body, filename } = await this.backups.getFile(restaurantId, backupId, { actorType: 'PLATFORM', actorId: actor.id });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -50,7 +64,12 @@ export class PlatformBackupsController {
 
   /** A full, readable PDF of the same backup -- a human-readable archive copy alongside the JSON above. */
   @Get(':backupId/pdf')
-  async pdf(@Param('id') restaurantId: string, @Param('backupId') backupId: string, @Res() res: Response, @CurrentPlatformUser() actor: PlatformUser) {
+  async pdf(
+    @Param('id') restaurantId: string,
+    @Param('backupId') backupId: string,
+    @Res() res: Response,
+    @CurrentPlatformUser() actor: PlatformUser
+  ) {
     assertCanDownloadBackups(actor);
     const { buffer, filename } = await this.backups.getPdf(restaurantId, backupId, { actorType: 'PLATFORM', actorId: actor.id });
     res.setHeader('Content-Type', 'application/pdf');
@@ -76,33 +95,94 @@ export class PlatformBackupsFleetController {
     return this.backups.storageHealth();
   }
 
+  @Post('schedule/:id')
+  schedule(@Param('id') id: string, @Body('policy') policy: unknown, @CurrentPlatformUser() actor: PlatformUser) {
+    assertCanDownloadBackups(actor);
+    return this.backups.saveSchedule(id, policy, actor);
+  }
+
+  @Post('devices/:id/request')
+  request(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
+    assertCanDownloadBackups(actor);
+    return this.backups.requestBackup(id, actor);
+  }
+
+  @Get('health')
+  health() {
+    return this.backups.health();
+  }
+
+  // Existing clients expect the ZIP directly. New clients poll for progress.
+  @Get('export-all/pdf')
+  async legacyZip(@CurrentPlatformUser() actor: PlatformUser, @Res() res: Response) {
+    assertCanDownloadBackups(actor);
+    const { id } = await this.backups.startExport(actor.id, undefined, true);
+    this.zip(id, actor, res);
+  }
+
+  @Post('exports')
+  start(@CurrentPlatformUser() actor: PlatformUser, @Body('retry') retry?: string) {
+    assertCanDownloadBackups(actor);
+    return this.backups.startExport(actor.id, retry);
+  }
+
+  @Get('exports/:id')
+  status(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
+    assertCanDownloadBackups(actor);
+    const { state, total, lines, expiresAt } = this.backups.exportStatus(id, actor.id);
+    return { state, total, processed: lines.length, issues: lines.filter((l) => l.status !== 'Included'), expiresAt };
+  }
+
+  @Get('exports/:id/file')
+  zip(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser, @Res() res: Response) {
+    assertCanDownloadBackups(actor);
+    const job = this.backups.exportStatus(id, actor.id);
+    if (job.state !== 'Ready') throw new ConflictException('Export unavailable');
+    res.setHeader('Cache-Control', 'no-store');
+    res.download(job.path, 'jamanvaar-backups-' + id + '.zip');
+  }
+
+  @Get('compare/:first/:second')
+  compare(@Param('first') first: string, @Param('second') second: string, @CurrentPlatformUser() actor: PlatformUser) {
+    assertCanDownloadBackups(actor);
+    return this.backups.compare(first, second);
+  }
+
+  @Get(':id/report/:format')
+  async report(
+    @Param('id') id: string,
+    @Param('format') format: string,
+    @CurrentPlatformUser() actor: PlatformUser,
+    @Res() res: Response
+  ) {
+    assertCanDownloadBackups(actor);
+    const bytes = await this.backups.report(id, format, actor.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.attachment('snapshot-' + id + (format === 'csv' ? '.csv' : '.json.gz.enc')).send(bytes);
+  }
+
   @Post(':restaurantId/trigger')
   trigger(@Param('restaurantId') restaurantId: string) {
     return this.backups.triggerForRestaurant(restaurantId);
   }
 
   @Post(':backupId/verify')
-  verify(
-    @Param('backupId') backupId: string,
-    @CurrentPlatformUser() actor: PlatformUser
-  ) {
+  verify(@Param('backupId') backupId: string, @CurrentPlatformUser() actor: PlatformUser) {
     return this.backups.verifyBackup(backupId, actor);
   }
 
   @Post(':backupId/preview-restore')
   previewRestore(
     @Param('backupId') backupId: string,
+    @Body('scope') scope: unknown,
     @Body('targetType') targetType: 'STAGING_PREVIEW' | 'PRODUCTION_RESTORE',
     @CurrentPlatformUser() actor: PlatformUser
   ) {
-    return this.backups.previewRestore(backupId, targetType || 'STAGING_PREVIEW', actor);
+    return this.backups.previewRestore(backupId, targetType || 'STAGING_PREVIEW', actor, scope);
   }
 
   @Post(':backupId/test-restore')
-  testRestore(
-    @Param('backupId') backupId: string,
-    @CurrentPlatformUser() actor: PlatformUser
-  ) {
+  testRestore(@Param('backupId') backupId: string, @CurrentPlatformUser() actor: PlatformUser) {
     return this.backups.testRestore(backupId, actor);
   }
 

@@ -705,6 +705,7 @@ export function fetchCloudAccount(): Promise<CloudTenantAccount> {
 }
 
 export interface CloudBackupSummary {
+  sourceKind?:string;cadence?:string;verificationStatus?:string;device?:{type:string}|null;
   id: string;
   method: 'MANUAL' | 'AUTOMATIC';
   status: 'COMPLETED' | 'FAILED';
@@ -713,11 +714,11 @@ export interface CloudBackupSummary {
 }
 
 /** Uploads a real off-device backup — requires cloud login (a real subscription-backed restaurant), unlike the always-available local JSON export. */
-export async function uploadCloudBackup(data: unknown): Promise<CloudBackupSummary> {
+export async function uploadCloudBackup(data: unknown,checkpoint=false): Promise<CloudBackupSummary> {
   if (!isCloudLoggedIn()) {
     throw new CloudApiError('Log in to JAMANVAAR Cloud above to enable real off-device backup', 401);
   }
-  return request<CloudBackupSummary>('/api/v1/tenant/me/backups', { method: 'POST', body: { data } });
+  return request<CloudBackupSummary>('/api/v1/tenant/me/backups', { method: 'POST', body: { data,checkpoint } });
 }
 
 export async function fetchCloudBackups(): Promise<CloudBackupSummary[]> {
@@ -1033,7 +1034,7 @@ async function adminScopeHeaders(path:string, method: string = 'GET'):Promise<Re
   if(expired&&(await refreshAccessToken())!=='ok')throw new CloudApiError('Sign in to manage this branch',401);
   return {...(branch&&(branch!=='all'||restaurantQrScope)?{'x-admin-branch':branch}:{}),'x-owner-authorization':accessToken!};
 }
-async function deviceFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export async function deviceFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getStoredDeviceToken();
   if (!token) return Promise.reject(new CloudApiError('Device not activated', 401));
   return DeviceGate.gatedFetch(`${API_BASE}${path}`, {

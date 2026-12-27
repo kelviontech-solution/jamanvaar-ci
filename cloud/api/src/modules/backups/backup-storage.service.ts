@@ -153,7 +153,7 @@ export class BackupStorageService {
     return Buffer.concat([decipher.update(body), decipher.final()]);
   }
 
-  private isEncrypted(stored: Buffer): boolean {
+  isEncrypted(stored: Buffer): boolean {
     return stored.length > MAGIC.length && stored.subarray(0, MAGIC.length).equals(MAGIC);
   }
 

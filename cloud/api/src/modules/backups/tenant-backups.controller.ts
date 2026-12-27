@@ -25,10 +25,10 @@ export class TenantBackupsController {
   constructor(private readonly backups: BackupsService) {}
 
   @Post()
-  create(@Body() body: { data?: unknown }, @CurrentTenantUser() user: User) {
+  create(@Body() body: { data?: unknown;checkpoint?:boolean }, @CurrentTenantUser() user: User) {
     assertOwner(user);
     if (body.data === undefined) throw new BadRequestException('Missing "data" field');
-    return this.backups.createFromTenant(user, body.data);
+    return this.backups.createFromTenant(user, body.data,body.checkpoint===true);
   }
 
   @Get()
