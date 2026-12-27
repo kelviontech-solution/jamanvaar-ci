@@ -23,6 +23,7 @@ export const KdsActivationScreen: React.FC<{
   <JAMANVAARStartup appName="Kitchen Display (KDS)" appType="KDS" subtitle="Kitchen Production & Expediter System">
     <JamanvaarAuthLayout
       appIdentity="KDS"
+      focused
       appTitle="Kitchen Display System"
       appSubtitle="Set up this kitchen screen"
       isLocalCoreUnauthorized={kdsDb.isLocalCoreUnauthorized()}

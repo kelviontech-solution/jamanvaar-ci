@@ -1,3 +1,4 @@
+import { useSeesMoney } from './components/common/useSeesMoney';
 import { startTerminalIdleLock } from '@jamanvaar/business';
 import React, { useEffect, useState } from 'react';
 import { activatePosDevice, isPosDeviceConnected, CloudApiError } from './cloud/cloudClient';
@@ -72,6 +73,7 @@ export const App: React.FC = () => {
     }
   };
 
+  const seesMoney = useSeesMoney();
   const {
     isAuthenticated,
     authStatus,
@@ -286,8 +288,8 @@ export const App: React.FC = () => {
         <div className="hidden xl:flex min-h-0"><PosSidebar /></div>
 
         {/* Dynamic Center Stage */}
-        <main className={`flex-1 overflow-hidden relative min-w-0 ${showBillingCatalog ? 'flex' : 'grid grid-rows-[auto_minmax(0,1fr)]'} ${activeTab === 'MENU' ? '' : 'rounded-2xl border border-jaman-border bg-white'}`}>
-          {!showBillingCatalog && <div className="shrink-0 p-2 border-b border-jaman-border bg-white"><PosOperationalShortcuts /></div>}
+        <main className={`flex-1 overflow-hidden relative min-w-0 ${activeTab === 'MENU' ? 'flex' : 'grid grid-rows-[auto_minmax(0,1fr)]'} ${activeTab === 'MENU' ? '' : 'rounded-2xl border border-jaman-border bg-white'}`}>
+          {!showBillingCatalog && activeTab !== 'MENU' && <div className="shrink-0 p-2 border-b border-jaman-border bg-white"><PosOperationalShortcuts /></div>}
           {activeTab === 'MENU' && (
             // Dine-in starts with the table: a full-width picker until a table is chosen (or the order
             // type is switched, or dishes are already in the cart from a recalled/held order).
@@ -304,8 +306,8 @@ export const App: React.FC = () => {
           {activeTab === 'KOT' && <PosKotView />}
           {activeTab === 'CUSTOMERS' && <PosCustomersView />}
           {activeTab === 'SHIFTS' && <PosShiftAndCashView />}
-          {activeTab === 'DAYS' && <PosDayHistoryView />}
-          {activeTab === 'REPORTS' && <PosReportsView />}
+          {activeTab === 'DAYS' && (seesMoney ? <PosDayHistoryView /> : <p className="p-6 text-sm text-slate-600">Only a manager or owner can see this page.</p>)}
+          {activeTab === 'REPORTS' && (seesMoney ? <PosReportsView /> : <p className="p-6 text-sm text-slate-600">Only a manager or owner can see this page.</p>)}
           {activeTab === 'INVENTORY' && <PosInventoryView />}
           {activeTab === 'TRAINING' && <PosTrainingView />}
           {activeTab === 'SETTINGS' && <PosSettingsView />}

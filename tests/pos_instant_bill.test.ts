@@ -72,6 +72,15 @@ describe('JAMANVAAR POS — ⚡ Instant Bill / Fast-Track Counter Billing Mode',
     expect(settled?.customerName).not.toBe('Walk-in Guest');
   });
 
+  it('goes back to "Select a table" once the bill is paid', async () => {
+    usePosStore.setState({ orderType: 'TAKEAWAY', selectedTable: null });
+    usePosStore.getState().addItemToCart(db.menuItems[0], [], '', 1);
+    await usePosStore.getState().executeInstantBill('CASH');
+    expect(usePosStore.getState().orderType).toBe('DINE_IN');
+    expect(usePosStore.getState().selectedTable).toBeNull();
+    expect(usePosStore.getState().cart.items).toHaveLength(0);
+  });
+
   it('5. keeps a type the cashier chose on purpose', async () => {
     usePosStore.setState({ orderType: 'DELIVERY', selectedTable: null });
     usePosStore.getState().addItemToCart(db.menuItems[0], [], '', 1);

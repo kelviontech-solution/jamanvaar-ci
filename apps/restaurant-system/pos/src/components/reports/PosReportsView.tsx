@@ -157,8 +157,8 @@ Dispatched to ${printer.name}
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-hidden select-none space-y-4">
       {/* Top Header Bar & Action Buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between xl:justify-end gap-3 shrink-0">
+        <div className="xl:sr-only">
           <h1 className="text-xl sm:text-2xl font-extrabold text-jaman-navy flex items-center gap-2">
             <BarChart3 className="w-6 h-6 text-jaman-saffronText" />
             <span>POS Operational Reports</span>

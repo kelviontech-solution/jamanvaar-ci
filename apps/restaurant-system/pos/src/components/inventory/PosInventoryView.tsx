@@ -181,7 +181,7 @@ export const PosInventoryView: React.FC = () => {
 
       {/* Header & 4 Compact Summary Cards */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0 bg-white border border-jaman-border p-3.5 rounded-2xl shadow-2xs">
-        <div>
+        <div className="xl:sr-only">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center">
               <Package className="w-4 h-4 text-jaman-saffronText" />

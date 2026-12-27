@@ -546,6 +546,26 @@ export class OrderRepository {
     return `${tag}${highest + 1}`;
   }
 
+  /**
+   * The guest gave their number after the bill was already settled (Instant Bill has no customer step).
+   * A bill that already names a customer is left alone, so points and credit never move between people.
+   */
+  public static attachCustomerToBill(id: string, phone: string, name?: string): Order | null {
+    return db.transaction(() => {
+      const order = db.orders.find((o) => o.id === id);
+      if (!order || order.customerPhone) return null;
+      const account = CustomerRepository.getOrCreateAccount(phone, name);
+      const updated = this.updateOrder(id, { customerPhone: account.phone, customerName: account.name });
+      if (!updated) return null;
+      if (!updated.serverQrLoyalty && updated.paymentStatus === 'SUCCESS' && updated.loyaltyPointsEarned === undefined) {
+        updated.loyaltyPointsEarned = CustomerRepository.earnPointsForOrder(account.phone, updated.totalAmount, updated.id);
+        db.notify();
+      }
+      postToLocalService(`/api/orders`, 'POST', updated);
+      return updated;
+    });
+  }
+
   public static updateOrder(id: string, updates: Partial<Order>): Order | null {
     const idx = db.orders.findIndex((o) => o.id === id);
     if (idx === -1) return null;

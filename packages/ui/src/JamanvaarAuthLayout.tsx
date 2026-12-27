@@ -75,6 +75,8 @@ export interface JamanvaarAuthLayoutProps {
    * white card floating on a dark canvas would defeat the point.
    */
   theme?: 'light' | 'dark';
+  /** A working screen's setup page: just the sign-in card, no product presentation beside it. */
+  focused?: boolean;
   children: React.ReactNode;
   footerNote?: string;
   className?: string;
@@ -218,6 +220,7 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
   capabilities,
   heroImages = DEFAULT_HERO_IMAGES,
   theme = 'light',
+  focused = false,
   children,
   footerNote = 'Role-Based Security • Instant Offline Boot • Role-based access',
   className = ''
@@ -340,11 +343,11 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
       {/* Top Status Header */}
       <header className="w-full max-w-7xl mx-auto flex items-center justify-between pt-1 pb-4 shrink-0">
         {/* Left Mobile Brand (visible on small viewports) */}
-        <div className="flex lg:hidden items-center gap-2">
+        <div className={`flex ${focused ? '' : 'lg:hidden'} items-center gap-2`}>
           <JamanvaarLogo variant={dark ? 'light' : 'horizontal'} size="sm" imgStyle={{ height: '40px', width: 'auto' }} />
         </div>
 
-        <div className="hidden lg:block">
+        <div className={focused ? 'hidden' : 'hidden lg:block'}>
           {/* Subtle placeholder to balance header */}
         </div>
 
@@ -421,9 +424,9 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
       </header>
 
       {/* Main Split Authentication Layout */}
-      <main className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 my-auto items-center py-2 sm:py-4">
+      <main className={focused ? 'w-full max-w-md mx-auto my-auto py-2' : 'w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 my-auto items-center py-2 sm:py-4'}>
         {/* LEFT COLUMN: BRAND & RESTAURANT PRESENTATION */}
-        <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center items-center lg:items-start space-y-5 sm:space-y-6 text-center lg:text-left pr-0 lg:pr-4">
+        {!focused && <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center items-center lg:items-start space-y-5 sm:space-y-6 text-center lg:text-left pr-0 lg:pr-4">
           {/* Official JAMANVAAR by KELVIONTECH Brand Logo — Prominent & Balanced */}
           <div className="hidden lg:flex w-full justify-center lg:justify-start pb-1">
             <JamanvaarLogo
@@ -485,10 +488,10 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
               </div>
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* RIGHT COLUMN: AUTHENTICATION CARD */}
-        <div className="order-1 lg:order-2 lg:col-span-6 w-full max-w-md mx-auto lg:max-w-none">
+        <div className={focused ? 'w-full' : 'order-1 lg:order-2 lg:col-span-6 w-full max-w-md mx-auto lg:max-w-none'}>
           <div
             className={`rounded-2xl p-6 sm:p-8 lg:p-9 relative overflow-hidden ${
               dark ? 'bg-[#0F2940] border border-white/10 shadow-xl shadow-black/30' : 'bg-white border border-[#EBE6DD] shadow-xl shadow-slate-200/60'
@@ -540,7 +543,7 @@ export const JamanvaarAuthLayout: React.FC<JamanvaarAuthLayoutProps> = ({
           </div>
 
           {/* Below-Card Assurance Badges */}
-          <div className={`mt-3.5 flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-[11px] font-bold ${dark ? 'text-[#8CA0B3]' : 'text-slate-600'}`}>
+          <div className={`${focused ? 'hidden' : 'flex'} mt-3.5 flex-wrap items-center justify-center gap-3 sm:gap-4 text-[11px] font-bold ${dark ? 'text-[#8CA0B3]' : 'text-slate-600'}`}>
             <div className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#E66817]" />
               <span>Role-Based Security</span>

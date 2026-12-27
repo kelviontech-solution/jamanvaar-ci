@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useEffect, useState, useMemo } from 'react';
 import { createRefund, CloudApiError } from '../../cloud/cloudClient';
@@ -14,6 +15,7 @@ import { Receipt, Search, Printer, RotateCcw, Ban, Calendar, Download, FileSprea
 type TimePeriod = 'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL' | 'CUSTOM';
 
 export const PosBillsView: React.FC = () => {
+  const seesMoney = useSeesMoney();
   const [dataRevision, setDataRevision] = useState(0);
   useEffect(() => db.subscribe(() => setDataRevision(revision => revision + 1)), []);
   const {
@@ -497,8 +499,8 @@ export const PosBillsView: React.FC = () => {
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-hidden select-none space-y-4">
       
       {/* 1. Page Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between xl:justify-end gap-3 shrink-0">
+        <div className="xl:sr-only">
           <div className="flex items-center gap-2">
             <Receipt className="w-6 h-6 text-jaman-saffronText" />
             <h1 className="text-xl sm:text-2xl font-black text-jaman-navy">Bills & Invoices</h1>
@@ -516,6 +518,7 @@ export const PosBillsView: React.FC = () => {
             </span>
           )}
 
+{seesMoney && (<>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -533,6 +536,7 @@ export const PosBillsView: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             <span>Download PDF</span>
           </button>
+</>)}
         </div>
       </div>
 
@@ -609,7 +613,8 @@ export const PosBillsView: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
+        {seesMoney && (
+<div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
             Total Sales
           </span>
@@ -620,8 +625,10 @@ export const PosBillsView: React.FC = () => {
             Net billed revenue
           </span>
         </div>
+)}
 
-        <div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
+        {seesMoney && (
+<div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
             Cash Collection
           </span>
@@ -632,8 +639,10 @@ export const PosBillsView: React.FC = () => {
             Physical drawer cash
           </span>
         </div>
+)}
 
-        <div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
+        {seesMoney && (
+<div className="p-3.5 bg-white rounded-2xl border border-jaman-border shadow-2xs">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
             UPI + Card POS
           </span>
@@ -644,6 +653,7 @@ export const PosBillsView: React.FC = () => {
             Digital settlements
           </span>
         </div>
+)}
       </div>
 
       {/* 4. Time Period Overview Navigation Cards (when in ALL or Overview mode) */}
@@ -659,7 +669,7 @@ export const PosBillsView: React.FC = () => {
               <ArrowRight className="w-3.5 h-3.5 text-jaman-saffronText group-hover:translate-x-1 transition-transform" />
             </div>
             <strong className="text-base font-black text-jaman-navy block mt-1">
-              {formatINR(periodOverview.today.sales)}
+              {seesMoney && formatINR(periodOverview.today.sales)}
             </strong>
             <span className="text-[11px] text-slate-500">{periodOverview.today.count} Bills</span>
           </button>
@@ -674,7 +684,7 @@ export const PosBillsView: React.FC = () => {
               <ArrowRight className="w-3.5 h-3.5 text-jaman-saffronText group-hover:translate-x-1 transition-transform" />
             </div>
             <strong className="text-base font-black text-jaman-navy block mt-1">
-              {formatINR(periodOverview.yesterday.sales)}
+              {seesMoney && formatINR(periodOverview.yesterday.sales)}
             </strong>
             <span className="text-[11px] text-slate-500">{periodOverview.yesterday.count} Bills</span>
           </button>
@@ -689,7 +699,7 @@ export const PosBillsView: React.FC = () => {
               <ArrowRight className="w-3.5 h-3.5 text-jaman-saffronText group-hover:translate-x-1 transition-transform" />
             </div>
             <strong className="text-base font-black text-jaman-navy block mt-1">
-              {formatINR(periodOverview.week.sales)}
+              {seesMoney && formatINR(periodOverview.week.sales)}
             </strong>
             <span className="text-[11px] text-slate-500">{periodOverview.week.count} Bills</span>
           </button>
@@ -704,7 +714,7 @@ export const PosBillsView: React.FC = () => {
               <ArrowRight className="w-3.5 h-3.5 text-jaman-saffronText group-hover:translate-x-1 transition-transform" />
             </div>
             <strong className="text-base font-black text-jaman-navy block mt-1">
-              {formatINR(periodOverview.month.sales)}
+              {seesMoney && formatINR(periodOverview.month.sales)}
             </strong>
             <span className="text-[11px] text-slate-500">{periodOverview.month.count} Bills</span>
           </button>
@@ -736,7 +746,7 @@ export const PosBillsView: React.FC = () => {
                   : 'bg-white border border-jaman-border text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <span>{d.label}</span> • <span className="font-mono">{formatINR(d.sales)}</span> ({d.count})
+              <span>{d.label}</span>{seesMoney && <> • <span className="font-mono">{formatINR(d.sales)}</span></>} ({d.count})
             </button>
           ))}
         </div>
@@ -877,7 +887,7 @@ export const PosBillsView: React.FC = () => {
 
                   <div className="flex items-center gap-3">
                     <strong className="font-mono font-black text-xs text-jaman-navy">
-                      {formatINR(group.totalAmount)}
+                      {seesMoney && formatINR(group.totalAmount)}
                     </strong>
                     {isCollapsed ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronUp className="w-4 h-4 text-slate-500" />}
                   </div>

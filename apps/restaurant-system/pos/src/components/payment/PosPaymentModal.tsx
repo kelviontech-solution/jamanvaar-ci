@@ -2,13 +2,13 @@ import { cashierSettings } from '../../cashierSpeed';
 import { PosLoyaltyRewards } from '../customers/PosLoyaltyRewards';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
-import { PaymentMethod, PaymentSplit } from '@jamanvaar/types';
-import { AuditRepository, CustomerCreditRepository, OrderRepository, ShiftRepository, db, hasKitchenWorkPending } from '@jamanvaar/database';
+import { CustomerAccount, PaymentMethod, PaymentSplit } from '@jamanvaar/types';
+import { AuditRepository, CustomerCreditRepository, CustomerRepository, OrderRepository, ShiftRepository, db, hasKitchenWorkPending } from '@jamanvaar/database';
 import { formatINR, generateUUID } from '@jamanvaar/utils';
 import { sound, useDialogFocus, useConfirm } from '@jamanvaar/ui';
 import { useStaffLanguage } from '@jamanvaar/ui';
 import { PosSplitByGuestModal, type GuestSplitPlan } from './PosSplitByGuestModal';
-import { X, Banknote, QrCode, CreditCard, Wallet, Building2, CheckCircle2, AlertCircle, Trash2, Edit2, Check, Sparkles, Split, Tag } from 'lucide-react';
+import { X, Banknote, QrCode, CreditCard, Wallet, Building2, AlertCircle, Trash2, Check, Split, Tag, Search, Users } from 'lucide-react';
 
 type PaymentChannel = 'CASH' | 'UPI' | 'CARD' | 'WALLET' | 'HOUSE_ACCOUNT';
 
@@ -59,6 +59,7 @@ const CHANNELS: ChannelConfig[] = [
 ];
 
 export const PosPaymentModal: React.FC = () => {
+  const { t: tr } = useStaffLanguage();
   const {t:staffText} = useStaffLanguage();
   const enabledChannels = CHANNELS.filter(ch => cashierSettings().paymentMethods.includes(ch.id));
   const {
@@ -71,6 +72,7 @@ export const PosPaymentModal: React.FC = () => {
     checkConcurrentEdit,
     loadOrderForSettlement,
     selectedCustomer,
+    setSelectedCustomer,
     isDiscountModalOpen,
     setIsDiscountModalOpen,
     removeDiscount,
@@ -127,6 +129,9 @@ export const PosPaymentModal: React.FC = () => {
   // second time before React commits the isProcessing state update, which
   // would otherwise settle the same bill twice.
   const settlingRef = useRef(false);
+  // House Account: the customer is picked (or added) right here.
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [newCustomerName, setNewCustomerName] = useState('');
   const closePayment = () => { if (!settlingRef.current) setIsPaymentOpen(false); };
   const { cardRef } = useDialogFocus<HTMLDivElement>(isPaymentOpen, closePayment);
 
@@ -145,6 +150,8 @@ export const PosPaymentModal: React.FC = () => {
       setGuestPlan(null);
       setIsGuestSplitOpen(false);
       setActiveChannel(enabledChannels[0]?.id ?? 'CASH');
+      setCustomerQuery('');
+      setNewCustomerName('');
     }
   }, [isPaymentOpen]);
 
@@ -412,10 +419,10 @@ export const PosPaymentModal: React.FC = () => {
     // right before money is collected is the whole point of this check.
     const conflict = checkConcurrentEdit();
     if (!conflict.ok) {
-      await notify({ title: 'Bill changed elsewhere', message: conflict.reason, confirmLabel: 'Refresh now' });
+      await notify({ title: tr('Bill changed elsewhere'), message: conflict.reason, confirmLabel: tr('Refresh now') });
       if (cartOrderBaseline) {
         const result = loadOrderForSettlement(cartOrderBaseline.orderId);
-        if (!result.ok) await notify({ title: 'Could not refresh', message: result.reason });
+        if (!result.ok) await notify({ title: tr('Could not refresh'), message: result.reason });
       }
       return;
     }
@@ -465,7 +472,7 @@ export const PosPaymentModal: React.FC = () => {
     if (activeEntries.some(([channel]) => !enabledChannels.some(ch => ch.id === channel))) { setErrorMessage('A selected payment method is disabled. Choose an enabled method.'); return; }
     const usesHouseAccount = activeEntries.some(([channel]) => channel === 'HOUSE_ACCOUNT');
     if (usesHouseAccount && !selectedCustomer) {
-      setErrorMessage('House Account requires a customer to be attached first — use "Attach Customer" on the cart.');
+      setErrorMessage('House Account requires a customer — choose one from the list first.');
       return;
     }
     if (usesHouseAccount && selectedCustomer) {
@@ -562,762 +569,352 @@ export const PosPaymentModal: React.FC = () => {
   const savedOrderId = runningOrderId || selectedTable?.currentOrderId || null;
   const savedOrder = savedOrderId ? OrderRepository.getOrderById(savedOrderId) : undefined;
 
+  const houseAccountOpen = !isSplitMode && activeChannel === 'HOUSE_ACCOUNT';
+  const query = customerQuery.trim().toLowerCase();
+  const matchingCustomers = houseAccountOpen
+    ? db.customerAccounts.filter((c) => !query || c.phone.includes(query) || (c.name || '').toLowerCase().includes(query)).slice(0, 50)
+    : [];
+  const credit = houseAccountOpen && selectedCustomer ? CustomerCreditRepository.getBalance(selectedCustomer.phone) : null;
+  const chooseCustomer = (customer: CustomerAccount | null) => { setSelectedCustomer(customer); setCustomerQuery(''); setNewCustomerName(''); setErrorMessage(''); };
+  // Same record the cart's "Attach Customer" creates: the typed mobile number plus a name.
+  const canAddCustomer = /^\+?[\d\s-]{10,}$/.test(customerQuery.trim()) && !!newCustomerName.trim();
+  const addCustomer = () => { if (canAddCustomer) chooseCustomer(CustomerRepository.getOrCreate(customerQuery.trim(), newCustomerName.trim())); };
+
+  const channelLabel = (id: PaymentChannel) => tr(CHANNELS.find((c) => c.id === id)?.label ?? '');
+  const methodRow = (active: boolean) =>
+    `group relative w-full min-h-12 shrink-0 flex items-center gap-3 px-3 py-2 rounded-lg text-left text-sm font-semibold cursor-pointer transition-colors ${
+      active ? 'bg-jaman-navy text-white' : 'text-slate-700 hover:bg-white hover:text-jaman-navy'
+    }`;
+  const amountInput = 'w-full h-14 rounded-lg border border-jaman-border bg-white pl-9 pr-3 text-2xl font-bold tabular-nums text-jaman-navy focus:border-jaman-saffron focus:outline-none';
+  const smallInput = 'h-10 w-32 rounded-lg border border-jaman-border bg-white px-3 text-right text-sm font-bold tabular-nums text-jaman-navy focus:border-jaman-saffron focus:outline-none';
+  const chip = (on: boolean) => `h-10 px-3.5 rounded-lg border text-sm font-semibold tabular-nums transition-colors ${on ? 'border-jaman-navy bg-jaman-navy text-white' : 'border-jaman-border bg-white text-slate-700 hover:border-slate-400'}`;
+  const confirmBtn = (done: boolean) => `h-11 px-4 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${done ? 'border border-emerald-600 bg-emerald-50 text-emerald-800' : 'bg-jaman-navy text-white hover:bg-slate-800'}`;
+  const heading = 'text-sm font-bold text-jaman-navy';
+
+  const confirmationRow = (kind: 'UPI' | 'CARD', amount: number) => {
+    const isUpi = kind === 'UPI';
+    const done = isUpi ? upiConfirmed : cardConfirmed;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-jaman-border p-3">
+        <div className="flex items-center gap-3">
+          {isUpi ? <QrCode className="w-5 h-5 text-slate-500" aria-hidden="true" /> : <CreditCard className="w-5 h-5 text-slate-500" aria-hidden="true" />}
+          <div>
+            <p className="text-sm font-semibold text-jaman-navy">{isUpi ? tr('UPI / Bharat QR Payment') : tr('EDC Swipe Terminal')}</p>
+            <p className="text-xs text-slate-500 tabular-nums">{tr('Amount:')} {formatINR(amount)}</p>
+          </div>
+        </div>
+        <button type="button" onClick={() => (isUpi ? setUpiConfirmed(true) : setCardConfirmed(true))} className={confirmBtn(done)}>
+          {done && <Check className="w-4 h-4" aria-hidden="true" />}
+          {isUpi ? staffText(done ? 'Cashier-confirmed UPI' : 'Confirm UPI received') : done ? tr('Card Approved') : tr('Mark Card Paid')}
+        </button>
+      </div>
+    );
+  };
+
+  const splitAmount = (channel: PaymentChannel, onChange: (value: string) => void) => (
+    <div className="relative">
+      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-500">₹</span>
+      <input type="number" value={allocations[channel] || ''} onChange={(e) => onChange(e.target.value)} aria-label={`${channel} amount`} placeholder="0.00" className={amountInput} />
+    </div>
+  );
+
   return (
     <>
     <PosSplitByGuestModal isOpen={isGuestSplitOpen} onClose={() => setIsGuestSplitOpen(false)} lines={guestSplitLines} bill={guestSplitBill} onApply={applyGuestPlan} />
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in duration-150 font-sans">
-      <div ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Payment and settlement" data-jv-dialog className="bg-white border border-jaman-border rounded-3xl max-w-4xl w-full max-h-[94dvh] flex flex-col shadow-2xl overflow-hidden">
-        
-        {/* TOP HEADER: Clean, Large, Prominent */}
-        <div className="bg-jaman-cream border-b border-jaman-border p-4 sm:p-5 flex flex-wrap gap-3 items-center justify-between shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-black text-jaman-saffronText uppercase tracking-wider bg-[#FFF4ED] px-2 py-0.5 rounded border border-[#FDBA74]">
-                {staffText('Payment & Settlement')}
-              </span>
-              <span className="text-xs text-slate-500 font-mono font-bold uppercase">
-                {savedOrder ? `Order ${savedOrder.orderNumber} · Token #${savedOrder.tokenNumber}` : 'New Order — Not Yet Saved'}
-              </span>
-            </div>
-            <div className="flex items-baseline gap-3 mt-1">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">{collectedPaise ? "Remaining balance:" : "Total Payable:"}</span>
-              <h2 className="text-2xl sm:text-3xl font-black text-jaman-navy font-mono leading-tight">
-                {formatINR(totalPayable)}
-              </h2>
-              {collectedPaise > 0 && <span className="text-xs text-emerald-700">Already collected: {formatINR(collectedPaise / 100)}</span>}
-              <button
-                type="button"
-                disabled={isProcessing || collectedPaise > 0}
-                onClick={() => setIsDiscountModalOpen(true)}
-                className={`px-2.5 py-1 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
-                  cart.discountAmount > 0
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-2xs'
-                    : 'bg-[#FFF4ED] border-[#FDBA74] text-jaman-saffronText hover:bg-[#FFE8D6]'
-                }`}
-              >
-                <Tag className="w-3.5 h-3.5" />
-                <span>{cart.discountAmount > 0 ? `Discount: -${formatINR(cart.discountAmount)}` : '+ Apply Discount'}</span>
-              </button>
-            </div>
-            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-              <span>{selectedTable ? `Table #${selectedTable.tableNumber}` : 'Counter Takeaway'}</span>
-              <span>•</span>
-              <span>{itemsCount} items</span>
-              {cart.discountAmount > 0 && (
-                <>
-                  <span>•</span>
-                  <span className="text-slate-500 line-through font-mono">Gross: {formatINR(cart.subtotal)}</span>
-                </>
-              )}
-              {selectedCustomer && (
-                <>
-                  <span>•</span>
-                  <span className="font-semibold text-slate-700">Guest: {selectedCustomer.name}</span>
-                </>
-              )}
-            </div>
-          </div>
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 sm:p-4 select-none font-sans">
+      <div ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={tr('Payment and settlement')} data-jv-dialog className="bg-white rounded-xl w-full max-w-5xl h-[min(660px,96dvh)] flex flex-col shadow-2xl overflow-hidden text-jaman-navy focus:outline-none">
 
-          {/* POS audit Phase 4 #2: scoped to cash specifically -- a pure UPI/card bill has no reason
-              to tell a cashier to go open a cash drawer shift. */}
-          {cashPortion > 0 && !ShiftRepository.getActiveShift() && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm"><p>Open a shift before collecting cash. Your current order will stay saved in the cart.</p><button type="button" className="min-h-11 font-bold underline" onClick={() => {setIsPaymentOpen(false); setActiveTab('SHIFTS');}}>Open Shift & Cash</button></div>}
-          {/* Allocation Status Pill */}
-          <div className="flex items-center gap-3">
-            <div
-              className={`px-4 py-2 rounded-2xl border text-xs font-black flex items-center gap-2 transition-all ${
-                isFullyAllocated
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 shadow-xs'
-                  : isOverAllocated
-                  ? 'bg-rose-50 border-rose-300 text-rose-900'
-                  : 'bg-amber-50 border-amber-300 text-amber-900'
-              }`}
-            >
-              {isFullyAllocated ? (
+        <header className="shrink-0 h-16 px-5 flex items-center justify-between gap-4 bg-jaman-navy text-white">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold leading-tight">{staffText('Payment')}</h2>
+            <p className="text-xs text-slate-300 truncate">
+              {savedOrder ? `${tr('Order')} ${savedOrder.orderNumber} · ${tr('Token')} #${savedOrder.tokenNumber}` : tr('New Order — Not Yet Saved')}
+              {' · '}{selectedTable ? `${tr('Table')} ${selectedTable.tableNumber}` : tr('Counter Takeaway')}
+              {' · '}{itemsCount} {tr('items')}
+              {selectedCustomer ? ` · ${selectedCustomer.name || selectedCustomer.phone}` : ''}
+            </p>
+          </div>
+          <button type="button" onClick={closePayment} className="ml-auto w-10 h-10 shrink-0 rounded-lg flex items-center justify-center text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70" title={tr('Close (Esc)')} aria-label={tr('Close (Esc)')}>
+            <X className="w-5 h-5" />
+          </button>
+        </header>
+
+        {errorMessage && (
+          <div role="alert" className="shrink-0 px-5 py-2 flex items-center justify-between gap-3 bg-rose-50 border-b border-rose-200 text-sm text-rose-800">
+            <span className="flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" />{errorMessage}</span>
+            <button type="button" onClick={() => setErrorMessage('')} className="font-semibold underline">{tr('Dismiss')}</button>
+          </div>
+        )}
+        {kitchenStillWorking && (
+          <div role="status" className="shrink-0 px-5 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-900">
+            {tr('The kitchen is still preparing this order.')}{runningPaymentOrder?.tableNumber ? ` Table ${runningPaymentOrder.tableNumber} stays held after payment until the food is served and the table is marked ready.` : ' Payment does not mark the food as served.'}
+          </div>
+        )}
+        {/* POS audit Phase 2 #1: cash cannot be recorded without an open shift. */}
+        {cashPortion > 0 && !ShiftRepository.getActiveShift() && (
+          <div className="shrink-0 px-5 py-2 flex flex-wrap items-center justify-between gap-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-900">
+            <p>{tr('Open a shift before collecting cash. Your current order will stay saved in the cart.')}</p>
+            <button type="button" className="min-h-9 font-bold underline" onClick={() => { setIsPaymentOpen(false); setActiveTab('SHIFTS'); }}>{tr('Open Shift & Cash')}</button>
+          </div>
+        )}
+
+        <fieldset disabled={isProcessing} aria-busy={isProcessing} className="min-w-0 min-h-0 flex-1 border-0 m-0 p-0 overflow-y-auto md:overflow-hidden">
+          <div className="md:h-full grid grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)_300px] md:grid-rows-[minmax(0,1fr)]">
+
+            {/* 1. How the guest pays */}
+            <nav aria-label={tr('Select Payment Method:')} className="flex flex-col gap-1 p-2 bg-jaman-cream border-b md:border-b-0 md:border-r border-jaman-border md:overflow-y-auto">
+              {enabledChannels.map((ch) => {
+                const Icon = ch.icon;
+                const active = !isSplitMode && activeChannel === ch.id;
+                return (
+                  <button type="button" key={ch.id} aria-pressed={active} onClick={() => handleSelectSingleMethod(ch.id)} className={methodRow(active)}>
+                    <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-white' : 'text-slate-500'}`} aria-hidden="true" />
+                    {staffText(ch.label)}
+                  </button>
+                );
+              })}
+              <button type="button" aria-pressed={isSplitMode && !guestPlan} onClick={handleSelectSplitModeCard} className={methodRow(isSplitMode && !guestPlan)}>
+                <Split className={`w-[18px] h-[18px] shrink-0 ${isSplitMode && !guestPlan ? 'text-white' : 'text-slate-500'}`} aria-hidden="true" />
+                {tr('Split Payment')}
+              </button>
+              <button type="button" onClick={() => setIsGuestSplitOpen(true)} disabled={guestSplitLines.filter((l) => l.amount > 0).length === 0} className={`${methodRow(!!guestPlan)} disabled:opacity-40 disabled:cursor-not-allowed`}>
+                <Users className={`w-[18px] h-[18px] shrink-0 ${guestPlan ? 'text-white' : 'text-slate-500'}`} aria-hidden="true" />
+                <span className="leading-tight">{guestPlan ? `Split between ${guestPlan.guests.length} guests: change` : tr('Split the bill by guest or seat')}</span>
+              </button>
+            </nav>
+
+            {/* 2. What that method needs */}
+            <section className="min-w-0 p-5 space-y-4 md:overflow-y-auto">
+              {isSplitMode ? (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>FULLY ALLOCATED ({formatINR(totalAllocated)} / {formatINR(totalPayable)})</span>
-                </>
-              ) : isOverAllocated ? (
-                <>
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>EXCEEDS BILL BY {formatINR(totalAllocated - totalPayable)}</span>
+                  <div className="flex items-center justify-between">
+                    <h3 className={heading}>{tr('Split Bill Payment')}</h3>
+                    <button type="button" onClick={handleSplit5050} className={chip(false)}>{tr('50/50 Split')}</button>
+                  </div>
+
+                  {guestPlan ? (
+                    <ul className="divide-y divide-jaman-border border border-jaman-border rounded-lg" aria-label={tr('Guest shares')}>
+                      {guestPlan.guests.map((g) => (
+                        <li key={g.label} className="flex items-center justify-between px-3 py-2.5 text-sm">
+                          <span className="font-semibold">{g.label} <span className="font-normal text-slate-500">{tr('pays by')} {g.method === 'CASH' ? 'cash' : g.method === 'UPI' ? 'UPI' : 'card'}</span></span>
+                          <span className="font-bold tabular-nums">₹{g.total.toFixed(2)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <p className="h-9 flex items-center text-sm font-semibold">{channelLabel(splitPrimaryChannel)}</p>
+                        {splitAmount(splitPrimaryChannel, handlePrimarySplitAmountChange)}
+                      </div>
+                      <div className="space-y-2">
+                        <select
+                          value={splitSecondaryChannel}
+                          aria-label={tr('2. Method:')}
+                          onChange={(e) => {
+                            const newSec = e.target.value as PaymentChannel;
+                            setSplitSecondaryChannel(newSec);
+                            const secAmt = allocations[splitSecondaryChannel];
+                            setAllocations((prev) => ({ ...prev, [splitSecondaryChannel]: 0, [newSec]: secAmt }));
+                          }}
+                          className="h-9 w-full rounded-lg border border-jaman-border bg-white px-2 text-sm font-semibold focus:outline-none focus:border-jaman-saffron"
+                        >
+                          {enabledChannels.filter((ch) => ch.id !== splitPrimaryChannel).map((ch) => <option key={ch.id} value={ch.id}>{tr(ch.label)}</option>)}
+                        </select>
+                        {splitAmount(splitSecondaryChannel, handleSecondarySplitAmountChange)}
+                      </div>
+                    </div>
+                  )}
+
+                  {allocations.CASH > 0 && (
+                    <label className="flex items-center justify-between gap-3 text-sm">
+                      <span>{tr('Cash Note Given by Guest:')}</span>
+                      <input type="number" value={cashReceivedInput} onChange={(e) => setCashReceivedInput(e.target.value)} aria-label={tr('Cash received')} className={smallInput} />
+                    </label>
+                  )}
+                  {upiPortion > 0 && confirmationRow('UPI', upiPortion)}
+                  {cardPortion > 0 && confirmationRow('CARD', cardPortion)}
                 </>
               ) : (
                 <>
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>REMAINING: {formatINR(remainingDue)}</span>
+                  <div>
+                    <h3 className={`${heading} mb-2`}>{tr('Amount for')} {channelLabel(activeChannel)}</h3>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-500">₹</span>
+                      <input type="number" step="any" value={allocations[activeChannel] || ''} onChange={(e) => handleDirectChannelAmountChange(activeChannel, e.target.value)} aria-label={`${activeChannel} amount`} placeholder="0.00" className={amountInput} />
+                    </div>
+                  </div>
+
+                  {activeChannel === 'CASH' && (
+                    <>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setCashReceivedInput(cashPortion.toString())} className={chip(cashReceived === cashPortion)}>{tr('Exact Note (')}{formatINR(cashPortion)})</button>
+                        {cashierSettings().quickAmounts.filter((val) => val >= cashPortion).slice(0, 5).map((val) => (
+                          <button key={val} type="button" onClick={() => setCashReceivedInput(val.toString())} className={chip(cashReceived === val)}>₹{val}</button>
+                        ))}
+                      </div>
+                      <label className="flex items-center justify-between gap-3 text-sm">
+                        <span>{tr('Cash Tendered / Note Handed Over:')}</span>
+                        <input type="number" value={cashReceivedInput} onChange={(e) => setCashReceivedInput(e.target.value)} className={smallInput} />
+                      </label>
+                    </>
+                  )}
+                  {activeChannel === 'UPI' && confirmationRow('UPI', allocations.UPI)}
+                  {activeChannel === 'CARD' && confirmationRow('CARD', allocations.CARD)}
+
+                  {houseAccountOpen && (
+                    <div className="space-y-3">
+                      {selectedCustomer ? (
+                        <>
+                          <div className="rounded-lg border border-jaman-border p-3 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-bold">{selectedCustomer.name || selectedCustomer.phone}</p>
+                              <p className="text-xs text-slate-500 tabular-nums">{selectedCustomer.phone} · {selectedCustomer.loyaltyPoints} {tr('points')}</p>
+                            </div>
+                            <div className="text-right text-xs text-slate-500">
+                              <p>{tr('Already owes')} <span className="text-sm font-bold text-jaman-navy tabular-nums">{formatINR(credit?.outstanding ?? 0)}</span></p>
+                              <p>{tr('Credit limit')} <span className="tabular-nums">{credit?.creditLimit === undefined || credit?.creditLimit === null ? tr('No limit') : formatINR(credit.creditLimit)}</span></p>
+                            </div>
+                            <button type="button" onClick={() => chooseCustomer(null)} className={chip(false)}>{tr('Change customer')}</button>
+                          </div>
+                          <button type="button" disabled={collectedPaise > 0} onClick={() => setIsDiscountModalOpen(true)} className="w-full h-11 rounded-lg border border-jaman-border text-sm font-semibold flex items-center justify-center gap-2 hover:border-jaman-saffron disabled:opacity-40">
+                            <Tag className="w-4 h-4 text-jaman-saffronText" aria-hidden="true" />
+                            {cart.discountAmount > 0 ? `${tr('Edit discount')} · -${formatINR(cart.discountAmount)}` : tr('+ Add Order Discount / Coupon')}
+                          </button>
+                          <PosLoyaltyRewards />
+                        </>
+                      ) : (
+                        <>
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" aria-hidden="true" />
+                            <input autoFocus value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} aria-label={tr('Search name or mobile number')} placeholder={tr('Search name or mobile number')} className="w-full h-11 rounded-lg border border-jaman-border pl-9 pr-3 text-sm focus:border-jaman-saffron focus:outline-none" />
+                          </div>
+                          {matchingCustomers.length > 0 ? (
+                            <ul className="max-h-64 overflow-y-auto divide-y divide-jaman-border border border-jaman-border rounded-lg">
+                              {matchingCustomers.map((c) => (
+                                <li key={c.phone}>
+                                  <button type="button" onClick={() => chooseCustomer(c)} className="w-full min-h-12 px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-jaman-cream">
+                                    <span className="min-w-0"><span className="block text-sm font-semibold truncate">{c.name || c.phone}</span><span className="block text-xs text-slate-500 tabular-nums">{c.phone}</span></span>
+                                    <span className="text-xs text-slate-500 shrink-0 tabular-nums">{c.loyaltyPoints} {tr('points')}</span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-sm text-slate-500">{tr('No customer found. Type the mobile number to add one.')}</p>
+                          )}
+                          {/^\+?[\d\s-]{10,}$/.test(customerQuery.trim()) && !matchingCustomers.length && (
+                            <div className="flex gap-2">
+                              <input value={newCustomerName} onChange={(e) => setNewCustomerName(e.target.value)} aria-label={tr('Customer name')} placeholder={tr('Customer name')} className="min-w-0 flex-1 h-11 rounded-lg border border-jaman-border px-3 text-sm focus:border-jaman-saffron focus:outline-none" />
+                              <button type="button" disabled={!canAddCustomer} onClick={addCustomer} className="h-11 px-4 rounded-lg bg-jaman-navy text-white text-sm font-semibold disabled:opacity-40">{tr('Add customer')}</button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
-            </div>
 
-            <button
-              onClick={closePayment}
-              className="p-2 rounded-2xl hover:bg-slate-200 text-slate-500 hover:text-jaman-navy transition-colors"
-              title="Close (Esc)"
-            >
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-        </div>
+              {(upiPortion > 0 || cardPortion > 0) && (
+                <label className="block text-sm font-semibold">
+                  {tr('Bank / terminal reference *')}
+                  <input aria-label={tr('Bank or terminal payment reference')} required value={manualReference} maxLength={128} onChange={e => setManualReference(e.target.value)} className="mt-1 block w-full h-11 rounded-lg border border-jaman-border px-3 font-normal focus:border-jaman-saffron focus:outline-none" placeholder={tr('UPI transaction ID or card approval reference (required)')} />
+                  <span className="mt-1 block text-xs font-normal text-slate-500">{tr('Confirm receipt on the merchant bank or card terminal. This records your acknowledgement; it is not gateway verification.')}</span>
+                </label>
+              )}
+            </section>
 
-        {/* ERROR NOTIFICATION BANNER */}
-        {errorMessage && (
-          <div className="bg-rose-50 border-b border-rose-200 px-5 py-2.5 text-xs font-bold text-rose-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600" />
-              <span>{errorMessage}</span>
-            </div>
-            <button onClick={() => setErrorMessage('')} className="text-rose-600 hover:underline">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* WORKSPACE BODY (2 Columns) */}
-        {kitchenStillWorking && (
-          <div role="status" className="shrink-0 border-b border-amber-300 bg-amber-50 px-4 sm:px-6 py-2 text-xs font-bold text-amber-900">
-            The kitchen is still preparing this order.{runningPaymentOrder?.tableNumber ? ` Table ${runningPaymentOrder.tableNumber} stays held after payment until the food is served and the table is marked ready.` : ' Payment does not mark the food as served.'}
-          </div>
-        )}
-        <fieldset disabled={isProcessing} aria-busy={isProcessing} className="min-w-0 border-0 m-0 flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          
-          {/* LEFT COLUMN (7 Cols): Cashier Payment Cards & Active Channel Controls */}
-          <div className="lg:col-span-7 space-y-4">
-            
-            {/* PAYMENT METHOD CARDS (Includes Split Payment Card as 6th option) */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Select Payment Method:
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {enabledChannels.map((ch) => {
-                  const Icon = ch.icon;
-                  const isSelected = !isSplitMode && activeChannel === ch.id;
-                  const amt = allocations[ch.id] || 0;
-
-                  return (
-                    <div
-                      key={ch.id}
-                      onClick={() => handleSelectSingleMethod(ch.id)}
-                      className={`p-3 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between select-none ${
-                        isSelected
-                          ? 'border-jaman-saffron bg-[#FFF7ED] shadow-sm ring-2 ring-jaman-saffron/20'
-                          : amt > 0 && !isSplitMode
-                          ? 'border-emerald-300 bg-emerald-50/40'
-                          : 'border-jaman-border bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs ${
-                          isSelected
-                            ? 'bg-jaman-saffron text-white shadow-xs'
-                            : amt > 0 && !isSplitMode
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}>
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <span className="text-[10px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.2 rounded">
-                          [{ch.keyNumber}]
-                        </span>
-                      </div>
-
-                      <div className="mt-2">
-                        <span className="text-xs font-black text-jaman-navy block">{staffText(ch.label)}</span>
-                        <span className="text-[10px] text-slate-500 block truncate">{ch.sublabel}</span>
-                      </div>
-
-                      <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between">
-                        <span className="font-mono font-black text-xs text-jaman-navy">
-                          {!isSplitMode && isSelected ? formatINR(totalPayable) : amt > 0 ? formatINR(amt) : '₹0'}
-                        </span>
-                        {!isSplitMode && isSelected && (
-                          <span className="text-[9px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md uppercase">
-                            100%
-                          </span>
-                        )}
-                      </div>
+            {/* 3. The bill, and the one button that finishes it */}
+            <aside className="min-h-0 flex flex-col border-t md:border-t-0 md:border-l border-jaman-border bg-[#FCFBF8]">
+              <div className="flex-1 min-h-0 md:overflow-y-auto p-5 space-y-4">
+                <ul className="max-h-32 overflow-y-auto space-y-1 pb-3 border-b border-dashed border-jaman-border text-sm" aria-label={tr('Items on this bill')}>
+                  {cart.items.map((line) => (
+                    <li key={line.cartItemId} className="flex justify-between gap-3">
+                      <span className="min-w-0 truncate"><span className="font-semibold tabular-nums">{line.quantity} ×</span> {line.item.name}{line.selectedModifiers.length ? <span className="text-slate-500"> · {line.selectedModifiers.map((m) => m.optionName).join(', ')}</span> : null}</span>
+                      <span className="shrink-0 tabular-nums">{formatINR(line.itemTotal)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between"><dt className="text-slate-600">{tr('Gross Subtotal:')}</dt><dd className="tabular-nums">{formatINR(cart.subtotal)}</dd></div>
+                  {cart.discountAmount > 0 ? (
+                    <div className="flex justify-between gap-2 text-emerald-700">
+                      <dt className="min-w-0 truncate">{tr('Discount')} {cart.discountReason ? `(${cart.discountReason})` : ''}</dt>
+                      <dd className="shrink-0 flex items-center gap-2 tabular-nums">
+                        -{formatINR(cart.discountAmount)}
+                        <button type="button" disabled={collectedPaise > 0} onClick={() => setIsDiscountModalOpen(true)} className="text-xs font-semibold underline" title={tr('Edit discount')}>{tr('Edit')}</button>
+                        <button type="button" onClick={() => removeDiscount()} className="text-slate-500 hover:text-rose-600" title={tr('Remove discount')} aria-label={tr('Remove discount')}><X className="w-3.5 h-3.5" /></button>
+                      </dd>
                     </div>
-                  );
-                })}
-
-                {/* 6th Card: DEDICATED SPLIT PAYMENT CARD */}
-                <div
-                  onClick={handleSelectSplitModeCard}
-                  className={`p-3 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between select-none ${
-                    isSplitMode
-                      ? 'border-jaman-saffron bg-[#FFF7ED] shadow-sm ring-2 ring-jaman-saffron/20'
-                      : 'border-jaman-border bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs ${
-                      isSplitMode
-                        ? 'bg-jaman-saffron text-white shadow-xs'
-                        : 'bg-indigo-50 text-indigo-700'
-                    }`}>
-                      <Split className="w-4 h-4" />
-                    </div>
-                    <span className="text-[10px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.2 rounded">
-                      [S]
-                    </span>
+                  ) : (
+                    <button type="button" disabled={collectedPaise > 0} onClick={() => setIsDiscountModalOpen(true)} className="text-sm font-semibold text-jaman-saffronText hover:underline disabled:opacity-40">{tr('+ Apply Discount')}</button>
+                  )}
+                  <div className="flex justify-between"><dt className="text-slate-600">{tr('GST (CGST + SGST):')}</dt><dd className="tabular-nums">{formatINR(cart.taxAmount)}</dd></div>
+                  {collectedPaise > 0 && <div className="flex justify-between text-emerald-700"><dt>{tr('Already collected:')}</dt><dd className="tabular-nums">{formatINR(collectedPaise / 100)}</dd></div>}
+                  <div className="flex justify-between items-baseline pt-3 border-t border-jaman-border">
+                    <dt className="font-bold">{collectedPaise ? tr('Remaining balance:') : tr('Total Payable:')}</dt>
+                    <dd className="text-3xl font-bold tabular-nums">{formatINR(totalPayable)}</dd>
                   </div>
+                </dl>
 
-                  <div className="mt-2">
-                    <span className="text-xs font-black text-jaman-navy block">Split Payment</span>
-                    <span className="text-[10px] text-slate-500 block truncate">Cash + UPI / Multi</span>
-                  </div>
+                {!houseAccountOpen && <PosLoyaltyRewards />}
 
-                  <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between">
-                    <span className="font-mono font-black text-xs text-jaman-saffronText">
-                      {isSplitMode ? 'Split Active' : 'Multi-Tender'}
-                    </span>
-                    {isSplitMode && (
-                      <span className="text-[9px] font-extrabold text-indigo-700 bg-indigo-100 px-1.5 py-0.2 rounded-md uppercase">
-                        Active
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsGuestSplitOpen(true)}
-              disabled={guestSplitLines.filter((l) => l.amount > 0).length === 0}
-              className="w-full min-h-[44px] rounded-2xl border-2 border-dashed border-jaman-saffron/60 bg-[#FFF4ED] hover:bg-[#FFE8D6] text-jaman-saffronText text-sm font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Split className="w-4 h-4" />
-              <span>{guestPlan ? `Split between ${guestPlan.guests.length} guests: change` : 'Split the bill by guest or seat'}</span>
-            </button>
-
-            {/* SPLIT PAYMENT WORKSPACE: Two interactive linked inputs with auto-remaining calculation */}
-            {isSplitMode ? (
-              <div className="bg-jaman-cream border-2 border-jaman-border rounded-2xl p-4 sm:p-5 space-y-4 animate-in fade-in">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Split className="w-4 h-4 text-jaman-saffronText" />
-                    <span className="text-xs font-black text-jaman-navy uppercase tracking-wide">
-                      Split Bill Payment
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSplit5050}
-                    className="px-2.5 py-1 bg-white border border-jaman-border hover:border-jaman-saffron rounded-lg text-xs font-bold text-jaman-navy flex items-center gap-1 shadow-2xs"
-                  >
-                    <Sparkles className="w-3 h-3 text-jaman-saffronText" />
-                    <span>50/50 Split</span>
-                  </button>
-                </div>
-
-                {guestPlan && (
-                  <ul className="space-y-1.5" aria-label="Guest shares">
-                    {guestPlan.guests.map((g) => (
-                      <li key={g.label} className="flex items-center justify-between bg-white border border-jaman-border rounded-xl px-3 py-2 text-xs font-bold text-jaman-navy">
-                        <span>{g.label} <span className="text-slate-500 font-medium">pays by {g.method === 'CASH' ? 'cash' : g.method === 'UPI' ? 'UPI' : 'card'}</span></span>
-                        <span className="font-mono font-black">₹{g.total.toFixed(2)}</span>
+                {isSplitMode && (
+                  <ul className="space-y-1 pt-3 border-t border-jaman-border text-sm">
+                    {(Object.entries(allocations) as [PaymentChannel, number][]).filter(([, amt]) => amt > 0).map(([channel, amt]) => (
+                      <li key={channel} className="flex items-center justify-between gap-2">
+                        <span className="text-slate-600">{channelLabel(channel)}</span>
+                        <span className="flex items-center gap-2 tabular-nums font-semibold">
+                          {formatINR(amt)}
+                          <button type="button" onClick={() => setAllocations((prev) => ({ ...prev, [channel]: 0 }))} className="text-slate-500 hover:text-rose-600" title={tr('Remove')} aria-label={tr('Remove')}><Trash2 className="w-3.5 h-3.5" /></button>
+                        </span>
                       </li>
                     ))}
                   </ul>
                 )}
 
-                {!guestPlan && (<>
-                {/* Method 1 Input (e.g. Cash) */}
-                <div className="bg-white p-3.5 rounded-xl border border-jaman-border space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-jaman-navy">
-                    <div className="flex items-center gap-2">
-                      <Banknote className="w-4 h-4 text-jaman-saffronText" />
-                      <span>1. Method: {CHANNELS.find((c) => c.id === splitPrimaryChannel)?.label} Amount</span>
-                    </div>
-                    <span className="text-[11px] text-slate-500">Enter cash amount:</span>
-                  </div>
-
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono font-black text-slate-500 text-lg">
-                      ₹
-                    </span>
-                    <input
-                      type="number"
-                      value={allocations[splitPrimaryChannel] || ''}
-                      onChange={(e) => handlePrimarySplitAmountChange(e.target.value)}
-                      aria-label={`${splitPrimaryChannel} amount`}
-                      placeholder="0.00"
-                      className="w-full bg-jaman-cream border-2 border-jaman-border focus:border-jaman-saffron rounded-xl pl-8 pr-3 py-2 text-xl font-mono font-black text-jaman-navy focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Method 2 Input (e.g. UPI / Card / Wallet) */}
-                <div className="bg-white p-3.5 rounded-xl border border-jaman-border space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-jaman-navy">
-                    <div className="flex items-center gap-2">
-                      <QrCode className="w-4 h-4 text-blue-600" />
-                      <span>2. Method:</span>
-                      <select
-                        value={splitSecondaryChannel}
-                        onChange={(e) => {
-                          const newSec = e.target.value as PaymentChannel;
-                          setSplitSecondaryChannel(newSec);
-                          const secAmt = allocations[splitSecondaryChannel];
-                          setAllocations((prev) => ({
-                            ...prev,
-                            [splitSecondaryChannel]: 0,
-                            [newSec]: secAmt
-                          }));
-                        }}
-                        className="bg-jaman-cream border border-jaman-border rounded-lg px-2 py-0.5 text-xs font-bold text-jaman-navy focus:outline-none"
-                      >
-                        {enabledChannels.filter(ch=>ch.id!==splitPrimaryChannel).map(ch=><option key={ch.id} value={ch.id}>{ch.label}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono font-black text-slate-500 text-lg">
-                      ₹
-                    </span>
-                    <input
-                      type="number"
-                      value={allocations[splitSecondaryChannel] || ''}
-                      onChange={(e) => handleSecondarySplitAmountChange(e.target.value)}
-                      aria-label={`${splitSecondaryChannel} amount`}
-                      placeholder="0.00"
-                      className="w-full bg-jaman-cream border-2 border-jaman-border focus:border-jaman-saffron rounded-xl pl-8 pr-3 py-2 text-xl font-mono font-black text-jaman-navy focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                </>)}
-
-                {/* Cash Tendered / Change Calculator when Cash is in the split */}
-                {allocations.CASH > 0 && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-700">Cash Note Given by Guest:</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-slate-500 text-[11px]">Note (₹):</span>
-                        <input
-                          type="number"
-                          value={cashReceivedInput}
-                          onChange={(e) => setCashReceivedInput(e.target.value)}
-                          aria-label="Cash received"
-                          className="w-24 bg-white border border-jaman-border focus:border-jaman-saffron rounded-lg px-2 py-1 text-right font-mono font-black text-xs text-jaman-navy focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {changeDue > 0 && (
-                      <div className="p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-emerald-950">
-                        <span className="font-bold">CHANGE TO RETURN:</span>
-                        <span className="font-mono font-black text-base text-emerald-900">{formatINR(changeDue)}</span>
-                      </div>
-                    )}
-                  </div>
+                {!isFullyAllocated && (
+                  <p className={`text-sm font-semibold ${isOverAllocated ? 'text-rose-700' : 'text-amber-700'}`}>
+                    {isOverAllocated ? `${tr('EXCEEDS BILL BY')} ${formatINR(totalAllocated - totalPayable)}` : `${tr('REMAINING:')} ${formatINR(remainingDue)}`}
+                  </p>
                 )}
-
-                {/* Split bills: each UPI / Card portion must be confirmed here.
-                    "Mark ... Paid" used to be drawn only for single-method UPI/Card,
-                    so a split containing UPI or Card could never be settled. */}
-                {(upiPortion > 0 || cardPortion > 0) && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-2">
-                    {upiPortion > 0 && (
-                      <div className="flex items-center justify-between p-2.5 bg-blue-50 border border-blue-200 rounded-xl">
-                        <div className="flex items-center gap-2">
-                          <QrCode className="w-5 h-5 text-blue-700" />
-                          <div>
-                            <span className="text-xs font-black text-blue-950 block">UPI / Bharat QR</span>
-                            <span className="text-[11px] text-blue-800 font-mono">Amount: {formatINR(upiPortion)}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setUpiConfirmed(true)}
-                          className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
-                            upiConfirmed ? 'bg-emerald-600 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                          }`}
-                        >
-                          {staffText(upiConfirmed ? 'Cashier-confirmed UPI' : 'Confirm UPI received')}
-                        </button>
-                      </div>
-                    )}
-                    {cardPortion > 0 && (
-                      <div className="flex items-center justify-between p-2.5 bg-indigo-50 border border-indigo-200 rounded-xl">
-                        <div className="flex items-center gap-2">
-                          <CreditCard className="w-5 h-5 text-indigo-700" />
-                          <div>
-                            <span className="text-xs font-black text-indigo-950 block">EDC Swipe Terminal</span>
-                            <span className="text-[11px] text-indigo-800 font-mono">Amount: {formatINR(cardPortion)}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setCardConfirmed(true)}
-                          className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
-                            cardConfirmed ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-                          }`}
-                        >
-                          {cardConfirmed ? 'Card Approved' : 'Mark Card Paid'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* SINGLE PAYMENT WORKSPACE (100% of Bill on selected channel) */
-              <div className="bg-jaman-cream border-2 border-jaman-border rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-                  <span className="text-xs font-black text-jaman-navy uppercase tracking-wide">
-                    Amount for {CHANNELS.find((c) => c.id === activeChannel)?.label}:
-                  </span>
-                  <span className="text-xs font-bold text-emerald-700">100% Single Payment</span>
-                </div>
-
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-black text-slate-500 text-xl">
-                    ₹
-                  </span>
-                  <input
-                    type="number"
-                    step="any"
-                    value={allocations[activeChannel] || ''}
-                    onChange={(e) => handleDirectChannelAmountChange(activeChannel, e.target.value)}
-                    aria-label={`${activeChannel} amount`}
-                    placeholder="0.00"
-                    className="w-full bg-white border-2 border-jaman-border focus:border-jaman-saffron rounded-2xl pl-10 pr-4 py-3 text-2xl font-mono font-black text-jaman-navy focus:outline-none transition-colors shadow-2xs"
-                  />
-                </div>
-
-                {/* CASH SPECIFIC: Denominations, Received & Change Calculator */}
-                {activeChannel === 'CASH' && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-slate-700 block">Cash Tendered / Note Handed Over:</span>
-                        <span className="text-[11px] text-slate-500">e.g. ₹500, ₹1000, ₹2000, ₹3000</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-slate-500 text-[11px]">Tendered (₹):</span>
-                        <input
-                          type="number"
-                          value={cashReceivedInput}
-                          onChange={(e) => setCashReceivedInput(e.target.value)}
-                          className="w-28 bg-white border border-jaman-border focus:border-jaman-saffron rounded-xl px-2.5 py-1 text-right font-mono font-black text-sm text-jaman-navy focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Quick Denomination Chips */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setCashReceivedInput(cashPortion.toString())}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-colors ${
-                          cashReceived === cashPortion
-                            ? 'bg-jaman-navy text-white border-jaman-navy'
-                            : 'bg-white text-slate-700 border-jaman-border hover:bg-slate-50'
-                        }`}
-                      >
-                        Exact Note ({formatINR(cashPortion)})
-                      </button>
-                      {cashierSettings().quickAmounts
-                        .filter((val) => val >= cashPortion)
-                        .slice(0, 5)
-                        .map((val) => (
-                          <button
-                            key={val}
-                            type="button"
-                            onClick={() => setCashReceivedInput(val.toString())}
-                            className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-colors ${
-                              cashReceived === val
-                                ? 'bg-jaman-saffron text-white border-jaman-saffron'
-                                : 'bg-white text-slate-700 border-jaman-border hover:bg-slate-50'
-                            }`}
-                          >
-                            ₹{val}
-                          </button>
-                        ))}
-                    </div>
-
-                    {/* PROMINENT CHANGE DUE RETURN BANNER */}
-                    {changeDue > 0 && (
-                      <div className="p-3 bg-emerald-50 border-2 border-emerald-300 rounded-2xl flex items-center justify-between text-emerald-950 animate-in fade-in">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider block text-emerald-800">
-                            CHANGE TO RETURN TO GUEST:
-                          </span>
-                          <div className="text-xl font-black font-mono text-emerald-900 mt-0.5">
-                            {formatINR(changeDue)}
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-xs">
-                          Cashier Drawer
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* UPI SPECIFIC: Dynamic QR & Mark Paid Button */}
-                {activeChannel === 'UPI' && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-3">
-                    <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-2xl">
-                      <div className="flex items-center gap-2.5">
-                        <QrCode className="w-6 h-6 text-blue-700" />
-                        <div>
-                          <span className="text-xs font-black text-blue-950 block">UPI / Bharat QR Payment</span>
-                          <span className="text-[11px] text-blue-800 font-mono">Amount: {formatINR(allocations.UPI)}</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setUpiConfirmed(true)}
-                        className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
-                          upiConfirmed
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                        }`}
-                      >
-                        {staffText(upiConfirmed ? 'Cashier-confirmed UPI' : 'Confirm UPI received')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* CARD SPECIFIC: Terminal Confirmation */}
-                {activeChannel === 'CARD' && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-3">
-                    <div className="flex items-center justify-between p-3 bg-indigo-50 border border-indigo-200 rounded-2xl">
-                      <div className="flex items-center gap-2.5">
-                        <CreditCard className="w-6 h-6 text-indigo-700" />
-                        <div>
-                          <span className="text-xs font-black text-indigo-950 block">EDC Swipe Terminal</span>
-                          <span className="text-[11px] text-indigo-800 font-mono">Amount: {formatINR(allocations.CARD)}</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setCardConfirmed(true)}
-                        className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
-                          cardConfirmed
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-                        }`}
-                      >
-                        {cardConfirmed ? 'Card Approved' : 'Mark Card Paid'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* RIGHT COLUMN (5 Cols): Compact Summary & Primary Settlement Action */}
-          <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
-            
-            <div className="bg-white border-2 border-jaman-border rounded-3xl p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-black text-xs uppercase tracking-wider text-jaman-navy">
-                  {staffText('Payment Summary')}
-                </h3>
-                {isSplitMode && (
-                  <button
-                    type="button"
-                    onClick={handleSplit5050}
-                    className="text-[10px] font-bold text-jaman-saffronText hover:underline flex items-center gap-1"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Split 50/50</span>
-                  </button>
-                )}
-              </div>
-
-              <PosLoyaltyRewards />
-              {/* Financial Breakdown with Subtotal & Discount */}
-              <div className="space-y-1.5 text-xs text-slate-600 font-medium">
-                <div className="flex justify-between">
-                  <span>Gross Subtotal:</span>
-                  <span className="font-mono font-bold text-jaman-navy">{formatINR(cart.subtotal)}</span>
-                </div>
-
-                {cart.discountAmount > 0 ? (
-                  <div className="flex justify-between items-center text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">
-                    <div className="flex items-center gap-1 truncate max-w-[170px]">
-                      <Tag className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span className="truncate">Discount {cart.discountReason ? `(${cart.discountReason})` : ''}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-black">-{formatINR(cart.discountAmount)}</span>
-                      <button
-                        type="button"
-                        onClick={() => setIsDiscountModalOpen(true)}
-                        className="text-emerald-800 hover:underline text-[10px] font-bold cursor-pointer"
-                        title="Edit discount"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeDiscount()}
-                        className="w-4 h-4 rounded-full bg-emerald-200/80 hover:bg-rose-100 hover:text-rose-700 text-emerald-800 flex items-center justify-center text-[10px] cursor-pointer"
-                        title="Remove discount"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsDiscountModalOpen(true)}
-                    className="w-full py-2 px-3 rounded-xl border border-dashed border-[#FDBA74] bg-[#FFF8F3] hover:bg-[#FFF2E8] text-jaman-saffronText text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Tag className="w-3.5 h-3.5" />
-                    <span>+ Add Order Discount / Coupon</span>
-                  </button>
-                )}
-
-                <div className="flex justify-between text-[11px] text-slate-500">
-                  <span>GST (CGST + SGST):</span>
-                  <span className="font-mono">{formatINR(cart.taxAmount)}</span>
-                </div>
-
-                <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-200">
-                  <span className="font-bold text-slate-700">Total Payable:</span>
-                  <span className="font-mono font-black text-lg text-jaman-navy">
-                    {formatINR(totalPayable)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Active Tender Breakdown Lines */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                {(Object.entries(allocations) as [PaymentChannel, number][])
-                  .filter(([, amt]) => amt > 0)
-                  .map(([channel, amt]) => (
-                    <div
-                      key={channel}
-                      className="p-2.5 rounded-xl bg-jaman-cream border border-jaman-border flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <span className="font-extrabold text-jaman-navy block">
-                          {CHANNELS.find((c) => c.id === channel)?.label}
-                        </span>
-                        {channel === 'CASH' && changeDue > 0 && (
-                          <span className="text-[10px] text-emerald-700 font-bold block">
-                            Tendered: {formatINR(cashReceived)} (Change: {formatINR(changeDue)})
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-sm text-jaman-navy">
-                          {formatINR(amt)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveChannel(channel);
-                          }}
-                          className="p-1 text-slate-500 hover:text-jaman-saffronText rounded"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        {isSplitMode && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAllocations((prev) => ({ ...prev, [channel]: 0 }));
-                            }}
-                            className="p-1 text-slate-500 hover:text-rose-600 rounded"
-                            title="Remove"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-
-                {(Object.values(allocations).reduce((a, b) => a + b, 0) === 0) && (
-                  <div className="text-center py-4 text-xs text-slate-500">
-                    No payment tender selected yet
+                {cashPortion > 0 && changeDue > 0 && (
+                  <div className="flex items-baseline justify-between rounded-lg bg-emerald-50 px-3 py-2.5 text-emerald-900">
+                    <span className="text-sm font-semibold">{tr('CHANGE TO RETURN:')}</span>
+                    <span className="text-xl font-bold tabular-nums">{formatINR(changeDue)}</span>
                   </div>
                 )}
               </div>
 
-              {/* Bottom Totals */}
-              <div className="space-y-1.5 pt-3 border-t border-slate-100 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-500">Allocated:</span>
-                  <span className="font-mono font-black text-slate-800">{formatINR(totalAllocated)}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-500">Remaining:</span>
-                  <span className={`font-mono font-black ${remainingDue > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                    {formatINR(remainingDue)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* PRIMARY SETTLEMENT BUTTON */}
-            {(upiPortion > 0 || cardPortion > 0) && <label className="block text-sm font-semibold text-jaman-navy mb-3">Bank / terminal reference *<input aria-label="Bank or terminal payment reference" required value={manualReference} maxLength={128} onChange={e => setManualReference(e.target.value)} className="block w-full min-h-11 border border-jaman-border rounded-xl px-3 mt-1" placeholder="UPI transaction ID or card approval reference (required)"/><span className="block text-xs text-slate-600 mt-1">Confirm receipt on the merchant bank or card terminal. This records your acknowledgement; it is not gateway verification.</span></label>}
-            {/* POS audit Phase 4 #1: this whole form lives inside one scrollable region (the
-                fieldset below has the only overflow-y-auto), with no fixed footer -- on a
-                shorter viewport ("a standard laptop height") the primary action could scroll
-                below the fold entirely. Sticking just this block to the bottom of that
-                scrollable area keeps Confirm & Settle reachable without scrolling, without
-                restructuring the surrounding grid layout. */}
-            <div className="space-y-2 sticky bottom-0 bg-white pt-2 -mx-1 px-1 border-t border-jaman-border/60">
-              <button
-                type="button"
-                onClick={handleSettle}
-                aria-label="Confirm and settle payment"
-                disabled={!isReadyToSettle || isProcessing}
-                className={`w-full py-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition-all active:scale-98 ${
-                  isReadyToSettle && !isProcessing
-                    ? 'bg-gradient-to-r from-jaman-saffron to-[#F27E2B] hover:from-[#EA580C] hover:to-jaman-saffron text-white shadow-orange-500/25 cursor-pointer'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300/60'
-                }`}
-              >
-                {isProcessing ? (
-                  <span>Processing Settlement...</span>
-                ) : (
-                  <>
-                    <Check className="w-5 h-5" />
-                    <span>{staffText('Confirm & Settle')} {formatINR(totalPayable)}</span>
-                  </>
-                )}
-              </button>
-
-              <span className="text-[10px] text-slate-500 text-center block">
-                {isFullyAllocated && !isReadyToSettle
-                  ? (() => {
+              <div className="shrink-0 p-4 border-t border-jaman-border sticky bottom-0 bg-[#FCFBF8]">
+                <button
+                  type="button"
+                  onClick={handleSettle}
+                  aria-label={tr('Confirm and settle payment')}
+                  disabled={!isReadyToSettle || isProcessing}
+                  className="w-full h-14 rounded-lg text-base font-bold bg-jaman-saffron hover:bg-[#C95A12] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                >
+                  {isProcessing ? tr('Processing Settlement...') : `${staffText('Confirm & Settle')} ${formatINR(totalPayable)}`}
+                </button>
+                {isFullyAllocated && !isReadyToSettle && (
+                  <p className="mt-2 text-xs text-center text-slate-500">
+                    {(() => {
                       const needsConfirm = (upiPortion > 0 && !upiConfirmed) || (cardPortion > 0 && !cardConfirmed);
                       const confirmLabel = `${upiPortion > 0 && !upiConfirmed ? 'UPI' : ''}${
                         upiPortion > 0 && !upiConfirmed && cardPortion > 0 && !cardConfirmed ? ' & ' : ''
                       }${cardPortion > 0 && !cardConfirmed ? 'Card' : ''}`;
-                      // POS audit Phase 2 #2: this used to only ever mention the Mark
-                      // Paid checkbox, so once that was ticked the button stayed
-                      // disabled with no visible reason -- the blank reference field
-                      // was a silent, separate requirement.
-                      if (needsConfirm && !hasManualReference) return `Confirm ${confirmLabel} payment and enter its reference above before settling.`;
-                      if (needsConfirm) return `Confirm ${confirmLabel} payment above before settling.`;
-                      return 'Enter the UPI/card reference above before settling.';
-                    })()
-                  : 'Settles bill, queues 80mm thermal receipt, and updates active cashier shift ledger.'}
-              </span>
-            </div>
+                      // POS audit Phase 2 #2: say every requirement still missing, not only the Mark Paid tick.
+                      if (needsConfirm && !hasManualReference) return `Confirm ${confirmLabel} payment and enter its reference before settling.`;
+                      if (needsConfirm) return `Confirm ${confirmLabel} payment before settling.`;
+                      return 'Enter the UPI/card reference before settling.';
+                    })()}
+                  </p>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
-
       </div>
     </div>
     {concurrencyDialog}

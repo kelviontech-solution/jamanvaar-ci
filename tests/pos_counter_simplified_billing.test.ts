@@ -13,7 +13,7 @@ describe('POS counter: simplified order panel', () => {
     expect(cart).not.toMatch(/@ ₹/);
   });
   it('shows the subtotal/discount/tax breakdown behind the total, not hidden until payment (POS audit "what can be better" #2)', () => {
-    expect(cart).toContain('PAY ₹{cart.totalPayable}');
+    expect(cart).toContain("{tr('PAY ₹')}{cart.totalPayable}");
     expect(cart).not.toContain('Total Payable');
     expect(cart).toMatch(/Subtotal/);
     expect(cart).toMatch(/cart\.taxAmount/);
@@ -46,7 +46,7 @@ describe('POS counter: dish grid and toolbar', () => {
     const catalog = pos('components/menu/PosCatalog.tsx');
     expect(catalog).not.toContain('QUICK:');
     expect(catalog).not.toContain('popularQuickAddItems');
-    expect(catalog).toContain('aria-label="Food type"');
+    expect(catalog).toContain("aria-label={tr('Food type')}");
   });
   it('shows the order panel beside the dishes from 1024px', () => {
     expect(pos('index.css')).toMatch(/@media \(min-width: 1024px\) \{\s*\.pos-mobile-cart-bar \{ display: none; \}/);

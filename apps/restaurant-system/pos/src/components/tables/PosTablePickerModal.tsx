@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, sound, useConfirm } from '@jamanvaar/ui';
+import { Modal, sound, useConfirm, useStaffLanguage } from '@jamanvaar/ui';
 import { db } from '@jamanvaar/database';
 import type { DiningTable } from '@jamanvaar/types';
 import { holdLabel, tableHold } from '@jamanvaar/business';
@@ -25,8 +25,12 @@ const STATUS: Record<string, { label: string; tile: string; pill: string; select
   BLOCKED: { label: 'Blocked', tile: 'border-rose-300 bg-slate-50', pill: 'bg-rose-100 text-rose-800', selectable: false }
 };
 
+/** A table with a bill to add to or settle: running, asking for the bill, or at billing. */
+const hasOpenBill = (table: DiningTable) => Boolean(table.currentOrderId) && ['OCCUPIED', 'BILL_REQUESTED', 'BILLING'].includes(table.status);
+
 /** Zone filter + tile grid. Used by the popup and by the full-screen first step. */
 export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> = ({ onChosen, large = false }) => {
+  const { t: tr } = useStaffLanguage();
   const { selectedTable, setSelectedTable, loadOrderFromTable } = usePosStore() as any;
   const { notify, confirmDialog } = useConfirm();
   const [, tick] = useState(0);
@@ -48,32 +52,32 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
 
   const choose = async (table: DiningTable) => {
     sound.play('click');
-    const result = table.status === 'OCCUPIED' && table.currentOrderId ? loadOrderFromTable(table) : setSelectedTable(table);
-    if (!result.ok) { await notify({ title: 'Cannot open this table yet', message: result.reason }); return; }
+    const result = hasOpenBill(table) ? loadOrderFromTable(table) : setSelectedTable(table);
+    if (!result.ok) { await notify({ title: tr('Cannot open this table yet'), message: result.reason }); return; }
     onChosen?.();
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by zone">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tr('Filter by zone')}>
         {['ALL', ...zones].map((z) => (
           <button
             key={z}
             type="button"
             onClick={() => setZone(z)}
             aria-pressed={zone === z}
-            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold border transition-colors ${
-              zone === z ? 'bg-jaman-saffron text-white border-jaman-saffron' : 'bg-white text-slate-700 border-jaman-border hover:border-slate-400'
+            className={`h-10 px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+              zone === z ? 'bg-jaman-navy text-white border-jaman-navy' : 'bg-white text-slate-700 border-jaman-border hover:border-slate-400'
             }`}
           >
-            {z === 'ALL' ? 'All zones' : z}
+            {z === 'ALL' ? tr('All zones') : z}
           </button>
         ))}
       </div>
 
       {visible.length === 0 ? (
         <p className="text-sm text-slate-600 py-10 text-center">
-          No tables yet. Tables added in Restaurant Admin appear here automatically.
+          {tr('No tables yet. Tables added in Restaurant Admin appear here automatically.')}
         </p>
       ) : (
         <ul
@@ -90,10 +94,10 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
               <li key={t.id}>
                 <button
                   type="button"
-                  disabled={!st.selectable}
+                  disabled={!st.selectable && !hasOpenBill(t)}
                   onClick={() => choose(t)}
                   aria-pressed={selected}
-                  aria-label={`Table ${t.tableNumber}, ${t.zone || 'Hall'}, ${t.capacity} seats, ${label}${selected ? ', selected' : ''}`}
+                  aria-label={`${tr('Table')} ${t.tableNumber}, ${t.zone || tr('Hall')}, ${t.capacity} ${tr('seats')}, ${tr(label)}${selected ? `, ${tr('Selected')}` : ''}`}
                   className={`w-full ${large ? 'min-h-[120px]' : 'min-h-[92px]'} rounded-2xl border-2 p-3 text-left flex flex-col justify-between transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-70 ${st.tile} ${
                     selected ? 'ring-2 ring-jaman-saffron ring-offset-1' : ''
                   }`}
@@ -109,11 +113,11 @@ export const PosTableGrid: React.FC<{ onChosen?: () => void; large?: boolean }> 
                   </span>
                   <span className="flex items-center gap-1 text-xs text-slate-600 font-semibold">
                     <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t.capacity} seats
-                    {t.currentGuests ? <span className="font-bold text-jaman-navy">· {t.currentGuests} guests</span> : null}
+                    {t.capacity} {tr('seats')}
+                    {t.currentGuests ? <span className="font-bold text-jaman-navy">· {t.currentGuests} {tr('guests')}</span> : null}
                   </span>
                   <span className={`self-start text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${st.pill}`}>
-                    {selected ? 'Selected' : label}
+                    {selected ? tr('Selected') : tr(label)}
                   </span>
                 </button>
               </li>
@@ -133,9 +137,10 @@ interface Props {
 
 /** "Change table" popup shown over the cart. */
 export const PosTablePickerModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  const { t: tr } = useStaffLanguage();
   const { selectedTable, setSelectedTable, setActiveTab } = usePosStore() as any;
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Select table" maxWidth="3xl" bodyClassName="!p-4">
+    <Modal isOpen={isOpen} onClose={onClose} title={tr('Select table')} maxWidth="3xl" bodyClassName="!p-4">
       <div className="space-y-3">
         <PosTableGrid onChosen={onClose} />
         <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -145,7 +150,7 @@ export const PosTablePickerModal: React.FC<Props> = ({ isOpen, onClose }) => {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-jaman-navy hover:text-jaman-saffronText min-h-[36px]"
           >
             <LayoutGrid className="w-4 h-4" aria-hidden="true" />
-            Open full floor plan
+            {tr('Open full floor plan')}
           </button>
           {selectedTable && (
             <button
@@ -153,7 +158,7 @@ export const PosTablePickerModal: React.FC<Props> = ({ isOpen, onClose }) => {
               onClick={() => { setSelectedTable(null); onClose(); }}
               className="text-xs font-bold text-rose-700 hover:underline min-h-[36px]"
             >
-              Clear table
+              {tr('Clear table')}
             </button>
           )}
         </div>

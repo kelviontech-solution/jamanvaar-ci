@@ -77,8 +77,8 @@ export const PosKotView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-hidden select-none">
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-4 shrink-0">
-        <div>
+      <div className="flex flex-wrap items-center justify-between xl:justify-end gap-4 mb-4 shrink-0">
+        <div className="xl:sr-only">
           <h1 className="text-xl sm:text-2xl font-extrabold text-jaman-navy flex items-center gap-2">
             <ChefHat className="w-6 h-6 text-jaman-saffronText" />
             <span>Kitchen Orders & KOT Tickets</span>

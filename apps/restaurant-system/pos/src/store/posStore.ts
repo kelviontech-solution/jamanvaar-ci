@@ -202,6 +202,8 @@ interface PosState {
   /** Confirmation shown on the floor plan after a dine-in ticket was sent. */
   floorNotice: string | null;
   setFloorNotice: (notice: string | null) => void;
+  /** Opens Billing's table choice. Dishes not sent yet stay saved with the table they belong to. */
+  showTablePicker: () => void;
   setSelectedCustomer: (customer: CustomerAccount | null) => void;
   selectLoyaltyReward: (rewardId: string) => void;
   setDeliveryDetails: (details: Partial<DeliveryDetails>) => void;
@@ -301,6 +303,7 @@ interface PosState {
   updateInstantBillConfig: (config: Partial<InstantBillConfig>) => void;
   updatePrintAutomationConfig: (config: Partial<PrintAutomationConfig>) => void;
   setPosMenuCardImages: (enabled: boolean) => void;
+  setPosAskDishOptions: (enabled: boolean) => void;
 
   requestManagerOverride: (
     action: ManagerOverrideAction,
@@ -719,6 +722,9 @@ function restoredPosUser(session: { userId: string; fullName: string; roleId: st
 }
 
 export const usePosStore = create<PosState>((set, get) => {
+  // After a bill is paid the counter goes back to "Select a table"; a restaurant without tables keeps its order type.
+  const startBillAfterSettlement = () => get().startNewBill(db.tables.some((t) => t.isActive !== false) ? 'DINE_IN' : get().orderType);
+
   // Check for auto-saved crash recovery draft on store initialization
   const initialDraft = PosRecoveryService.loadDraft();
 
@@ -1019,6 +1025,22 @@ export const usePosStore = create<PosState>((set, get) => {
     floorNotice: null,
     setFloorNotice: (notice) => set({ floorNotice: notice }),
 
+    showTablePicker: () => {
+      const state = get();
+      const running = findRunningOrder(state);
+      if (running || state.selectedTable) {
+        parkUnsentWithTable(state, running);
+        get().startNewBill('DINE_IN');
+      } else if (state.cart.items.length === 0) {
+        get().startNewBill('DINE_IN');
+      } else {
+        // An unsaved counter cart with no table is kept as it is; the cashier picks its table from the order panel.
+        set({ orderType: 'DINE_IN' });
+        saveDiscountDraft(get());
+      }
+      get().setActiveTab('MENU');
+    },
+
     setSelectedTable: (table) => {
       const running = findRunningOrder(get());
       // A saved bill belongs to its own table: choosing another table starts a clean cart instead of moving it.
@@ -1193,7 +1215,8 @@ export const usePosStore = create<PosState>((set, get) => {
       // required choice has no default, since a dish must never reach an order with a required choice unmade.
       const groups = resolveModifierGroups(item, db.modifierGroups);
       const defaults = defaultModifierSelection(groups);
-      if (missingRequiredGroups(groups, defaults).length > 0) {
+      const askFirst = !!db.restaurant?.posAskDishOptions && groups.some((g) => g.options.length > 0);
+      if (askFirst || missingRequiredGroups(groups, defaults).length > 0) {
         get().setCustomizingItem(item);
       } else {
         get().addItemToCart(item, selectionToModifiers(groups, defaults), '', item.minQuantity ?? 1);
@@ -1854,7 +1877,7 @@ export const usePosStore = create<PosState>((set, get) => {
         } catch { console.warn('Bill saved; a hardware or live notification needs recovery.'); }
       }
       // Preserve any new work entered while awaiting the worker response.
-      if (JSON.stringify(get().cart) === cartText) get().startNewBill(get().orderType);
+      if (JSON.stringify(get().cart) === cartText) startBillAfterSettlement();
       set({ lastCompletedOrder: saved, isPaymentOpen: false, isReceiptOpen: true });
       try { await db.acknowledgeFinancialMutation(committed.operationId); }
       catch { console.warn('Receipt recovered; checkout acknowledgement will be retried before another collection.'); }
@@ -1993,7 +2016,7 @@ export const usePosStore = create<PosState>((set, get) => {
           isReceiptOpen: true
         });
 
-        get().startNewBill(get().orderType);
+        startBillAfterSettlement();
         SyncOutboxEngine.flush();
       }
 
@@ -2360,6 +2383,12 @@ export const usePosStore = create<PosState>((set, get) => {
     instantBillError: null,
     setIsInstantBillConfirmationOpen: (open: boolean) => set({ isInstantBillConfirmationOpen: open, ...(open ? {} : { instantBillError: null }) }),
 
+    setPosAskDishOptions: (enabled: boolean) => {
+      db.restaurant.posAskDishOptions = enabled;
+      db.notify();
+      lanMeshSync.broadcast('RESTAURANT_CONFIG_UPDATED', db.restaurant);
+    },
+
     setPosMenuCardImages: (enabled: boolean) => {
       if (!db.restaurant) return;
       db.restaurant.posMenuCardImages = enabled;
@@ -2575,7 +2604,7 @@ export const usePosStore = create<PosState>((set, get) => {
             isInstantBillProcessing: false,
             isInstantBillConfirmationOpen: false
           });
-          get().startNewBill(get().orderType);
+          startBillAfterSettlement();
 
           return settled;
         }

@@ -1,6 +1,6 @@
 import { KeyValueStore, getTerminalId } from '@jamanvaar/database';
-export interface KitchenDisplayPreferences { density: 'compact' | 'comfortable' | 'tv'; fallbackMinutes: number; minimumMinutes: number; maximumMinutes: number; }
-export const DEFAULT_KITCHEN_DISPLAY: KitchenDisplayPreferences = {density:'comfortable',fallbackMinutes:10,minimumMinutes:4,maximumMinutes:60};
+export interface KitchenDisplayPreferences { density: 'compact' | 'comfortable' | 'tv'; fallbackMinutes: number; minimumMinutes: number; maximumMinutes: number; ticketOrder: 'PRIORITY' | 'FIFO'; showToCook: boolean; showTicketDetails: boolean; showClock: boolean; }
+export const DEFAULT_KITCHEN_DISPLAY: KitchenDisplayPreferences = {density:'comfortable',fallbackMinutes:10,minimumMinutes:4,maximumMinutes:60,ticketOrder:'PRIORITY',showToCook:false,showTicketDetails:false,showClock:true};
 function key(station: string) {return `kds_display:${getTerminalId('KDS')}:${station}`;}
 export function loadKitchenDisplay(station: string): KitchenDisplayPreferences {
   try {return validateKitchenDisplay({...DEFAULT_KITCHEN_DISPLAY,...JSON.parse(KeyValueStore.get(key(station)) ?? '{}')});} catch {return {...DEFAULT_KITCHEN_DISPLAY};}

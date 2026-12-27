@@ -1,4 +1,5 @@
-import { CachedImg, ModalBackdrop } from '@jamanvaar/ui';
+import { CATEGORY_ICON_OPTIONS } from '@jamanvaar/utils';
+import { CachedImg, ModalBackdrop, MenuCategoryIcon } from '@jamanvaar/ui';
 import React, { useState, useEffect } from 'react';
 import { usePosStore } from '../../store/posStore';
 import { EmptyState } from '@jamanvaar/ui';
@@ -808,7 +809,7 @@ export const PosMenuManagerModal: React.FC<{
                 onClick={() => {
                   setEditingCategory({
                     name: '',
-                    iconName: 'Utensils',
+                    iconName: 'auto',
                     sortOrder: categories.length + 1,
                     isActive: true
                   });
@@ -835,7 +836,7 @@ export const PosMenuManagerModal: React.FC<{
                           {cat.imageUrl ? (
                             <CachedImg src={cat.imageUrl} apiBase={API_BASE} alt={cat.name} className="w-full h-full object-cover" />
                           ) : (
-                            <Layers className="w-6 h-6" />
+                            <MenuCategoryIcon name={cat.name} iconName={cat.iconName} size="lg" />
                           )}
                         </div>
                         <div>
@@ -1890,6 +1891,21 @@ export const PosMenuManagerModal: React.FC<{
                   placeholder="e.g. Starters & Quick Bites"
                   className="w-full bg-jaman-cream border border-jaman-border rounded-xl px-3 py-2 font-bold text-jaman-navy"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="pos-category-icon" className="block text-xs font-bold text-slate-700 mb-1">Symbol</label>
+                <div className="flex items-center gap-2">
+                  <MenuCategoryIcon name={editingCategory.name || 'Meals'} iconName={editingCategory.iconName} size="md" />
+                  <select
+                    id="pos-category-icon"
+                    value={CATEGORY_ICON_OPTIONS.some(([icon]) => icon === editingCategory.iconName) ? editingCategory.iconName : 'auto'}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, iconName: e.target.value })}
+                    className="flex-1 h-10 rounded-xl border border-jaman-border bg-white px-2 text-sm text-jaman-navy"
+                  >
+                    {CATEGORY_ICON_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </div>
               </div>
 
               {/* Category Photo Upload */}

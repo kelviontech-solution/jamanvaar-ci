@@ -26,7 +26,8 @@ export const PosSettingsView: React.FC = () => {
     currentUser,
     updateInstantBillConfig,
     updatePrintAutomationConfig,
-    setPosMenuCardImages
+    setPosMenuCardImages,
+    setPosAskDishOptions
   } = usePosStore();
 
   const [activeSettingsTab, setActiveSettingsTab] = useState<'HARDWARE' | 'REPORTS' | 'INSTANT_BILL' | 'DATABASE' | 'LICENSE'>('HARDWARE');
@@ -343,6 +344,40 @@ ESC/POS Command Engine Verified OK
               }`}
             >
               <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${db.restaurant?.posMenuCardImages ? 'translate-x-5' : 'translate-x-0'}`} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeSettingsTab === 'HARDWARE' && (
+        <div className="bg-white border border-jaman-border rounded-2xl p-5 shadow-2xs space-y-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+            <UtensilsCrossed className="w-5 h-5 text-jaman-saffronText" aria-hidden="true" />
+            <h3 className="font-bold text-sm text-jaman-navy">Dish Sizes &amp; Options</h3>
+          </div>
+          <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <div>
+              <strong className="text-jaman-navy block text-xs">Ask for size and options when a dish is tapped</strong>
+              <span className="text-[11px] text-slate-500">
+                On: a dish with choices (for example Regular, Medium, Large) asks first. Off (default): one tap adds the default choice. Add or change choices in POS Admin → Customisations.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!db.restaurant?.posAskDishOptions}
+              aria-label="Ask for size and options when a dish is tapped"
+              onClick={() => {
+                const next = !db.restaurant?.posAskDishOptions;
+                setPosAskDishOptions(next);
+                setTestPrintFeedback(next ? 'Tapping a dish with choices will now ask first' : 'Tapping a dish now adds the default choice');
+                setTimeout(() => setTestPrintFeedback(''), 3000);
+              }}
+              className={`relative w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
+                db.restaurant?.posAskDishOptions ? 'bg-emerald-500' : 'bg-slate-300'
+              }`}
+            >
+              <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${db.restaurant?.posAskDishOptions ? 'translate-x-5' : 'translate-x-0'}`} />
             </button>
           </div>
         </div>

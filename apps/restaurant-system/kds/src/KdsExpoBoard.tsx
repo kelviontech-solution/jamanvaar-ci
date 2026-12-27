@@ -42,7 +42,7 @@ export const KdsExpoBoard: React.FC<Props> = ({ orders, orderTypeLabel, onServeO
       <div className="col-span-full text-center py-16" data-testid="kds-expo-empty">
         <CheckCheck className="w-10 h-10 mx-auto text-emerald-500 mb-3" />
         <p className="text-lg font-black text-jaman-navy">Nothing waiting at the pass</p>
-        <p className="text-sm text-slate-500 mt-1">Orders appear here as soon as any station starts on them, and leave when everything is served.</p>
+        <p className="text-sm text-slate-500 mt-1">Orders appear here once a station starts them.</p>
       </div>
     );
   }
@@ -51,11 +51,11 @@ export const KdsExpoBoard: React.FC<Props> = ({ orders, orderTypeLabel, onServeO
       {orders.map((o) => {
         const pct = o.total === 0 ? 0 : Math.round(((o.ready + o.served) / o.total) * 100);
         return (
-          <section key={o.orderId} data-testid="kds-expo-order" aria-label={`Order ${o.tokenNumber}`} className={`rounded-3xl border-2 bg-white p-4 shadow-sm space-y-3 ${o.allReady ? 'border-emerald-500 ring-4 ring-emerald-100' : 'border-jaman-border'}`}>
+          <section key={o.orderId} data-testid="kds-expo-order" aria-label={`Order ${o.tokenNumber}`} className={`rounded-xl border-2 bg-white p-3 space-y-3 ${o.allReady ? 'border-emerald-500 ring-4 ring-emerald-100' : 'border-jaman-border'}`}>
             <header className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-xl font-black text-jaman-navy truncate">{o.tableNumber ? `Table ${o.tableNumber}` : `Token ${o.tokenNumber}`}</h3>
-                <p className="text-xs font-bold text-slate-500">#{o.orderNumber} · {orderTypeLabel(o.orderType)}</p>
+                <h3 className="text-xl font-black text-jaman-navy truncate">{o.tableNumber ? `Table ${o.tableNumber}` : ['TAKEAWAY', 'DELIVERY', 'PICKUP'].includes(o.orderType) ? 'Parcel' : `Token ${o.tokenNumber}`}</h3>
+                <p className="text-xs font-bold text-slate-500">Token {o.tokenNumber} · {orderTypeLabel(o.orderType)}</p>
               </div>
               <span className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm font-mono font-black ${AGE_STYLE[o.age.level]}`}>
                 <Clock className="w-3.5 h-3.5" />{o.age.timeStr}

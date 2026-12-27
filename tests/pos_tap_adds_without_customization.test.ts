@@ -60,4 +60,19 @@ describe('tapping a dish card', () => {
     pos().setCustomizingItem(item as never);
     expect(pos().customizingItem?.id).toBe('tap-pizza');
   });
+
+  it('asks first when "ask size and options" is on, and leaves plain dishes as one tap', () => {
+    db.modifierGroups.push(sizeGroup(true) as never);
+    const item = pizza('grp-size');
+    const plain = { ...db.menuItems[0], id: 'plain', isAvailable: true, modifierGroupIds: [] };
+    db.menuItems.push(item as never, plain as never);
+    pos().setPosAskDishOptions(true);
+    pos().quickAddOrCustomize(item as never);
+    expect(pos().cart.items).toHaveLength(0);
+    expect(pos().customizingItem?.id).toBe('tap-pizza');
+    pos().setCustomizingItem(null as never);
+    pos().quickAddOrCustomize(plain as never);
+    expect(pos().cart.items).toHaveLength(1);
+    expect(pos().customizingItem).toBeFalsy();
+  });
 });

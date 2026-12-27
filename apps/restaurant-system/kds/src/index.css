@@ -34,16 +34,16 @@
 .kds-density-tv .kds-ticket .kds-dish-name { font-size: 1.5rem; line-height: 1.25; }
 .kds-density-tv .kds-ticket button { min-height: 56px; font-size: 1rem; }
 .kds-density-tv .kds-timer { font-size: 1.25rem; padding: .5rem 1rem; }
-.kds-density-compact .kds-ticket-body { padding: .75rem; }
+.kds-density-compact .kds-ticket-body { padding: .375rem; }
 .kds-ticket {
   container-type: inline-size;
   overflow-wrap: anywhere;
 }
 .kds-ticket-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .kds-ticket-body > :not(.kds-dishes), .kds-ticket-footer { flex-shrink: 0; }
-.kds-token { font-size: 1.75rem; font-size: clamp(1.5rem, 8cqi, 2.25rem); }
-.kds-timer { font-size: 1rem; font-size: clamp(.95rem, 4.5cqi, 1.1rem); }
-.kds-dish-name { font-size: 1.0625rem; font-size: clamp(1.0625rem, 5cqi, 1.375rem); overflow-wrap: anywhere; }
+.kds-token { font-size: 1.375rem; font-size: clamp(1.25rem, 7cqi, 1.625rem); }
+.kds-timer { font-size: .9375rem; font-size: clamp(.875rem, 4.5cqi, 1rem); }
+.kds-dish-name { font-size: 1rem; font-size: clamp(.9375rem, 5cqi, 1.125rem); overflow-wrap: anywhere; }
 .kds-dishes:focus-visible { outline: 2px solid #E66817; outline-offset: 3px; }
 .kds-density-tv .kds-token { font-size: clamp(2rem, 10cqi, 3rem); }
 .kds-ticket-footer > .flex { flex-wrap:wrap; gap:.5rem; min-width:0; }

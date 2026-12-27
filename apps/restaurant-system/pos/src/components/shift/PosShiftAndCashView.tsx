@@ -1,3 +1,4 @@
+import { useSeesMoney } from '../common/useSeesMoney';
 import {requestDeviceBackup} from '@jamanvaar/sync';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
@@ -11,6 +12,7 @@ import { EmptyState, ModalBackdrop, useStaffLanguage } from '@jamanvaar/ui';
 import { Clock, CircleDollarSign, Lock, Unlock, Printer, Download, X } from 'lucide-react';
 
 export const PosShiftAndCashView: React.FC = () => {
+  const seesMoney = useSeesMoney();
   const {t} = useStaffLanguage();
   const {
     currentUser,
@@ -224,7 +226,7 @@ export const PosShiftAndCashView: React.FC = () => {
     if (cashVariance !== 0 && !closeShiftNotes.trim()) { showToast('Explain the cash discrepancy before closing.'); return; }
     if (activeShift.cashierId !== currentUser.id && !isManagerOrAboveRole(currentUser)) { showToast('Only the register cashier or a manager can close this shift.'); return; }
     if (cashVariance !== 0 && !isManagerOrAboveRole(currentUser)) {
-      usePosStore.getState().requestManagerOverride('CLOSE_DAY', 'Approve register cash discrepancy', `Register ${activeShift.posId}: ${cashVariance}. ${closeShiftNotes.trim()}`, manager => finalizeShift(manager));
+      usePosStore.getState().requestManagerOverride('CLOSE_DAY', 'Approve register cash discrepancy', `Register ${activeShift.posId}: cash discrepancy. ${closeShiftNotes.trim()}`, manager => finalizeShift(manager));
       return;
     }
     finalizeShift(currentUser.fullName);
@@ -350,10 +352,10 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-y-auto select-none space-y-6">
       
-      {unassignedCash.length > 0 && <section aria-label="Cash outside register shifts" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3"><h2 className="font-bold">Cash without a register shift</h2><p className="text-sm">{unassignedCash.length} older collections total {formatINR(unassignedCash.reduce((sum,row)=>sum+row.cash,0))}. These collections are already in revenue, but were not assigned to a cash drawer. Review the bills with your manager and reconcile the physical cash through Shift & Cash. Do not collect these bills again.</p><ul className="max-h-40 overflow-auto text-sm">{unassignedCash.map(row=><li key={row.order.id}>#{row.order.tokenNumber} / {formatINR(row.cash)} / {row.order.cashierName || 'Cashier not recorded'}</li>)}</ul><button type="button" className="min-h-11 rounded-xl border px-4 font-bold" onClick={()=>setActiveTab('BILLS')}>Review collected bills</button></section>}
+      {seesMoney && unassignedCash.length > 0 && <section aria-label="Cash outside register shifts" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3"><h2 className="font-bold">Cash without a register shift</h2><p className="text-sm">{unassignedCash.length} older collections total {formatINR(unassignedCash.reduce((sum,row)=>sum+row.cash,0))}. These collections are already in revenue, but were not assigned to a cash drawer. Review the bills with your manager and reconcile the physical cash through Shift & Cash. Do not collect these bills again.</p><ul className="max-h-40 overflow-auto text-sm">{unassignedCash.map(row=><li key={row.order.id}>#{row.order.tokenNumber} / {formatINR(row.cash)} / {row.order.cashierName || 'Cashier not recorded'}</li>)}</ul><button type="button" className="min-h-11 rounded-xl border px-4 font-bold" onClick={()=>setActiveTab('BILLS')}>Review collected bills</button></section>}
       {/* 1. Page Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between xl:justify-end gap-3 shrink-0">
+        <div className="xl:sr-only">
           <div className="flex items-center gap-2">
             <Clock className="w-6 h-6 text-jaman-saffronText" />
             <h1 className="text-xl sm:text-2xl font-black text-jaman-navy"> {t("Shift & Cash Management")} </h1>
@@ -428,16 +430,19 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
             </div>
 
             {/* Quick Summary Pill */}
-            <div className="text-right">
+            {seesMoney && (
+<div className="text-right">
               <span className="text-[10px] uppercase font-bold text-slate-500 block tracking-wider"> {t("Expected Drawer Cash")} </span>
               <span className="text-2xl sm:text-3xl font-black font-mono text-jaman-navy">
                 {formatINR(expectedDrawerCash)}
               </span>
             </div>
+)}
           </div>
 
           {/* Row 1: Primary Metrics Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          {seesMoney && (
+<div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="p-3.5 bg-jaman-cream rounded-2xl border border-jaman-border">
               <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block"> {t("Total Shift Sales")} </span>
               <strong className="text-xl font-black font-mono text-jaman-navy block mt-0.5">
@@ -471,9 +476,11 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
               <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block"> {t("Starting drawer balance")} </span>
             </div>
           </div>
+)}
 
           {/* Row 2: Cash Drawer Math Formula & Payment Mix */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {seesMoney && (
+<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             
             {/* Left: Cash Drawer Exact Formula */}
             <div className="bg-jaman-cream p-4 rounded-2xl border border-jaman-border space-y-2 text-xs">
@@ -537,6 +544,7 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
               </div>
             </div>
           </div>
+)}
 
           {/* Row 3: Cash Movements Log for Active Shift */}
           <div className="bg-white border border-jaman-border rounded-2xl p-4 space-y-3">
@@ -573,7 +581,7 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                     <strong className={`font-mono text-sm ${
                       mov.type === 'CASH_IN' ? 'text-emerald-700' : 'text-rose-600'
                     }`}>
-                      {mov.type === 'CASH_IN' ? '+' : '-'} {formatINR(mov.amount)}
+                      {seesMoney && <>{mov.type === 'CASH_IN' ? '+' : '-'} {formatINR(mov.amount)}</>}
                     </strong>
                   </div>
                 ))}
@@ -655,31 +663,31 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                     </div>
 
                     <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${
-                      !hasVariance
+                      !seesMoney || !hasVariance
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-amber-100 text-amber-900'
                     }`}>
-                      {!hasVariance ? 'BALANCED' : `VARIANCE: ${formatINR(shift.cashVariance || 0)}`}
+                      {!seesMoney ? 'CLOSED' : !hasVariance ? 'BALANCED' : `VARIANCE: ${formatINR(shift.cashVariance || 0)}`}
                     </span>
                   </div>
 
                   <div className="text-xs space-y-1 text-slate-600">
-                    <div className="flex justify-between">
+                    {seesMoney && (<div className="flex justify-between">
                       <span> {t("Total Sales:")} </span>
                       <strong className="font-mono text-jaman-navy">{formatINR(shift.totalSales)}</strong>
-                    </div>
+                    </div>)}
                     <div className="flex justify-between">
                       <span> {t("Orders Handled:")} </span>
                       <strong className="font-mono text-jaman-navy">{shift.totalOrders}</strong>
                     </div>
-                    <div className="flex justify-between">
+                    {seesMoney && (<div className="flex justify-between">
                       <span> {t("Cash Collected:")} </span>
                       <strong className="font-mono text-amber-700">{formatINR(shift.totalCashSales)}</strong>
-                    </div>
-                    <div className="flex justify-between">
+                    </div>)}
+                    {seesMoney && (<div className="flex justify-between">
                       <span> {t("Counted Cash:")} </span>
                       <strong className="font-mono text-jaman-navy">{formatINR(shift.closingCash ?? shift.actualCash ?? 0)}</strong>
-                    </div>
+                    </div>)}
                     <div className="text-[10px] text-slate-500 pt-1 border-t border-jaman-border/60">
                       {new Date(shift.openedAt).toLocaleDateString('en-IN')} • {new Date(shift.openedAt).toLocaleTimeString('en-IN')} → {shift.closedAt ? new Date(shift.closedAt).toLocaleTimeString('en-IN') : 'Closed'}
                     </div>
@@ -689,11 +697,13 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                 <div className="flex items-center justify-between pt-2 border-t border-jaman-border/60 gap-2">
                   <button
                     type="button"
+                    hidden={!seesMoney}
                     onClick={() => setSelectedHistoricalShift(shift)}
                     className="flex-1 py-1.5 bg-white hover:bg-slate-50 text-jaman-navy border border-jaman-border rounded-xl text-xs font-bold transition-all shadow-2xs"
                   > {t("View Details")} </button>
                   <button
                     type="button"
+                    hidden={!seesMoney}
                     onClick={() => handlePrintShiftTicket(shift)}
                     className="p-1.5 bg-white hover:bg-slate-50 text-jaman-navy border border-jaman-border rounded-xl transition-all shadow-2xs"
                     title="Print Shift Ticket"
@@ -702,6 +712,7 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                   </button>
                   <button
                     type="button"
+                    hidden={!seesMoney}
                     onClick={() => handleDownloadShiftPdf(shift)}
                     className="p-1.5 bg-white hover:bg-slate-50 text-jaman-navy border border-jaman-border rounded-xl transition-all shadow-2xs"
                     title="Download Shift PDF"
@@ -939,7 +950,8 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
 
             <form onSubmit={handleCloseShiftSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
               {/* Expected Summary Box */}
-              <div className="bg-white p-3.5 rounded-2xl border border-jaman-border space-y-1.5 text-slate-600">
+              {seesMoney && (
+<div className="bg-white p-3.5 rounded-2xl border border-jaman-border space-y-1.5 text-slate-600">
                 <div className="flex justify-between">
                   <span> {t("Opening Float:")} </span>
                   <strong className="font-mono text-jaman-navy">{formatINR(activeShift.openingCash)}</strong>
@@ -957,6 +969,7 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                   <span className="font-mono text-jaman-saffronText">{formatINR(expectedDrawerCash)}</span>
                 </div>
               </div>
+)}
 
               {/* Denomination Counter Grid */}
               <div className="bg-white p-4 rounded-2xl border border-jaman-border space-y-2.5">
@@ -1008,14 +1021,14 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
                     <span className="font-bold text-slate-700"> {t("Counted Cash:")} </span>
                     <span className="font-mono font-black text-base text-jaman-navy">{formatINR(countedCash)}</span>
                   </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-amber-200">
+                  {seesMoney && (<div className="flex justify-between items-center pt-1 border-t border-amber-200">
                     <span className="font-bold text-slate-700"> {t("Calculated Variance:")} </span>
                     <span className={`font-mono font-black text-xs ${
                       cashVariance === 0 ? 'text-emerald-700' : cashVariance > 0 ? 'text-blue-700' : 'text-rose-700'
                     }`}>
                       {cashVariance === 0 ? 'MATCHED (₹0)' : cashVariance > 0 ? `+ ₹${cashVariance} (OVER)` : `- ₹${Math.abs(cashVariance)} (SHORT)`}
                     </span>
-                  </div>
+                  </div>)}
                 </div>
               </div>
 
@@ -1053,7 +1066,7 @@ VARIANCE:      Rs. ${shift.cashVariance || 0}
       )}
 
       {/* MODAL 4: HISTORICAL SHIFT DETAIL INSPECTOR */}
-      {selectedHistoricalShift && (
+      {seesMoney && selectedHistoricalShift && (
         <ModalBackdrop className="flex items-center justify-center p-4 animate-in fade-in select-none">
           <div className="bg-jaman-cream border border-jaman-border w-full max-w-2xl max-h-[92vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95">
             <div className="p-4 bg-white border-b border-jaman-border flex items-center justify-between shrink-0">

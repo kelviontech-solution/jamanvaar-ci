@@ -98,6 +98,8 @@ export interface Restaurant {
   // POS counter grid: show each dish's photo on its tile. Off by default (undefined = off) so
   // existing terminals keep today's compact, text-only card until a restaurant turns this on.
   posMenuCardImages?: boolean;
+  // POS billing: tapping a dish that has choices (size, add-ons) asks which one. Off (undefined): the tap adds the default.
+  posAskDishOptions?: boolean;
   createdAt: string;
   updatedAt: string;
 }

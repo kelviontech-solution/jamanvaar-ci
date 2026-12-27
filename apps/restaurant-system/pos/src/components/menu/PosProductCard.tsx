@@ -3,7 +3,7 @@ import React, { useRef } from 'react';
 import { MenuItem } from '@jamanvaar/types';
 import { usePosStore } from '../../store/posStore';
 import { db } from '@jamanvaar/database';
-import { sound, CachedImg } from '@jamanvaar/ui';
+import { sound, CachedImg, useStaffLanguage } from '@jamanvaar/ui';
 import { SlidersHorizontal, Flame } from 'lucide-react';
 import { API_BASE } from '../../cloud/cloudClient';
 
@@ -18,6 +18,8 @@ interface PosProductCardProps {
  * only shows what a cashier needs to pick fast: the dish, its price, and how many are already on the order.
  */
 export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) => {
+  const { t: tr, name: localDishName } = useStaffLanguage();
+  const dishTitle = localDishName(item);
   const { quickAddOrCustomize, setCustomizingItem, cart } = usePosStore();
   const lastTapRef = useRef<number>(0);
 
@@ -61,7 +63,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) =>
     <span
       className={`w-4 h-4 bg-white border flex items-center justify-center rounded-[4px] shrink-0 ${isPureVeg ? 'border-emerald-600' : 'border-rose-600'}`}
       role="img"
-      aria-label={isPureVeg ? 'Vegetarian' : 'Non-vegetarian'}
+      aria-label={isPureVeg ? tr('Vegetarian') : tr('Non-vegetarian')}
     >
       <span className={`w-2 h-2 rounded-full ${isPureVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
     </span>
@@ -81,7 +83,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) =>
         type="button"
         onClick={handleAdd}
         disabled={!item.isAvailable}
-        aria-label={item.isAvailable ? `Add ${item.name}${hint ? ` (${hint})` : ''}, ₹${item.price}${inCartCount > 0 ? `, ${inCartCount} in order` : ''}` : `${item.name}${hint ? ` (${hint})` : ''}, out of stock`}
+        aria-label={item.isAvailable ? `${tr('Add')} ${dishTitle}${hint ? ` (${hint})` : ''}, ₹${item.price}${inCartCount > 0 ? `, ${inCartCount} in order` : ''}` : `${dishTitle}${hint ? ` (${hint})` : ''}, out of stock`}
         className={`w-full flex flex-col text-left rounded-2xl select-none cursor-pointer active:scale-[0.98] transition-transform disabled:cursor-not-allowed ${
           showImages ? 'gap-2' : 'min-h-[96px] p-3 justify-between gap-3'
         }`}
@@ -101,8 +103,8 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) =>
 
         <span className={`flex items-start gap-2 min-w-0 ${showImages ? 'px-3 pt-1' : 'pr-7'}`}>
           {!showImages && vegDot}
-          <span className="font-semibold text-[15px] text-jaman-navy leading-snug line-clamp-2 break-words" title={item.name}>
-            {item.name}
+          <span className="font-semibold text-[15px] text-jaman-navy leading-snug line-clamp-2 break-words" title={dishTitle}>
+            {dishTitle}
           </span>
         </span>
         {hint && <span className={`text-[11px] text-slate-500 leading-snug line-clamp-2 ${showImages ? 'px-3' : ''}`} title={hint}>{hint}</span>}
@@ -111,14 +113,14 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) =>
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="text-base font-bold text-jaman-navy tabular-nums">₹{item.price}</span>
             {item.spiceLevel && item.spiceLevel !== 'NONE' && (
-              <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" aria-label="Spicy" role="img" />
+              <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" aria-label={tr('Spicy')} role="img" />
             )}
             {item.dietaryType === 'JAIN' && (
-              <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md">JAIN</span>
+              <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md">{tr('JAIN')}</span>
             )}
           </span>
           {!item.isAvailable && (
-            <span className="text-[11px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">Out of Stock</span>
+            <span className="text-[11px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">{tr('Out of Stock')}</span>
           )}
         </span>
       </button>
@@ -136,7 +138,7 @@ export const PosProductCard: React.FC<PosProductCardProps> = ({ item, hint }) =>
         <button
           type="button"
           onClick={handleCustomize}
-          title="Customize size, crust, spice, add-ons"
+          title={tr('Customize size, crust, spice, add-ons')}
           aria-label={`Customize ${item.name}${hint ? ` (${hint})` : ''}`}
           className="absolute bottom-2 right-2 w-9 h-9 rounded-xl bg-jaman-cream hover:bg-[#FFF4ED] text-slate-500 hover:text-jaman-saffronText flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
         >
