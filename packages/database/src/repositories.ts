@@ -18,6 +18,7 @@ import { crossedOrderHistoryThreshold } from './order_history_size';
 import { resetEntitySyncCursors } from './sync_cursors';
 import { kitchenRank, resolveKitchenState, deriveTicketStatus } from './kitchen_status';
 import { TableSync } from './table_sync';
+import { freeTableAfterPayment } from './table_settlement';
 import { canMoveTable } from './table_state';
 import { MenuItemSync, CategorySync, ComboSync, CouponSync, CustomerSync, LoyaltyTierSync, LoyaltyRewardSync } from './collection_sync';
 import { InventoryItemSync, RecipeSync, SupplierSync, GoodsReceiptSync, PurchaseOrderSync, StockCountSync, PurchaseReturnSync, SupplierPaymentSync } from './inventory_sync';
@@ -907,13 +908,10 @@ export class OrderRepository {
       actor
     });
 
-    // Release table if dine-in
+    // Release table if dine-in -- unless food for this bill is still due (see table_settlement.ts).
     if (order.tableId) {
       const tbl = db.tables.find((t) => t.id === order.tableId || t.tableNumber === order.tableNumber);
-      if (tbl && tbl.currentOrderId === id) {
-        tbl.status = 'AVAILABLE';
-        tbl.currentOrderId = undefined;
-      }
+      if (tbl && tbl.currentOrderId === id) freeTableAfterPayment(tbl, order, db.kots);
     }
 
     // Update Shift stats if active shift exists
@@ -1366,14 +1364,11 @@ export class TableRepository {
   public static releaseSettledTables(): number {
     let released = 0;
     for (const table of db.tables) {
-      if (!table.currentOrderId) continue;
+      // CLEANING with an order is a paid table waiting for staff to release it.
+      if (!table.currentOrderId || table.status === 'CLEANING') continue;
       const order = db.orders.find((o) => o.id === table.currentOrderId);
       if (!order || (order.orderStatus !== 'COMPLETED' && order.orderStatus !== 'CANCELLED')) continue;
-      table.status = 'AVAILABLE';
-      table.currentOrderId = undefined;
-      table.currentGuests = undefined;
-      table.openedById = undefined;
-      table.openedByName = undefined;
+      freeTableAfterPayment(table, order, db.kots);
       released += 1;
     }
     if (released > 0) db.notify();
@@ -3761,6 +3756,8 @@ export class HeldOrderRepository {
       label: order.label || `Held Cart #${db.heldOrders.length + 1}`,
       orderType: order.orderType || 'DINE_IN',
       tableNumber: order.tableNumber,
+      ...(order.tableDraft ? { tableDraft: true } : {}),
+      ...(order.runningOrderId ? { runningOrderId: order.runningOrderId } : {}),
       customerName: order.customerName,
       customerPhone: order.customerPhone,
       cart: order.cart!,
@@ -5321,7 +5318,7 @@ export class BusinessDayRepository {
     let active = [...db.businessDays].sort((a, b) => b.businessDate.localeCompare(a.businessDate)).find(
       d => ['OPEN', 'REOPENED', 'CLOSING'].includes(d.status) && d.businessDate >= currentCanonical.dateKey
     );
-    if (rolled) db.notify();
+    if (rolled) db.notify(true);
 
     if (!active) {
       const now = new Date();
@@ -5359,7 +5356,7 @@ export class BusinessDayRepository {
         updatedAt: now.toISOString()
       };
       db.businessDays.unshift(active);
-      db.notify();
+      db.notify(true);
     }
     return active;
   }

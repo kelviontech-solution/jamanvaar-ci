@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { captainDb } from '@jamanvaar/database';
 import { JamanvaarAuthLayout, APP_HERO_IMAGES, JAMANVAARStartup, TerminalLogoutButton } from '@jamanvaar/ui';
-import { captainOwnerLogin, releaseCaptainTerminal, CloudApiError, TERMINAL_API_BASE, getCaptainDeviceId, getCaptainDeviceTokenForLogout, resetTerminal } from '../../cloud/cloudClient';
+import { captainOwnerLogin, releaseCaptainTerminal, CloudApiError, TERMINAL_API_BASE, getCaptainDeviceId, resolveCaptainDeviceToken, resetTerminal } from '../../cloud/cloudClient';
 import { AlertCircle, ArrowRight, KeyRound } from 'lucide-react';
 
 /**
@@ -249,7 +249,7 @@ export const CaptainSignInScreen: React.FC<{
             </form>
           )}
           <div className="flex justify-center">
-            <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="CAPTAIN" restaurantName={captainDb.restaurant?.name || 'this restaurant'} deviceId={getCaptainDeviceId()} deviceToken={getCaptainDeviceTokenForLogout()} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
+            <TerminalLogoutButton apiBase={TERMINAL_API_BASE} deviceType="CAPTAIN" restaurantName={captainDb.restaurant?.name || 'this restaurant'} deviceId={getCaptainDeviceId()} deviceToken={resolveCaptainDeviceToken} onLoggedOut={() => { resetTerminal(); window.location.reload(); }} />
           </div>
         </div>
       </JamanvaarAuthLayout>

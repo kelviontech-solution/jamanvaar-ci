@@ -115,6 +115,8 @@ export const KdsTicketCard: React.FC<Props> = ({ kot, age, progress, orderTypeLa
               {kot.tableNumber && <span className="text-slate-500">#{kot.tokenNumber}</span>}
               <span className="text-slate-500">•</span>
               <span className="text-slate-500">{kot.station}</span>
+              {/* Two orders can carry the same token (different terminals); the order number tells them apart. */}
+              <span className="text-slate-500">• {kot.orderNumber}</span>
             </div>
           </div>
 

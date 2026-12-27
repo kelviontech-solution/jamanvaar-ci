@@ -1,16 +1,19 @@
 import { PosLoyaltyRewards } from '../customers/PosLoyaltyRewards';
 import { PosGuestCard } from '../customers/PosGuestCard';
-import { CachedImg, useConfirm } from '@jamanvaar/ui';
+import { CachedImg, Modal, useConfirm } from '@jamanvaar/ui';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PosTablePickerModal } from '../tables/PosTablePickerModal';
 import { usePosStore } from '../../store/posStore';
 import { OrderType } from '@jamanvaar/types';
 import { db, InventoryRepository } from '@jamanvaar/database';
+import { NetworkStatusService } from '@jamanvaar/api';
 import { JAMANVAAR_LOGOS, sound } from '@jamanvaar/ui';
 import { PosOrderNotesModal } from './PosOrderNotesModal';
 import { PosCustomerSearchDrawer } from '../customers/PosCustomerSearchDrawer';
 import { PosRepeatOrderModal } from '../orders/PosRepeatOrderModal';
+
+const hasUnsentQty = (line: { quantity: number; kotSentQty?: number }) => line.quantity > (line.kotSentQty || 0);
 
 // B2-020: offered 1-12 guests regardless of the table's own seating capacity (BUG-109 was fixed
 // for Captain's own guest-count picker only, via this identical helper — captainStore.ts's
@@ -39,6 +42,7 @@ export const PosCart: React.FC = () => {
     loadOrderForSettlement,
     cartOrderBaseline,
     runningOrderId,
+    setIsPrintQueueOpen,
     billDiscountPercent,
     clearCart,
     holdCurrentOrder,
@@ -50,8 +54,20 @@ export const PosCart: React.FC = () => {
     isDiscountModalOpen,
     setIsDiscountModalOpen,
     executeInstantBill,
-    isInstantBillProcessing
+    isInstantBillProcessing,
+    startNewBill,
+    setFloorNotice
   } = usePosStore();
+  // The order type the cashier asked for while this bill still had dishes not sent to the kitchen.
+  const [pendingType, setPendingType] = useState<OrderType | null>(null);
+  const chooseOrderType = (type: OrderType) => {
+    const result = setOrderType(type);
+    if (!result.ok && result.needsUnsentChoice) setPendingType(type);
+  };
+  const finishTypeChange = (unsent: 'SAVE' | 'DISCARD') => {
+    if (pendingType) setOrderType(pendingType, unsent);
+    setPendingType(null);
+  };
   const { prompt, notify, confirmDialog } = useConfirm();
   const cancellingSentRef = useRef(false);
   const [isCancellingSent, setIsCancellingSent] = useState(false);
@@ -141,6 +157,12 @@ export const PosCart: React.FC = () => {
         sound.play('kot');
         setKotSentState(true);
         setTimeout(() => setKotSentState(false), 3000);
+        // A dine-in ticket is done with this table for now: back to Billing's "Select a table" screen for the next one.
+        if (orderType === 'DINE_IN' && selectedTable) {
+          setFloorNotice(`Kitchen ticket saved for Table ${selectedTable.tableNumber}.${NetworkStatusService.isOnline() ? '' : ' Offline: other screens will receive it when the connection returns.'}`);
+          startNewBill('DINE_IN');
+          setActiveTab('MENU');
+        }
       } else {
         sound.play('warning');
       }
@@ -175,6 +197,10 @@ export const PosCart: React.FC = () => {
   const stockShortages = InventoryRepository.getShortages(cart.items.map((ci) => ({ menuItemId: ci.menuItemId, quantity: ci.quantity })));
   const unsentCount = cart.items.reduce((n, ci) => n + Math.max(0, ci.quantity - (ci.kotSentQty || 0)), 0);
   const hasSentItems = cart.items.some((ci) => (ci.kotSentQty || 0) > 0);
+  // Reaching the kitchen screens and coming out of the printer are separate results; show a failed print as its own thing.
+  const billId = runningOrderId ?? selectedTable?.currentOrderId;
+  const billNumber = billId ? db.orders.find((o) => o.id === billId)?.orderNumber : undefined;
+  const unprintedTickets = hasSentItems && billNumber ? db.printJobs.filter((j) => j.type === 'KOT_TICKET' && j.orderNumber === billNumber && j.status === 'FAILED').length : 0;
   const activeOrderId = runningOrderId ?? cartOrderBaseline?.orderId ?? selectedTable?.currentOrderId;
   const activeOrder = activeOrderId ? db.orders.find(order => order.id === activeOrderId) : undefined;
   const canSendKot = hasItems && unsentCount > 0 && !isSendingKot;
@@ -218,7 +244,7 @@ export const PosCart: React.FC = () => {
                 key={t.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setOrderType(t.id)}
+                onClick={() => chooseOrderType(t.id)}
                 className={`h-8 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors min-w-0 ${
                   active ? 'bg-white text-jaman-saffronText shadow-sm ring-1 ring-jaman-border' : 'text-slate-600 hover:text-jaman-navy'
                 }`}
@@ -273,13 +299,19 @@ export const PosCart: React.FC = () => {
       <div className="flex-1 min-h-[110px] overflow-y-auto overscroll-contain px-4 bg-white [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5">
         {hasItems ? (
           <>
+            {unprintedTickets > 0 && (
+              <div role="status" className="mt-3 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2">
+                <span>{unprintedTickets === 1 ? '1 kitchen ticket has' : `${unprintedTickets} kitchen tickets have`} not printed. The order is saved.</span>
+                <button type="button" onClick={() => setIsPrintQueueOpen(true)} className="underline shrink-0 cursor-pointer">Print queue</button>
+              </div>
+            )}
             {stockShortages.length > 0 && (
               <div role="alert" className="mt-3 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 text-xs font-semibold text-amber-900">
                 Low stock: {stockShortages.map((sh) => `${sh.itemName} (need ${Math.round(sh.needed * 100) / 100} ${sh.unit}, have ${Math.round(sh.available * 100) / 100})`).join(', ')}
               </div>
             )}
             <ul className="divide-y divide-[#F0ECE5] -my-px">
-              {cart.items.map((ci) => {
+              {[...cart.items].sort((a, b) => Number(hasUnsentQty(a)) - Number(hasUnsentQty(b))).map((ci, index, ordered) => {
                 const sentQty = ci.kotSentQty || 0;
                 const isSent = sentQty > 0;
                 // Any decrement/removal that would cut into the sent portion must go through the
@@ -289,8 +321,15 @@ export const PosCart: React.FC = () => {
                   ...(ci.selectedModifiers || []).map((m) => m.optionName),
                   ci.specialInstructions ? `Note: ${ci.specialInstructions}` : ''
                 ].filter(Boolean).join(' · ');
+                const startsGroup = hasSentItems && unsentCount > 0 && (index === 0 || hasUnsentQty(ordered[index - 1]) !== hasUnsentQty(ci));
                 return (
-                  <li key={ci.cartItemId} className="py-1">
+                  <React.Fragment key={ci.cartItemId}>
+                  {startsGroup && (
+                    <li className="pt-2 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      {hasUnsentQty(ci) ? 'New — not sent yet' : 'Already sent to kitchen'}
+                    </li>
+                  )}
+                  <li className="py-1">
                     <div className="flex items-center gap-2.5">
                       <span
                         className={`w-4 h-4 rounded-[4px] border bg-white flex items-center justify-center shrink-0 ${ci.item.dietaryType === 'NON_VEG' ? 'border-rose-600' : 'border-emerald-600'}`}
@@ -301,7 +340,7 @@ export const PosCart: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <h3 title={detail ? `${ci.item.name} · ${detail}` : ci.item.name} className="font-semibold text-sm text-jaman-navy leading-tight line-clamp-2">
                           {ci.item.name}
-                          {detail && <span className="ml-1.5 text-xs font-normal text-slate-500">{detail}</span>}
+                          {detail && <span className="text-xs font-normal text-slate-500">{' · '}{detail}</span>}
                         </h3>
                         {isSent && (
                           <p className="text-[11px] font-semibold text-slate-500 leading-tight">
@@ -378,6 +417,7 @@ export const PosCart: React.FC = () => {
                       </div>
                     )}
                   </li>
+                  </React.Fragment>
                 );
               })}
             </ul>
@@ -443,7 +483,7 @@ export const PosCart: React.FC = () => {
         {kotSentState && (
           <div role="status" className="p-2 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs rounded-xl font-bold text-center flex items-center justify-center gap-1.5">
             <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-            <span>KOT Sent to Kitchen Stations!</span>
+            <span>{NetworkStatusService.isOnline() ? 'KOT saved for the kitchen.' : 'KOT saved. Offline: the kitchen receives it when the connection returns.'}</span>
           </div>
         )}
 
@@ -565,6 +605,21 @@ export const PosCart: React.FC = () => {
       {/* Portalled to <body>: the cart root is its own stacking context, which would paint the sidebar over the picker. */}
       {createPortal(<PosTablePickerModal isOpen={tablePickerOpen} onClose={() => setTablePickerOpen(false)} />, document.body)}
       {confirmDialog}
+      {pendingType && createPortal(
+        <Modal isOpen onClose={() => setPendingType(null)} title="Dishes not sent to the kitchen" maxWidth="sm">
+          <p className="text-sm text-slate-700">
+            {selectedTable ? `Table ${selectedTable.tableNumber}` : 'This bill'} has {unsentCount} {unsentCount === 1 ? 'dish' : 'dishes'} not sent yet. Dishes already sent stay with this bill either way.
+          </p>
+          <div className="mt-4 flex flex-col gap-2">
+            <button type="button" onClick={() => finishTypeChange('SAVE')} className="min-h-11 rounded-xl bg-jaman-saffron hover:bg-[#C95A12] text-white font-bold text-sm">
+              {selectedTable ? `Save them with Table ${selectedTable.tableNumber}` : 'Save them with this bill'}
+            </button>
+            <button type="button" onClick={() => finishTypeChange('DISCARD')} className="min-h-11 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-sm">Discard the unsent dishes</button>
+            <button type="button" onClick={() => setPendingType(null)} className="min-h-11 rounded-xl border border-jaman-border text-jaman-navy font-bold text-sm">Cancel, keep this order</button>
+          </div>
+        </Modal>,
+        document.body
+      )}
     </fieldset>
   );
 };

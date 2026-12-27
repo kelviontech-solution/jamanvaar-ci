@@ -3,7 +3,7 @@ import { PosLoyaltyRewards } from '../customers/PosLoyaltyRewards';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePosStore, isManagerOrAboveRole } from '../../store/posStore';
 import { PaymentMethod, PaymentSplit } from '@jamanvaar/types';
-import { AuditRepository, CustomerCreditRepository, OrderRepository, ShiftRepository } from '@jamanvaar/database';
+import { AuditRepository, CustomerCreditRepository, OrderRepository, ShiftRepository, db, hasKitchenWorkPending } from '@jamanvaar/database';
 import { formatINR, generateUUID } from '@jamanvaar/utils';
 import { sound, useDialogFocus, useConfirm } from '@jamanvaar/ui';
 import { useStaffLanguage } from '@jamanvaar/ui';
@@ -84,6 +84,8 @@ export const PosPaymentModal: React.FC = () => {
   const collectedPaise = runningPaymentOrder?.paymentAllocationSummary?.collectedPaise ?? 0;
   const totalPayable = runningPaymentOrder?.paymentAllocationSummary ? runningPaymentOrder.paymentAllocationSummary.outstandingPaise / 100 : Number(cart?.totalPayable) || 0;
   const itemsCount = cart?.items?.length || 0;
+  // Paying does not finish the food: say so before the money is taken.
+  const kitchenStillWorking = !!runningPaymentOrder && hasKitchenWorkPending(runningPaymentOrder, db.kots);
 
   // Is Split Mode active?
   const [isSplitMode, setIsSplitMode] = useState(false);
@@ -672,6 +674,11 @@ export const PosPaymentModal: React.FC = () => {
         )}
 
         {/* WORKSPACE BODY (2 Columns) */}
+        {kitchenStillWorking && (
+          <div role="status" className="shrink-0 border-b border-amber-300 bg-amber-50 px-4 sm:px-6 py-2 text-xs font-bold text-amber-900">
+            The kitchen is still preparing this order.{runningPaymentOrder?.tableNumber ? ` Table ${runningPaymentOrder.tableNumber} stays held after payment until the food is served and the table is marked ready.` : ' Payment does not mark the food as served.'}
+          </div>
+        )}
         <fieldset disabled={isProcessing} aria-busy={isProcessing} className="min-w-0 border-0 m-0 flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
           
           {/* LEFT COLUMN (7 Cols): Cashier Payment Cards & Active Channel Controls */}

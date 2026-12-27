@@ -1547,6 +1547,10 @@ export interface HeldOrder {
   heldAt: string;
   cashierName: string;
   notes?: string;
+  /** Dishes not yet sent to the kitchen, saved with their table; they come back when that table is opened again. */
+  tableDraft?: boolean;
+  /** The saved bill those dishes are additions to, if the table already had one. */
+  runningOrderId?: string;
 }
 
 export interface ManagerOverrideRequest {

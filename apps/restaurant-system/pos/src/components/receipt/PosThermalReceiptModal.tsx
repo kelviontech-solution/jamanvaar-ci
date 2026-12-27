@@ -1,7 +1,7 @@
 import { ModalBackdrop } from '@jamanvaar/ui';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePosStore } from '../../store/posStore';
-import { ReceiptRepository } from '@jamanvaar/database';
+import { ReceiptRepository, db } from '@jamanvaar/database';
 import { PosPrinterService } from '../../services/printerService';
 import { EBillService } from '@jamanvaar/api';
 import { sendReceipt, whatsappReceipt } from '../../cloud/cloudClient';
@@ -14,7 +14,8 @@ export const PosThermalReceiptModal: React.FC = () => {
     setIsReceiptOpen,
     lastCompletedOrder,
     lastPrintError,
-    setIsPrintQueueOpen
+    setIsPrintQueueOpen,
+    setActiveTab
   } = usePosStore();
 
   const [paperWidth, setPaperWidth] = useState<'80mm' | '58mm'>('80mm');
@@ -67,6 +68,9 @@ export const PosThermalReceiptModal: React.FC = () => {
 
   const config = ReceiptRepository.getConfig();
   const order = lastCompletedOrder;
+  // With no printer set up there is nothing to retry: setting one up is the useful action.
+  const noPrinter = db.configuredPrinters.length === 0;
+  const setUpPrinter = () => { hasInteracted.current = true; setIsReceiptOpen(false); setActiveTab('SETTINGS'); };
 
   const handlePrint = async () => {
     hasInteracted.current = true;
@@ -215,6 +219,7 @@ export const PosThermalReceiptModal: React.FC = () => {
 
             <button
               onClick={() => setIsReceiptOpen(false)}
+              aria-label="Close receipt"
               className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-jaman-navy transition-colors"
             >
               <X className="w-5 h-5" />
@@ -233,6 +238,7 @@ export const PosThermalReceiptModal: React.FC = () => {
                   <li key={idx} className="flex items-center justify-between px-4 py-2.5 text-sm">
                     <span className="text-jaman-navy font-semibold truncate pr-2">
                       {item.quantity} × {item.name}
+                      {item.modifiers?.length ? <span className="font-normal text-slate-500"> · {item.modifiers.map((m) => m.optionName).join(' · ')}</span> : null}
                     </span>
                     <span className="text-slate-600 font-mono shrink-0">₹{item.totalPrice}</span>
                   </li>
@@ -306,21 +312,23 @@ export const PosThermalReceiptModal: React.FC = () => {
           <div className="p-3 bg-rose-50 border-t border-rose-200 text-rose-900 text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold">
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Printer unavailable ({errorMessage || 'Check USB/LAN connection'})</span>
+              <span>{noPrinter ? 'No printer is set up, so nothing was printed. The receipt is kept in the print queue.' : `Printer unavailable (${errorMessage || 'Check USB/LAN connection'}). The receipt has not printed.`}</span>
             </div>
             <div className="flex items-center gap-1.5">
+              {!noPrinter && (
+                <button
+                  onClick={handleRetryPrint}
+                  className="px-2.5 py-1 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700 flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Retry Print</span>
+                </button>
+              )}
               <button
-                onClick={handleRetryPrint}
-                className="px-2.5 py-1 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700 flex items-center gap-1"
+                onClick={noPrinter ? setUpPrinter : () => setIsPrintQueueOpen(true)}
+                className={noPrinter ? 'px-3 py-1 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700' : 'px-2.5 py-1 bg-white border border-rose-300 text-rose-800 font-bold rounded-lg hover:bg-rose-100'}
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Retry Print</span>
-              </button>
-              <button
-                onClick={() => setIsPrintQueueOpen(true)}
-                className="px-2.5 py-1 bg-white border border-rose-300 text-rose-800 font-bold rounded-lg hover:bg-rose-100"
-              >
-                Choose Printer
+                {noPrinter ? 'Set Up Printer' : 'Choose Printer'}
               </button>
               <button
                 onClick={() => setIsReceiptOpen(false)}
@@ -414,11 +422,11 @@ export const PosThermalReceiptModal: React.FC = () => {
             </button>
 
             <button
-              onClick={handlePrint}
+              onClick={noPrinter ? setUpPrinter : handlePrint}
               className="px-6 py-2.5 rounded-xl bg-jaman-saffron hover:bg-jaman-orange text-white font-extrabold text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-jaman-saffron/25 transition-transform active:scale-95"
             >
               <Printer className="w-4 h-4" />
-              <span>Print Receipt</span>
+              <span>{noPrinter ? 'Set Up Printer' : 'Print Receipt'}</span>
             </button>
           </div>
         </div>

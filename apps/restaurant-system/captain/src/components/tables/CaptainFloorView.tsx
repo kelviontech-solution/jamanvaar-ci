@@ -3,7 +3,7 @@ import { useCaptainStore, selectMyTables } from '../../store/captainStore';
 import { captainDb } from '@jamanvaar/database';
 import { CaptainTableCard } from './CaptainTableCard';
 import { DiningTable } from '@jamanvaar/types';
-import { EmptyState } from '@jamanvaar/ui';
+import { EmptyState, useConfirm } from '@jamanvaar/ui';
 import { isBillWaiting } from '@jamanvaar/database';
 import { Search, RotateCcw, UtensilsCrossed } from 'lucide-react';
 
@@ -26,8 +26,21 @@ export const CaptainFloorView: React.FC<CaptainFloorViewProps> = ({
     foodReadyItems,
     setTableFilter,
     setSelectedZone,
-    requestBill
+    requestBill,
+    releaseTable
   } = useCaptainStore();
+  const { confirm, confirmDialog } = useConfirm();
+
+  const handleRelease = async (table: DiningTable, foodDue: boolean) => {
+    if (foodDue && !(await confirm({
+      title: 'Food is still due at this table',
+      message: `Table ${table.tableNumber} is paid, but the kitchen has not marked every dish served. Free it only if these guests have their food or have left.`,
+      confirmLabel: 'Free the table',
+      cancelLabel: 'Keep it held',
+      tone: 'danger'
+    }))) return;
+    releaseTable(table.tableNumber);
+  };
 
   const [localSearch, setLocalSearch] = useState('');
 
@@ -305,6 +318,7 @@ export const CaptainFloorView: React.FC<CaptainFloorViewProps> = ({
                 onOpenWorkspace={onOpenWorkspace}
                 onDeliverFood={onDeliverFood}
                 onRequestBill={requestBill}
+                onReleaseTable={(t, foodDue) => void handleRelease(t, foodDue)}
               />
             );
           })}
@@ -331,6 +345,7 @@ export const CaptainFloorView: React.FC<CaptainFloorViewProps> = ({
           }}
         />
       )}
+      {confirmDialog}
     </div>
   );
 };

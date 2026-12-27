@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { usePosStore } from "../../store/posStore";
-import { db, OrderRepository } from "@jamanvaar/database";
+import { db, OrderRepository, paidKitchenLabel, isPaidTableAwaitingRelease } from "@jamanvaar/database";
 import { DiningTable } from "@jamanvaar/types";
 import { holdLabel, tableHold } from "@jamanvaar/business";
 import { formatINR } from "@jamanvaar/utils";
@@ -71,14 +71,19 @@ function statusLabel(status: string): string {
   return map[status] ?? status;
 }
 
+/** A paid table still waiting on its food counts as occupied: nobody else can be seated there. */
+function isHeldForFood(table: DiningTable): boolean {
+  return !!table.currentOrderId && isPaidTableAwaitingRelease(table, OrderRepository.getOrderById(table.currentOrderId));
+}
+
 function computeStats(tables: DiningTable[]) {
   return {
     total: tables.length,
     available: tables.filter((t) => t.status === "AVAILABLE").length,
-    occupied: tables.filter((t) => t.status === "OCCUPIED").length,
+    occupied: tables.filter((t) => t.status === "OCCUPIED" || isHeldForFood(t)).length,
     billing: tables.filter((t) => t.status === "BILL_REQUESTED" || t.status === "BILLING").length,
     reserved: tables.filter((t) => t.status === "RESERVED").length,
-    other: tables.filter((t) => t.status === "CLEANING" || t.status === "BLOCKED").length
+    other: tables.filter((t) => (t.status === "CLEANING" && !isHeldForFood(t)) || t.status === "BLOCKED").length
   };
 }
 
@@ -87,9 +92,11 @@ interface TableCardProps {
   onClick: (t: DiningTable) => void;
   onOpenTable: (e: React.MouseEvent, t: DiningTable) => void;
   onViewOrder: (e: React.MouseEvent, t: DiningTable) => void;
+  onAddDishes: (e: React.MouseEvent, t: DiningTable) => void;
 }
 
-const TableCard: React.FC<TableCardProps> = React.memo(({ table, onClick, onOpenTable, onViewOrder }) => {
+// Not memoised: tables are updated in place, so a memo would keep showing the old status (a released table stayed "Paid").
+const TableCard: React.FC<TableCardProps> = ({ table, onClick, onOpenTable, onViewOrder, onAddDishes }) => {
   const styles = getStyles(table.status);
   const activeOrder = table.currentOrderId ? OrderRepository.getOrderById(table.currentOrderId) : null;
   const isAvailable = table.status === "AVAILABLE";
@@ -98,10 +105,15 @@ const TableCard: React.FC<TableCardProps> = React.memo(({ table, onClick, onOpen
   // A booking holds a free table from half an hour before the guests are due until they are 20 minutes late.
   const hold = isAvailable && !activeOrder ? tableHold(db.reservations, table, new Date()) : undefined;
   const isReserved = table.status === "RESERVED" || !!hold;
+  const paidLabel = isPaidTableAwaitingRelease(table, activeOrder)
+    ? (paidKitchenLabel(activeOrder!, db.kots) ?? "Paid · Clear table")
+    : null;
+  // A running, unpaid table opens straight into its menu and bill; everything else is under Manage.
+  const canAddDishes = table.status === "OCCUPIED" && !!activeOrder && activeOrder.paymentStatus !== "SUCCESS";
 
   return (
     <div
-      onClick={() => onClick(table)}
+      onClick={(e) => (canAddDishes ? onAddDishes(e, table) : onClick(table))}
       className={`bg-white border-2 rounded-2xl p-4 flex flex-col justify-between transition-all duration-150 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.98] min-h-[160px] ${styles.border}`}
     >
       <div className="flex items-start justify-between gap-1">
@@ -122,7 +134,7 @@ const TableCard: React.FC<TableCardProps> = React.memo(({ table, onClick, onOpen
           </div>
         </div>
         <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border whitespace-nowrap ${styles.badge}`}>
-          {statusLabel(table.status)}
+          {paidLabel ?? statusLabel(table.status)}
         </span>
       </div>
 
@@ -171,6 +183,22 @@ const TableCard: React.FC<TableCardProps> = React.memo(({ table, onClick, onOpen
           >
             + Open Table
           </button>
+        ) : canAddDishes ? (
+          <div className="flex gap-1.5">
+            <button
+              onClick={(e) => onAddDishes(e, table)}
+              className="flex-1 py-2 rounded-xl bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold text-xs shadow-xs transition-colors active:scale-95 flex items-center justify-center gap-1"
+            >
+              Open Order <ChevronRight className="w-3 h-3" />
+            </button>
+            <button
+              onClick={(e) => onViewOrder(e, table)}
+              aria-label={`Manage table ${table.tableNumber}: transfer, merge, settle or vacate`}
+              className="px-3 py-2 rounded-xl border border-jaman-border text-jaman-navy hover:border-jaman-navy font-bold text-xs"
+            >
+              Manage
+            </button>
+          </div>
         ) : isBilling ? (
           <button
             onClick={(e) => onViewOrder(e, table)}
@@ -189,12 +217,16 @@ const TableCard: React.FC<TableCardProps> = React.memo(({ table, onClick, onOpen
       </div>
     </div>
   );
-});
+};
 
-TableCard.displayName = "TableCard";
 
 export const PosFloorPlan: React.FC = () => {
-  const { setSelectedTable, setActiveTab } = usePosStore();
+  const { setSelectedTable, setActiveTab, loadOrderFromTable, floorNotice, setFloorNotice } = usePosStore();
+  useEffect(() => {
+    if (!floorNotice) return;
+    const timer = setTimeout(() => setFloorNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [floorNotice, setFloorNotice]);
 
   // CRITICAL FIX: subscribe to db so component re-renders when tables/orders change
   const [, setTick] = useState(0);
@@ -223,7 +255,8 @@ export const PosFloorPlan: React.FC = () => {
       if (selectedZone !== "ALL" && table.zone !== selectedZone) return false;
       if (statusFilter !== "ALL") {
         if (statusFilter === "BILLING" && table.status !== "BILL_REQUESTED" && table.status !== "BILLING") return false;
-        if (statusFilter !== "BILLING" && table.status !== statusFilter) return false;
+        const inFilter = table.status === statusFilter || (statusFilter === "OCCUPIED" && isHeldForFood(table));
+        if (statusFilter !== "BILLING" && !inFilter) return false;
       }
       return true;
     });
@@ -239,9 +272,17 @@ export const PosFloorPlan: React.FC = () => {
   const handleOpenTable = useCallback((e: React.MouseEvent, table: DiningTable) => {
     e.stopPropagation();
     sound.play('click');
-    setSelectedTable(table);
+    const result = setSelectedTable(table);
+    if (!result.ok) { setFloorNotice(result.reason); return; }
     setActiveTab("MENU");
-  }, [setSelectedTable, setActiveTab]);
+  }, [setSelectedTable, setActiveTab, setFloorNotice]);
+
+  const handleAddDishes = useCallback((e: React.MouseEvent, table: DiningTable) => {
+    e.stopPropagation();
+    sound.play('click');
+    const result = loadOrderFromTable(table);
+    if (!result.ok) setFloorNotice(result.reason);
+  }, [loadOrderFromTable, setFloorNotice]);
 
   const handleViewOrder = useCallback((e: React.MouseEvent, table: DiningTable) => {
     e.stopPropagation();
@@ -251,6 +292,12 @@ export const PosFloorPlan: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-jaman-cream p-4 sm:p-6 overflow-hidden select-none">
+      {floorNotice && (
+        <div role="status" className="mb-3 shrink-0 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3">
+          <span>{floorNotice}</span>
+          <button type="button" onClick={() => setFloorNotice(null)} className="underline cursor-pointer shrink-0">Dismiss</button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-4 shrink-0">
         <div>
@@ -353,6 +400,7 @@ export const PosFloorPlan: React.FC = () => {
                 onClick={handleTableClick}
                 onOpenTable={handleOpenTable}
                 onViewOrder={handleViewOrder}
+                onAddDishes={handleAddDishes}
               />
             ))}
           </div>

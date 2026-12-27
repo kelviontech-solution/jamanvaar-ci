@@ -30,7 +30,7 @@ export const PosHeader: React.FC = () => {
     lockTerminal,
     logout,
     setActiveTab,
-    setOrderType,
+    startNewBill,
     cart,
     clearCart,
     setIsGlobalSearchOpen,
@@ -160,8 +160,7 @@ export const PosHeader: React.FC = () => {
     }))) {
       return;
     }
-    clearCart();
-    setOrderType(type);
+    startNewBill(type);
     if (type === 'DINE_IN') {
       setActiveTab('TABLES');
     } else {
@@ -181,7 +180,7 @@ export const PosHeader: React.FC = () => {
     }
     BusinessDayRepository.openNewBusinessDay(currentUser?.fullName || 'Cashier', 2000);
     setIsBusinessDayPanelOpen(false);
-    clearCart();
+    startNewBill();
     setActiveTab('MENU');
   };
 

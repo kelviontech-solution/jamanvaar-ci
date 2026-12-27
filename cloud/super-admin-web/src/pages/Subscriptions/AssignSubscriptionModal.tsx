@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { Plan, RestaurantListItem } from '../../api/types';
 import { Button, ModalShell } from '../../components/ui';
+import { planBilled } from '../../utils/planFee';
 import '../../components/shared.css';
 
 export function AssignSubscriptionModal({
@@ -84,7 +85,7 @@ export function AssignSubscriptionModal({
               </option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} — ₹{(p.priceMonthly / 100).toLocaleString('en-IN')}/mo
+                  {p.name} — {planBilled(p)}
                 </option>
               ))}
             </select>

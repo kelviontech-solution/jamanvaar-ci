@@ -225,7 +225,7 @@ export function GenerateActivationKeyModal({
               <div className="field">
                 <label htmlFor="key-branch">Branch</label>
                 <select id="key-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={branches.length === 0}>
-                  <option value="" disabled>Choose the device?s branch</option>
+                  <option value="" disabled>Choose the device’s branch</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
                   ))}

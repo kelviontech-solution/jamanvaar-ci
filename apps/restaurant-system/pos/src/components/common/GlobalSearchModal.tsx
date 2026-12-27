@@ -12,13 +12,12 @@ export const GlobalSearchModal: React.FC = () => {
     isGlobalSearchOpen,
     setIsGlobalSearchOpen,
     quickAddOrCustomize,
-    setSelectedTable,
+    loadOrderFromTable,
+    setFloorNotice,
     setSelectedCustomer,
     setActiveTab,
     setLastCompletedOrder,
-    setIsReceiptOpen,
-    setOrderType,
-    cart
+    setIsReceiptOpen
   } = usePosStore();
 
   const [query, setQuery] = useState('');
@@ -195,12 +194,11 @@ export const GlobalSearchModal: React.FC = () => {
   };
 
   const handleSelectTable = (tbl: DiningTable) => {
-    setSelectedTable(tbl);
-    setOrderType('DINE_IN');
+    // Opens the table's menu and its current bill together; a table that cannot be opened is shown on the floor plan.
+    const result = loadOrderFromTable(tbl);
     setIsGlobalSearchOpen(false);
-    if (cart.items.length > 0) {
-      setActiveTab('MENU');
-    } else {
+    if (!result.ok) {
+      setFloorNotice(result.reason);
       setActiveTab('TABLES');
     }
   };

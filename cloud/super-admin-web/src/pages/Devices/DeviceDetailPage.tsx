@@ -169,7 +169,10 @@ export function DeviceDetailPage() {
     );
   }
 
-  const isOnline = device.lastSeenAt && (Date.now() - new Date(device.lastSeenAt).getTime() < 15 * 60 * 1000);
+  // Same thresholds as the fleet list (online within 2 minutes, degraded within 15), so the two never disagree.
+  const silentMs = device.lastSeenAt ? Date.now() - new Date(device.lastSeenAt).getTime() : Infinity;
+  const isOnline = silentMs < 2 * 60 * 1000;
+  const isDegraded = !isOnline && silentMs < 15 * 60 * 1000;
 
   return (
     <div className="page-container">
@@ -191,12 +194,15 @@ export function DeviceDetailPage() {
             </h1>
             <Badge tone={device.status === 'ACTIVE' ? 'success' : 'error'}>{device.status}</Badge>
             {device.isLocked && <Badge tone="warning">LOCKED BY MDM</Badge>}
-            <Badge tone={isOnline ? 'success' : 'neutral'}>
-              {isOnline ? <><Wifi className="w-3 h-3 inline mr-1" /> ONLINE</> : <><WifiOff className="w-3 h-3 inline mr-1" /> OFFLINE</>}
+            <Badge tone={isOnline ? 'success' : isDegraded ? 'warning' : 'neutral'}>
+              {isOnline ? <><Wifi className="w-3 h-3 inline mr-1" /> ONLINE</> : <><WifiOff className="w-3 h-3 inline mr-1" /> {isDegraded ? 'DEGRADED' : 'OFFLINE'}</>}
             </Badge>
           </div>
           <p style={{ margin: 0, color: 'var(--jv-text-muted)', fontSize: 13 }}>
-            Terminal ID: <code style={{ color: 'var(--jv-text)', fontWeight: 700 }}>{device.id}</code> • Organization: <strong>{device.restaurant?.name}</strong> • Branch: <strong>{device.branch?.name || 'Main Branch'}</strong>
+            Terminal ID: <code style={{ color: 'var(--jv-text)', fontWeight: 700 }}>{device.id}</code> • Organization: <strong>{device.restaurant?.name}</strong> • Branch: <strong>{device.branch?.name || 'Unassigned'}</strong>
+          </p>
+          <p style={{ margin: '4px 0 0', color: 'var(--jv-text-muted)', fontSize: 12 }}>
+            Online means the terminal reached the cloud recently. Whether a person can sign in on it is not reported: unknown.
           </p>
         </div>
 

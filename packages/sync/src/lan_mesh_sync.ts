@@ -1,6 +1,6 @@
 import { Order, KOTRecord } from '@jamanvaar/types';
 import { generateUUID } from '@jamanvaar/utils';
-import { db, JamanvaarDatabase, NotificationRepository, KeyValueStore, getTerminalId } from '@jamanvaar/database';
+import { db, JamanvaarDatabase, NotificationRepository, KeyValueStore, getTerminalId, freeTableAfterPayment } from '@jamanvaar/database';
 
 export type MeshDeviceRole = 'POS' | 'POS_ADMIN' | 'CAPTAIN' | 'KDS' | 'KIOSK_USER' | 'KIOSK_ADMIN';
 
@@ -518,9 +518,11 @@ export class LanMeshSyncEngine {
         }
 
         const tbl = dbInst.tables.find((t) => t.tableNumber === tableNumber);
-        if (tbl) {
-          tbl.status = 'AVAILABLE';
-          tbl.currentGuests = 0;
+        // A table that has since been given to another bill is not this settlement's to free.
+        if (tbl && (!ord || !tbl.currentOrderId || tbl.currentOrderId === ord.id)) {
+          if (ord && tbl.currentOrderId) freeTableAfterPayment(tbl, ord, dbInst.kots);
+          else if (tbl.status !== 'CLEANING') tbl.status = 'AVAILABLE';
+          if (tbl.status === 'AVAILABLE') tbl.currentGuests = 0;
           (tbl as any).billRequested = false;
         }
 

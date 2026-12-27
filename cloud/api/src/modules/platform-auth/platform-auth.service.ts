@@ -44,7 +44,13 @@ export interface OtpChallenge {
   otpToken: string;
   maskedEmail: string;
   expiresInSeconds: number;
+  /**
+   * What happened to the email. SENT means the mail server accepted it, which is not proof it reached the inbox.
+   */
+  delivery: OtpDelivery;
 }
+
+export type OtpDelivery = 'SENT' | 'NOT_SENT' | 'RECENTLY_REQUESTED';
 
 const OTP_PURPOSE = 'PLATFORM_LOGIN_OTP';
 
@@ -155,14 +161,25 @@ export class PlatformAuthService {
       }
     });
 
+    // A mail problem does not block the flow (the code stays valid and can be re-requested), but it is reported and
+    // audited as what it was. `send` returns false when no mail server is configured and throws when sending fails.
+    let failure: 'NOT_CONFIGURED' | 'SEND_FAILED' | null = null;
     try {
       const mail = platformLoginOtpEmail({ fullName: user.fullName, otp, minutesValid: PlatformAuthService.OTP_MINUTES });
-      await this.email.send(user.email, mail.subject, mail.html);
+      if (!(await this.email.send(user.email, mail.subject, mail.html))) failure = 'NOT_CONFIGURED';
     } catch {
-      // A mail server problem must not block sign-in from working once SMTP recovers; verifyOtp still checks the stored hash.
+      failure = 'SEND_FAILED';
     }
+    await this.audit.log({
+      actorType: 'PLATFORM',
+      actorId: user.id,
+      action: failure ? 'PLATFORM_LOGIN_OTP_NOT_SENT' : 'PLATFORM_LOGIN_OTP_SENT',
+      category: 'AUTH',
+      details: { email: user.email, ...(failure ? { reason: failure } : {}) }
+    });
 
     return {
+      delivery: failure ? 'NOT_SENT' : 'SENT',
       status: 'OTP_REQUIRED',
       otpToken: this.signOtpToken(user.id),
       maskedEmail: maskEmail(user.email),
@@ -227,14 +244,6 @@ export class PlatformAuthService {
     // succeeded yet, since the OTP challenge below still has to be answered correctly. The
     // failedLoginAttempts/lockedUntil reset that used to happen right here now happens in
     // `verifyOtp()`, at the point the login actually completes.
-    await this.audit.log({
-      actorType: 'PLATFORM',
-      actorId: user.id,
-      action: 'PLATFORM_LOGIN_OTP_SENT',
-      category: 'AUTH',
-      details: { email: user.email }
-    });
-
     return this.issueOtp(user);
   }
 
@@ -242,7 +251,7 @@ export class PlatformAuthService {
    * "Resend code" — same 45s cooldown pattern as tenant password-reset, so a slow inbox can ask
    * again without spamming a new code (and invalidating the one already in flight) every second.
    */
-  async resendOtp(otpToken: string): Promise<{ maskedEmail: string }> {
+  async resendOtp(otpToken: string): Promise<{ maskedEmail: string; delivery: OtpDelivery }> {
     const { sub } = this.verifyOtpToken(otpToken);
     const user = await this.prisma.platformUser.findUnique({ where: { id: sub } });
     if (!user || user.status !== PlatformUserStatus.ACTIVE) {
@@ -250,10 +259,10 @@ export class PlatformAuthService {
     }
     const now = Date.now();
     if (user.loginOtpSentAt && now - user.loginOtpSentAt.getTime() < PlatformAuthService.OTP_RESEND_SECONDS * 1000) {
-      return { maskedEmail: maskEmail(user.email) };
+      return { maskedEmail: maskEmail(user.email), delivery: 'RECENTLY_REQUESTED' };
     }
     const challenge = await this.issueOtp(user);
-    return { maskedEmail: challenge.maskedEmail };
+    return { maskedEmail: challenge.maskedEmail, delivery: challenge.delivery };
   }
 
   /**

@@ -40,6 +40,7 @@ export function LoginPage() {
   const [otp, setOtp] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [justResent, setJustResent] = useState(false);
+  const [delivery, setDelivery] = useState<'SENT' | 'NOT_SENT' | 'RECENTLY_REQUESTED'>('SENT');
   const otpInputRef = useRef<HTMLInputElement>(null);
 
   // If already authenticated, route straight to dashboard
@@ -79,6 +80,7 @@ export function LoginPage() {
       const challenge = await requestLogin(email.trim(), password);
       setOtpToken(challenge.otpToken);
       setMaskedEmail(challenge.maskedEmail);
+      setDelivery(challenge.delivery ?? 'SENT');
       setOtp('');
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       setStep('OTP');
@@ -95,7 +97,7 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await verifyOtp(otpToken, otp);
+      await verifyOtp(otpToken, otp, rememberMe);
       navigate('/', { replace: true });
     } catch (err) {
       setError(unreachableOrFallback(err, 'That code is not valid or has expired. Ask for a new one.'));
@@ -112,7 +114,8 @@ export function LoginPage() {
       const result = await resendOtp(otpToken);
       setMaskedEmail(result.maskedEmail);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-      setJustResent(true);
+      if (result.delivery !== 'RECENTLY_REQUESTED') setDelivery(result.delivery ?? 'SENT');
+      setJustResent(result.delivery === undefined || result.delivery === 'SENT');
     } catch (err) {
       setError(unreachableOrFallback(err, 'Could not send a new code. Try again in a moment.'));
     }
@@ -252,9 +255,15 @@ export function LoginPage() {
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
                 <span>VERIFY IT'S YOU</span>
               </div>
-              <p className="text-xs text-[var(--jv-text-muted)] max-w-xs mx-auto pt-1">
-                We emailed a 6-digit code to <span className="font-bold text-[var(--jv-text)]">{maskedEmail}</span>. Enter it below to sign in to Platform Control.
-              </p>
+              {delivery === 'NOT_SENT' ? (
+                <p role="alert" className="text-xs font-bold text-[var(--jv-error-text)] max-w-xs mx-auto pt-1">
+                  We could not send the code to {maskedEmail}. The server’s email service is not set up or is failing. Try “Resend code” shortly, or ask a platform administrator to check the mail settings.
+                </p>
+              ) : (
+                <p className="text-xs text-[var(--jv-text-muted)] max-w-xs mx-auto pt-1">
+                  We emailed a 6-digit code to <span className="font-bold text-[var(--jv-text)]">{maskedEmail}</span>. Enter it below to sign in to Platform Control.
+                </p>
+              )}
             </div>
 
             {justResent && (

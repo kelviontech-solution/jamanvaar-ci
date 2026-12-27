@@ -1995,7 +1995,11 @@ export class JamanvaarDatabase {
     return result;
   }
 
-  public notify(): void {
+  /**
+   * `deferListeners` is for writes a read can trigger (rolling the business day): the data is saved at once, but the
+   * screens are told after the current render, so one component never updates another while it is still rendering.
+   */
+  public notify(deferListeners = false): void {
     if (this.financialPreparing) { this.batchDirty = true; return; }
     if (this.financialBusy) {
       // Legacy repositories mutate before notify(). Restore that attempted
@@ -2017,7 +2021,9 @@ export class JamanvaarDatabase {
     } catch (e) {
       // Ignore broadcast errors
     }
-    this.listeners.forEach((fn) => fn());
+    const tell = () => this.listeners.forEach((fn) => fn());
+    if (deferListeners) queueMicrotask(tell);
+    else tell();
   }
 
   public subscribe(listener: () => void): () => void {

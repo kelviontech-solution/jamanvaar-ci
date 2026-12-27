@@ -104,6 +104,9 @@ describe('POS: every counter function works with no network, on SQLite', () => {
     const paid = OrderRepository.settleOrder(dine.id, 'CASH_AT_COUNTER', 200, undefined, 'Asha')!;
     expect(paid.paymentStatus).toBe('SUCCESS');
     expect(paid.changeAmount).toBe(95);
+    // The kitchen is still preparing this bill's dish, so the table waits for staff to release it.
+    expect(TableRepository.getTableById(table.id)?.status).toBe('CLEANING');
+    TableRepository.updateTableStatus(table.id, 'AVAILABLE');
     expect(TableRepository.getTableById(table.id)?.status).toBe('AVAILABLE');
 
     // Printing and the cash drawer are local

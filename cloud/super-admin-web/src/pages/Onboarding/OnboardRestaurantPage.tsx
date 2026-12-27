@@ -40,6 +40,7 @@ import {
   RefreshCw,
   Plus
 } from 'lucide-react';
+import { planBilled, rupees } from '../../utils/planFee';
 import '../../components/shared.css';
 import './onboarding.css';
 
@@ -1112,7 +1113,6 @@ export function OnboardRestaurantPage() {
                 const hasQr = apps.has('QR_ORDERING');
                 const hasKiosk = apps.has('KIOSK');
                 const hasKioskAdmin = apps.has('KIOSK_ADMIN');
-                const monthlyPrice = p.priceMonthly / 100;
                 return (
                   <div
                     key={p.id}
@@ -1122,8 +1122,8 @@ export function OnboardRestaurantPage() {
                     {isPro && <div className="plan-card-popular-badge">MOST POPULAR • ALL FEATURES</div>}
                     <div className="plan-card-title">{p.name}</div>
                     <div className="plan-card-price">
-                      ₹{monthlyPrice.toLocaleString('en-IN')}
-                      <span>/ month</span>
+                      {rupees(p.priceYearly ?? p.priceMonthly)}
+                      <span>{p.priceYearly ? '/ year' : '/ month'}</span>
                     </div>
                     <div className="plan-card-desc">
                       {p.description ||
@@ -1650,7 +1650,7 @@ export function OnboardRestaurantPage() {
                 <div className="credential-item">
                   <span className="credential-label">Assigned Plan Tier</span>
                   <span className="credential-value" style={{ color: 'var(--jv-success-text)' }}>
-                    {selectedPlan?.name} (₹{((selectedPlan?.priceMonthly || 0) / 100).toLocaleString('en-IN')}/mo)
+                    {selectedPlan?.name} ({selectedPlan ? planBilled(selectedPlan) : ''})
                   </span>
                 </div>
                 <div className="credential-item">

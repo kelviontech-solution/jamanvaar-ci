@@ -295,7 +295,7 @@ describe('Captain service workflow', () => {
   });
 
   describe('a table whose order was settled elsewhere (BUG-097)', () => {
-    it('is freed on refresh, so the waiter is not left with a stuck table', async () => {
+    const settleElsewhere = async (served: boolean) => {
       await signIn();
       store().openTable('1', 2);
       addDish(0, 1);
@@ -303,12 +303,28 @@ describe('Captain service workflow', () => {
       store().requestBill('1');
 
       const order = OrderRepository.getOrderById(table('1').currentOrderId!)!;
+      if (served) order.items.forEach((i) => { i.kitchenStatus = 'SERVED'; });
       order.orderStatus = 'COMPLETED';
       order.paymentStatus = 'SUCCESS';
       store().refreshState();
+    };
+
+    it('is freed on refresh, so the waiter is not left with a stuck table', async () => {
+      await settleElsewhere(true);
 
       expect(table('1').status).toBe('AVAILABLE');
       expect(table('1').currentOrderId).toBeUndefined();
+    });
+
+    it('stays held while food is still due, until the waiter marks it ready', async () => {
+      await settleElsewhere(false);
+      expect(table('1').status).toBe('CLEANING');
+      expect(table('1').currentOrderId).toBeDefined();
+
+      expect(store().releaseTable('1')).toBe(true);
+      expect(table('1').status).toBe('AVAILABLE');
+      expect(table('1').currentOrderId).toBeUndefined();
+      expect(store().releaseTable('1')).toBe(false);
     });
   });
   describe('messages and bill requests leave the tablet (BUG-099/100)', () => {

@@ -1,38 +1,38 @@
 {
   "environment": "isolated local database",
-  "recordedAt": "2026-12-25T10:07:55.737Z",
+  "recordedAt": "2026-12-27T07:57:29.345Z",
   "additionalOrders": 10000,
   "additionalDevices": 1001,
   "dashboardRequestMs": [
-    229,
-    271,
-    220
+    151,
+    122,
+    120
   ],
   "underFiveSecondLimit": true,
   "canonicalNetSales": 10500,
   "operationalBranchFanoutMs": [
-    186.23629999999957
+    194.15529999999944
   ],
   "fullFlowTimings": [
     {
       "source": "POS",
-      "commitMs": 30
+      "commitMs": 32
     },
     {
       "source": "CAPTAIN",
-      "commitMs": 33
+      "commitMs": 30
     },
     {
       "source": "KIOSK",
-      "commitMs": 35
+      "commitMs": 34
     },
     {
       "source": "QR",
-      "commitMs": 135
+      "commitMs": 161
     },
     {
       "phase": "KDS ready and served to POS/Captain/Kiosk/QR",
-      "roundTripMs": 362
+      "roundTripMs": 350
     }
   ],
   "devicesResponseCappedAt": 1000,

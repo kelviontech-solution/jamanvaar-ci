@@ -547,17 +547,25 @@ function ensureKotsForOrder(order: Order): void {
     .filter((x) => x.qty > 0);
   if (missing.length === 0) return;
 
+  // One ticket per round actually sent: a device that first sees the bill after several rounds must not fold them into
+  // one. Lines carry the time they were sent; lines without one (older orders) stay together.
+  const rounds = new Map<string, typeof missing>();
+  for (const entry of missing) rounds.set(entry.it.sentAt ?? '', [...(rounds.get(entry.it.sentAt ?? '') ?? []), entry]);
+  for (const [sentAt, lines] of [...rounds].sort(([a], [b]) => a.localeCompare(b))) buildTicket(order, lines, sentAt);
+}
+
+function buildTicket(order: Order, lines: { it: OrderItem; qty: number }[], sentAt: string): void {
   // A QR order's kitchen ticket is derived from the order itself, never from this device's clock or counters, so every
   // POS, Kiosk and KDS that pulls the order builds the SAME ticket (same id, same number) and none can collide.
   const qr = order.source_type === 'QR_TABLE' ? qrKotIdentity(order) : undefined;
-  KOTRepository.generateKOT({
+  const tickets = KOTRepository.generateKOT({
     ...(qr ?? {}),
     orderId: order.id,
     orderNumber: order.orderNumber,
     tokenNumber: order.tokenNumber,
     tableNumber: order.tableNumber,
     orderType: order.orderType,
-    items: missing.map(({ it, qty }) => ({
+    items: lines.map(({ it, qty }) => ({
       id: `${it.id}-r${Date.now()}`,
       menuItemId: it.menuItemId,
       name: it.name,
@@ -581,6 +589,8 @@ function ensureKotsForOrder(order: Order): void {
     pickupAt:order.pickupAt,pickupTimezone:order.pickupTimezone,
     orderNotes:[order.customerNotes,order.pickupAt?`Scheduled pickup: ${new Date(order.pickupAt).toLocaleString(undefined,{timeZone:order.pickupTimezone})}. ${order.pickupInstructions||''}`:null].filter(Boolean).join(' | ')
   });
+  // The ticket's age on the kitchen screen counts from when the round was sent, not from when this device heard of it.
+  if (sentAt) for (const kot of tickets) kot.createdAt = sentAt;
 }
 
 export class SyncOutboxEngine {

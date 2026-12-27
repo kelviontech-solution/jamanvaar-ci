@@ -223,7 +223,7 @@ export class TenantDashboardService {
           take: 1000
         }),
         tx.$queryRaw<any[]>(
-          Prisma.sql`SELECT type, "branchId", COUNT(*)::int AS total, COUNT(*) FILTER(WHERE status='ACTIVE')::int AS active, COUNT(*) FILTER(WHERE status='ACTIVE' AND "lastSeenAt">=${ts(new Date(Date.now() - ONLINE_WITHIN_MS))})::int AS online FROM "Device" WHERE "restaurantId"=${user.restaurantId} ${branchId ? Prisma.sql`AND "branchId"=${branchId}` : Prisma.empty} GROUP BY type,"branchId"`
+          Prisma.sql`SELECT type, "branchId", COUNT(*)::int AS total, COUNT(*) FILTER(WHERE status='ACTIVE')::int AS active, COUNT(*) FILTER(WHERE status='ACTIVE' AND "lastSeenAt">=${ts(new Date(Date.now() - ONLINE_WITHIN_MS))})::int AS online FROM "Device" WHERE "restaurantId"=${user.restaurantId} AND status<>'REVOKED' ${branchId ? Prisma.sql`AND "branchId"=${branchId}` : Prisma.empty} GROUP BY type,"branchId"`
         ),
         tx.$queryRaw<any[]>(
           Prisma.sql`SELECT COUNT(*)::int AS total, COUNT(*) FILTER(WHERE payload->>'status'='OCCUPIED')::int AS occupied FROM "SyncedEntity" WHERE "restaurantId"=${user.restaurantId} AND "entityType"='DINING_TABLE' AND payload->>'deleted' IS DISTINCT FROM 'true' ${branchId ? Prisma.sql`AND payload->>'branchId'=${branchId}` : Prisma.empty}`
@@ -381,7 +381,7 @@ export class TenantDashboardService {
         topItems: topItems.map((i) => ({ ...i, revenue: money(i.revenue) })),
         devices,
         deviceCounts,
-        devicesTruncated: fleetCounts.reduce((n, d) => n + d.total, 0) > fleet.length,
+        devicesTruncated: fleetCounts.reduce((n, d) => n + d.total, 0) > fleet.filter((d) => d.status !== 'REVOKED').length,
         licensedProducts: [...new Set(apps.map((a) => a.appCode))],
         alerts,
         recentOrders: recent.map((o) => ({ ...o, total: money(o.totalAmount), branchName: branches.find((b) => b.id === o.branchId)?.name ?? 'Unassigned' })),

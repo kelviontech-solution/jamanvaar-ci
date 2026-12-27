@@ -10,6 +10,7 @@ import {
   type PlanFeatureGroup
 } from '@jamanvaar/types';
 import { Card, EmptyState, Badge, statusTone, SkeletonTable, SearchBar } from '../../components/ui';
+import { rupees } from '../../utils/planFee';
 import '../../components/shared.css';
 import '../Plans/plans.css';
 
@@ -161,8 +162,8 @@ export function EntitlementsPage() {
                               {p.name}
                             </Link>
                             <div style={{ fontSize: 18, fontWeight: 900, color: p.tier === 'PRO' || p.tier === 'ENTERPRISE' ? 'var(--jv-accent-text)' : 'var(--jv-text)', fontFamily: 'monospace' }}>
-                              ₹{(p.priceMonthly / 100).toLocaleString('en-IN')}
-                              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--jv-text-muted)' }}>/mo</span>
+                              {rupees(p.priceYearly ?? p.priceMonthly)}
+                              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--jv-text-muted)' }}>{p.priceYearly ? '/yr' : '/mo'}</span>
                             </div>
                             <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--jv-success-text)', background: 'var(--jv-success-soft)', border: '1px solid var(--jv-ok-line)', padding: '2px 8px', borderRadius: 12 }}>
                               {dynamicFeatCount} Capabilities Active

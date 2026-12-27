@@ -5,7 +5,7 @@ import { Order, OrderStatus } from '@jamanvaar/types';
 import { formatDate, formatINR, formatTime, formatSplitTax, restaurantGstRate, taxLabels } from '@jamanvaar/utils';
 import { Modal, Button, printThermalReceipt, OrderActivityView, type CanonicalOrderActivity } from '@jamanvaar/ui';
 import { SessionPersistence } from '@jamanvaar/business';
-import { db, OrderRepository, AuditRepository, ReceiptRepository, orderPaymentPosition } from '@jamanvaar/database';
+import { paidKitchenLabel, db, OrderRepository, AuditRepository, ReceiptRepository, orderPaymentPosition } from '@jamanvaar/database';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 import { signedDeviceFetch } from '../cloud/cloudClient';
 const loadOrderActivity = async (id: string): Promise<CanonicalOrderActivity> => { const response = await signedDeviceFetch(`/api/v1/orders/sync/${encodeURIComponent(id)}/activity`); if (!response.ok) throw new Error('Order activity unavailable'); return response.json(); };
@@ -101,7 +101,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               {formatINR(order.totalAmount)}
             </span>
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-              {order.paymentMethod} • {order.orderStatus}
+              {order.paymentMethod} • {paidKitchenLabel(order, db.kots) ?? order.orderStatus}
             </span>
           </div>
         </div>

@@ -10,6 +10,7 @@ import {
   type PlanFeatureGroup
 } from '@jamanvaar/types';
 import { Badge, Card, EmptyState, statusTone } from '../../components/ui';
+import { planMonthly } from '../../utils/planFee';
 import '../../components/shared.css';
 import './plans.css';
 
@@ -72,9 +73,9 @@ export function PlanDetailPage() {
         <Card className="detail-card">
           <div className="detail-card-title">Commercial Terms &amp; Quotas</div>
           <dl className="detail-list">
-            <dt>Monthly Fee</dt>
+            <dt>{plan.priceYearly ? 'Average per Month' : 'Monthly Fee'}</dt>
             <dd style={{ fontWeight: 800, color: 'var(--jv-text)', fontSize: 16, fontFamily: 'monospace' }}>
-              ₹{(plan.priceMonthly / 100).toLocaleString('en-IN')}
+              {planMonthly(plan)}
             </dd>
             <dt>Yearly Fee</dt>
             <dd>{plan.priceYearly ? `₹${(plan.priceYearly / 100).toLocaleString('en-IN')}` : '—'}</dd>

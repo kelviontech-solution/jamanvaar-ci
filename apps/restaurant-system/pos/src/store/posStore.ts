@@ -83,7 +83,10 @@ const EMPTY_CART: Cart = {
 };
 
 /** The result of any action that may replace the active cart: `ok` when it proceeded, or a reason the cashier can act on when the active cart's unsent work blocked it. */
-export type CartSwitchResult = { ok: true } | { ok: false; reason: string };
+export type CartSwitchResult = { ok: true } | { ok: false; reason: string; needsUnsentChoice?: boolean };
+
+/** What to do with dishes not yet sent to the kitchen when the cashier leaves a table or a saved bill. */
+export type UnsentChoice = 'SAVE' | 'DISCARD';
 
 interface PosState {
   // Authentication & Session
@@ -188,8 +191,17 @@ interface PosState {
   setDietaryFilter: (filter: 'ALL' | 'VEG' | 'JAIN' | 'NON_VEG') => void;
   setSearchQuery: (query: string) => void;
 
-  setOrderType: (type: OrderType) => void;
-  setSelectedTable: (table: DiningTable | null) => void;
+  /**
+   * Changes how the current order is served. A bill that belongs to a table or is already saved never moves with it:
+   * the cashier gets a clean cart, and dishes not yet sent are saved with that table or discarded (`unsent`).
+   */
+  setOrderType: (type: OrderType, unsent?: UnsentChoice) => CartSwitchResult;
+  setSelectedTable: (table: DiningTable | null) => CartSwitchResult;
+  /** A completely fresh bill: no dishes, table, guests, customer, notes, discount or order link. */
+  startNewBill: (type?: OrderType) => void;
+  /** Confirmation shown on the floor plan after a dine-in ticket was sent. */
+  floorNotice: string | null;
+  setFloorNotice: (notice: string | null) => void;
   setSelectedCustomer: (customer: CustomerAccount | null) => void;
   selectLoyaltyReward: (rewardId: string) => void;
   setDeliveryDetails: (details: Partial<DeliveryDetails>) => void;
@@ -499,6 +511,49 @@ function protectActiveCartBeforeSwitch(state: PosState): { ok: true } | { ok: fa
   return { ok: true };
 }
 
+const unsentLines = (items: CartItem[]): CartItem[] => items.filter((line) => line.quantity > (line.kotSentQty || 0));
+
+/** Keeps only the not-yet-sent part of a cart with its table, so opening that table again brings it back. */
+function parkUnsentWithTable(state: PosState, running: Order | null): void {
+  const items = unsentLines(state.cart.items).map((line) => {
+    const quantity = line.quantity - (line.kotSentQty || 0);
+    return { ...line, quantity, kotSentQty: 0, itemTotal: line.unitPrice * quantity };
+  });
+  if (!items.length) return;
+  const tableNumber = state.selectedTable?.tableNumber ?? running?.tableNumber;
+  HeldOrderRepository.holdOrder({
+    label: tableNumber ? `Table #${tableNumber} · not sent` : `Order #${running?.orderNumber ?? ''} · not sent`,
+    orderType: state.orderType,
+    tableNumber,
+    tableDraft: true,
+    runningOrderId: running?.id,
+    customerName: state.selectedCustomer?.name || undefined,
+    customerPhone: state.selectedCustomer?.phone || undefined,
+    cart: recomputeCart(items),
+    cashierName: state.currentUser?.fullName || 'Cashier',
+    notes: state.orderNotes
+  });
+}
+
+/** Takes back (and removes) the unsent dishes saved for this table and bill, merged into `items`. */
+function takeTableDraft(items: CartItem[], tableNumber: string | undefined, orderId: string | undefined): { items: CartItem[]; notes: string } | null {
+  const drafts = db.heldOrders.filter((held) => held.tableDraft && held.runningOrderId === orderId && (orderId ? true : held.tableNumber === tableNumber));
+  if (!drafts.length) return null;
+  const merged = [...items];
+  let notes = '';
+  for (const draft of drafts) {
+    HeldOrderRepository.recallOrder(draft.id);
+    notes = draft.notes || notes;
+    for (const line of draft.cart.items) {
+      const at = merged.findIndex((existing) => !!line.orderItemId && existing.orderItemId === line.orderItemId);
+      if (at === -1) { merged.push(line); continue; }
+      const quantity = merged[at].quantity + line.quantity;
+      merged[at] = { ...merged[at], quantity, itemTotal: merged[at].unitPrice * quantity };
+    }
+  }
+  return { items: merged, notes };
+}
+
 /** Brings an open order's lines and totals in line with the cart, and flags it for cloud sync. */
 function syncOrderToCart(order: Order, cart: Cart, actorName?: string, terminalId?: string): void {
   if (order.orderStatus === 'COMPLETED' || order.tableReleasedAt) return;
@@ -675,6 +730,14 @@ export const usePosStore = create<PosState>((set, get) => {
   const savedSession = SessionPersistence.load('pos');
   const restoredUser = restoredPosUser(savedSession);
   const initialAuthStatus: AuthStatus = restoredUser ? 'AUTHENTICATED' : 'UNAUTHENTICATED';
+
+  /** Adds back any unsent dishes that were saved with this bill when the cashier switched away from it. */
+  const restoreUnsentAdditions = (order: Order) => {
+    const saved = takeTableDraft(get().cart.items, order.tableNumber, order.id);
+    if (!saved) return;
+    const s = get();
+    set({ cart: recomputeCart(saved.items, s.discountType, s.discountValue, s.discountScope, s.discountReason, s.discountCode), orderNotes: saved.notes });
+  };
 
   return {
     currentUser: restoredUser ?? null,
@@ -924,25 +987,52 @@ export const usePosStore = create<PosState>((set, get) => {
     setDietaryFilter: (filter) => set({ dietaryFilter: filter }),
     setSearchQuery: (query) => set({ searchQuery: query }),
 
-    setOrderType: (type) => {
+    setOrderType: (type, unsent) => {
+      const state = get();
+      if (type === state.orderType) return { ok: true };
+      const running = findRunningOrder(state);
+      // Leaving a table (or a saved bill) starts a clean cart; a plain unsaved counter cart just changes type.
+      if (running || (state.orderType === 'DINE_IN' && state.selectedTable)) {
+        if (unsentLines(state.cart.items).length) {
+          if (!unsent) return { ok: false, needsUnsentChoice: true, reason: 'Some dishes have not been sent to the kitchen.' };
+          if (unsent === 'SAVE') parkUnsentWithTable(state, running);
+        }
+        get().startNewBill(type);
+        return { ok: true };
+      }
       set({ orderType: type });
-      PosRecoveryService.saveDraft({
-        terminalId: get().posTerminalId,
+      saveDiscountDraft(get());
+      return { ok: true };
+    },
+
+    startNewBill: (type = 'DINE_IN') => {
+      get().clearCart();
+      set({
         orderType: type,
-        selectedTable: get().selectedTable,
-        selectedCustomer: get().selectedCustomer,
-        guestCount: get().guestCount,
-        cart: get().cart,
-        billDiscountPercent: get().billDiscountPercent,
-        billDiscountFlat: get().billDiscountFlat,
-        notes: get().orderNotes
+        selectedTable: null,
+        selectedCustomer: null,
+        guestCount: 2,
+        deliveryDetails: { name: '', phone: '', address: '', deliveryCharge: 0 }
       });
     },
 
+    floorNotice: null,
+    setFloorNotice: (notice) => set({ floorNotice: notice }),
+
     setSelectedTable: (table) => {
+      const running = findRunningOrder(get());
+      // A saved bill belongs to its own table: choosing another table starts a clean cart instead of moving it.
+      if (running && (table ? table.currentOrderId !== running.id : Boolean(running.tableId))) {
+        if (unsentLines(get().cart.items).length) return { ok: false, reason: 'This bill has dishes not yet sent to the kitchen. Send the KOT or remove them before changing tables.' };
+        get().startNewBill('DINE_IN');
+      }
       set({ selectedTable: table });
       if (table) {
         set({ orderType: 'DINE_IN' });
+        if (!table.currentOrderId && get().cart.items.length === 0) {
+          const saved = takeTableDraft([], table.tableNumber, undefined);
+          if (saved) set({ cart: recomputeCart(saved.items), orderNotes: saved.notes });
+        }
       }
       PosRecoveryService.saveDraft({
         terminalId: get().posTerminalId,
@@ -955,6 +1045,7 @@ export const usePosStore = create<PosState>((set, get) => {
         billDiscountFlat: get().billDiscountFlat,
         notes: get().orderNotes
       });
+      return { ok: true };
     },
 
     setSelectedCustomer: (customer) => {
@@ -1492,6 +1583,12 @@ export const usePosStore = create<PosState>((set, get) => {
     },
 
     recallHeldOrder: (heldId: string) => {
+      const draft = db.heldOrders.find((held) => held.id === heldId);
+      if (draft?.runningOrderId) {
+        const bill = OrderRepository.getOrderById(draft.runningOrderId);
+        // Additions to a bill that is still open go back onto that bill, never into a second one.
+        if (bill && bill.paymentStatus !== 'SUCCESS' && bill.orderStatus !== 'CANCELLED') return get().loadOrderForSettlement(bill.id);
+      }
       const state = get();
       const guard = protectActiveCartBeforeSwitch(state);
       if (!guard.ok) return guard;
@@ -1757,7 +1854,7 @@ export const usePosStore = create<PosState>((set, get) => {
         } catch { console.warn('Bill saved; a hardware or live notification needs recovery.'); }
       }
       // Preserve any new work entered while awaiting the worker response.
-      if (JSON.stringify(get().cart) === cartText) get().clearCart();
+      if (JSON.stringify(get().cart) === cartText) get().startNewBill(get().orderType);
       set({ lastCompletedOrder: saved, isPaymentOpen: false, isReceiptOpen: true });
       try { await db.acknowledgeFinancialMutation(committed.operationId); }
       catch { console.warn('Receipt recovered; checkout acknowledgement will be retried before another collection.'); }
@@ -1896,7 +1993,7 @@ export const usePosStore = create<PosState>((set, get) => {
           isReceiptOpen: true
         });
 
-        get().clearCart();
+        get().startNewBill(get().orderType);
         SyncOutboxEngine.flush();
       }
 
@@ -1930,12 +2027,14 @@ export const usePosStore = create<PosState>((set, get) => {
 
     loadOrderFromTable: (table: DiningTable) => {
       if (!table.currentOrderId) {
-        set({
-          selectedTable: table,
-          orderType: 'DINE_IN',
-          activeTab: 'MENU'
-        });
+        const changed = get().setSelectedTable(table);
+        if (!changed.ok) return changed;
+        set({ activeTab: 'MENU' });
         return { ok: true };
+      }
+
+      if (OrderRepository.getOrderById(table.currentOrderId)?.paymentStatus === 'SUCCESS') {
+        return { ok: false, reason: `Table ${table.tableNumber} is paid. Mark it ready on the floor plan before taking a new order.` };
       }
 
       const guard = protectActiveCartBeforeSwitch(get());
@@ -2002,8 +2101,12 @@ export const usePosStore = create<PosState>((set, get) => {
         cartOrderBaseline: { orderId: order.id, updatedAt: order.updatedAt },
         cart: restoreSavedCart(updatedCart, order),
         selectedCustomer: order.customerPhone ? CustomerRepository.getByPhone(order.customerPhone) ?? null : null,
+        // Nothing from the bill that was on screen may follow onto this one.
+        orderNotes: '',
+        guestCount: order.guestCount || 2,
         activeTab: 'MENU'
       });
+      restoreUnsentAdditions(order);
 
       const next = get();
       PosRecoveryService.saveDraft({
@@ -2086,8 +2189,11 @@ export const usePosStore = create<PosState>((set, get) => {
         cartOrderBaseline: { orderId: order.id, updatedAt: order.updatedAt },
         cart: restoreSavedCart(updatedCart, order),
         selectedCustomer: order.customerPhone ? CustomerRepository.getByPhone(order.customerPhone) ?? null : null,
+        orderNotes: '',
+        guestCount: order.guestCount || 2,
         activeTab: 'MENU'
       });
+      restoreUnsentAdditions(order);
 
       const next = get();
       PosRecoveryService.saveDraft({
@@ -2469,7 +2575,7 @@ export const usePosStore = create<PosState>((set, get) => {
             isInstantBillProcessing: false,
             isInstantBillConfirmationOpen: false
           });
-          get().clearCart();
+          get().startNewBill(get().orderType);
 
           return settled;
         }

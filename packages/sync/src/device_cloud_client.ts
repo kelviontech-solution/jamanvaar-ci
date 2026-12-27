@@ -182,6 +182,16 @@ export function createDeviceCloudClient(options: DeviceCloudClientOptions) {
     deviceFetch,
 
     /**
+     * The token for a call that must PROVE which terminal is asking (owner sign-in, terminal log-out). After a
+     * reload, or once primeDeviceToken has moved a stored token into the httpOnly cookie, the value is not in
+     * storage any more, so reading storage directly sends nothing and the server treats this terminal as unknown.
+     */
+    async resolveDeviceToken(): Promise<string> {
+      if (deviceTokenMemory === null) await primeDeviceToken();
+      return getDeviceToken();
+    },
+
+    /**
      * Call once, right after a fresh activation succeeds, instead of ever writing the raw
      * token to localStorage (POS audit Phase 1 #3) -- the cloud already set the equivalent
      * httpOnly cookie in the same response, so this tab keeps working this session and a

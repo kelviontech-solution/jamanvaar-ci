@@ -130,6 +130,48 @@ describe('Platform authentication + authorization (Phase 1a)', () => {
     expect(sent).toHaveLength(2);
   });
 
+  // Audit SA-01/SA-02: the screen and the audit log claimed a code was sent even when no email left the server.
+  const lastAudit = async () => (await prisma.platformDb.auditLog.findFirst({
+    where: { actorId: (await prisma.platformUser.findUniqueOrThrow({ where: { email } })).id, action: { startsWith: 'PLATFORM_LOGIN_OTP' } },
+    orderBy: { createdAt: 'desc' }
+  }))!.action;
+
+  it('reports and audits an accepted email as sent', async () => {
+    const res = await http().post('/api/v1/platform-auth/login').send({ email, password });
+    expect(res.body.delivery).toBe('SENT');
+    expect(await lastAudit()).toBe('PLATFORM_LOGIN_OTP_SENT');
+  });
+
+  it.each([
+    ['no mail server is configured', async () => false],
+    ['the mail server fails', async () => { throw new Error('connect ETIMEDOUT'); }]
+  ])('says the code was not sent, and audits it that way, when %s', async (_why, send) => {
+    vi.mocked(app.get(EmailService).send).mockImplementationOnce(send as never);
+    const res = await http().post('/api/v1/platform-auth/login').send({ email, password });
+    expect(res.status).toBe(200);
+    expect(res.body.delivery).toBe('NOT_SENT');
+    expect(JSON.stringify(res.body)).not.toMatch(/\b\d{6}\b/);
+    expect(await lastAudit()).toBe('PLATFORM_LOGIN_OTP_NOT_SENT');
+    // A resend inside the cooldown does not pretend to have sent anything.
+    const resend = await http().post('/api/v1/platform-auth/resend-otp').send({ otpToken: res.body.otpToken });
+    expect(resend.body.delivery).toBe('RECENTLY_REQUESTED');
+  });
+
+  // Audit SA-03: the "Remember session" box did nothing.
+  it.each([[true], [false]])('rememberMe=%s decides whether the sign-in cookie outlives the browser, also after rotation', async (rememberMe) => {
+    sent = [];
+    const login = await http().post('/api/v1/platform-auth/login').send({ email, password });
+    const verified = await http().post('/api/v1/platform-auth/verify-otp').send({ otpToken: login.body.otpToken, otp: lastCode(), rememberMe });
+    const cookies = (res: { headers: Record<string, unknown> }) => ([] as string[]).concat(res.headers['set-cookie'] as string[]);
+    const refreshCookie = (res: { headers: Record<string, unknown> }) => cookies(res).find((c) => c.startsWith('jamanvaar_platform_refresh='))!;
+    expect(/Expires=/i.test(refreshCookie(verified))).toBe(rememberMe);
+
+    const jar = cookies(verified).map((c) => c.split(';')[0]).filter((c) => !c.endsWith('='));
+    const rotated = await http().post('/api/v1/platform-auth/refresh').set('Cookie', jar);
+    expect(rotated.status).toBe(200);
+    expect(/Expires=/i.test(refreshCookie(rotated))).toBe(rememberMe);
+  });
+
   it('rejects a garbage/invalid bearer token', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/platform/me')

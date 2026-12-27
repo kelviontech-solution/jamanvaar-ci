@@ -25,7 +25,7 @@ describe('RestaurantDetailPage: module-sum pricing is labeled as reference, not 
     const start = src.indexOf('Product Module Catalog');
     const block = src.slice(start, start + 2200);
     expect(block).toMatch(/actually billed/);
-    expect(block).toMatch(/activeSub\.plan\.priceMonthly/);
+    expect(block).toMatch(/planBilled\(activeSub\.plan\)/);
     expect(block).toMatch(/is never charged/);
   });
 });

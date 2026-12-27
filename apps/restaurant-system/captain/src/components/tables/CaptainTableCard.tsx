@@ -1,7 +1,7 @@
 import React from 'react';
 import { DiningTable, Order } from '@jamanvaar/types';
 import { formatINR } from '@jamanvaar/utils';
-import { captainDb } from '@jamanvaar/database';
+import { captainDb, hasKitchenWorkPending, isPaidTableAwaitingRelease, paidKitchenLabel } from '@jamanvaar/database';
 import { holdLabel, tableHold } from '@jamanvaar/business';
 import { Users, Flame, Receipt, Plus, Clock, CheckCircle2, UtensilsCrossed } from 'lucide-react';
 
@@ -14,6 +14,7 @@ interface CaptainTableCardProps {
   onOpenWorkspace: (table: DiningTable) => void;
   onDeliverFood: (table: DiningTable) => void;
   onRequestBill: (tableNumber: string) => void;
+  onReleaseTable: (table: DiningTable, foodDue: boolean) => void;
 }
 
 export const CaptainTableCard: React.FC<CaptainTableCardProps> = ({
@@ -24,7 +25,8 @@ export const CaptainTableCard: React.FC<CaptainTableCardProps> = ({
   onOpenTableModal,
   onOpenWorkspace,
   onDeliverFood,
-  onRequestBill
+  onRequestBill,
+  onReleaseTable
 }) => {
   const isFoodReady = foodReadyCount > 0;
   const isBillReq = table.status === 'BILL_REQUESTED';
@@ -32,6 +34,9 @@ export const CaptainTableCard: React.FC<CaptainTableCardProps> = ({
   const isAvailable = table.status === 'AVAILABLE' && !activeOrder;
   // A booking holds a free table from half an hour before the guests are due until they are 20 minutes late.
   const hold = isAvailable ? tableHold(captainDb.reservations, table, new Date()) : undefined;
+
+  const isPaidHeld = isPaidTableAwaitingRelease(table, activeOrder);
+  const foodDue = isPaidHeld && hasKitchenWorkPending(activeOrder!, captainDb.kots);
 
   // Calculate elapsed time
   let elapsedMinutes = 0;
@@ -91,7 +96,7 @@ export const CaptainTableCard: React.FC<CaptainTableCardProps> = ({
               : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
           }`}
         >
-          {isFoodReady ? 'FOOD READY' : table.status.replace(/_/g, ' ')}
+          {isFoodReady ? 'FOOD READY' : isPaidHeld ? (paidKitchenLabel(activeOrder!, captainDb.kots) ?? 'Paid · Clear table').toUpperCase() : table.status.replace(/_/g, ' ')}
         </span>
       </div>
 
@@ -166,6 +171,15 @@ export const CaptainTableCard: React.FC<CaptainTableCardProps> = ({
           >
             <Flame className="w-4 h-4 fill-white" />
             <span>DELIVER FOOD ({foodReadyCount})</span>
+          </button>
+        ) : isPaidHeld ? (
+          <button
+            type="button"
+            onClick={() => onReleaseTable(table, foodDue)}
+            className="w-full min-h-[44px] sm:min-h-[46px] py-2 sm:py-2.5 px-4 rounded-xl sm:rounded-2xl bg-white border-2 border-emerald-600 hover:bg-emerald-50 text-emerald-700 font-bold text-[13px] sm:text-sm transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>TABLE READY</span>
           </button>
         ) : isBillReq ? (
           <button

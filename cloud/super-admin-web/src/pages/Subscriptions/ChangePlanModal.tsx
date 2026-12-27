@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { Plan, SubscriptionListItem } from '../../api/types';
 import { Badge, Button, Modal } from '../../components/ui';
+import { planBilled } from '../../utils/planFee';
 import '../../components/shared.css';
 
 export function ChangePlanModal({
@@ -104,7 +105,7 @@ export function ChangePlanModal({
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span className="muted" style={{ fontSize: 12 }}>Current Rate</span>
             <span style={{ fontSize: 13, fontWeight: 700, fontFamily: 'monospace' }}>
-              ₹{(currentPlan.priceMonthly / 100).toLocaleString('en-IN')}/mo
+              {planBilled(currentPlan)}
             </span>
           </div>
         </div>
@@ -119,7 +120,7 @@ export function ChangePlanModal({
           >
             {plans.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.tier}) — ₹{(p.priceMonthly / 100).toLocaleString('en-IN')}/mo [Max {p.maxBranches} Br, {p.maxDevices} Dev]
+                {p.name} ({p.tier}) — {planBilled(p)} [Max {p.maxBranches} Br, {p.maxDevices} Dev]
               </option>
             ))}
           </select>

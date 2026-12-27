@@ -60,6 +60,18 @@ export function interpretOwnerLogin(status: number, data: any): TerminalOwnerChe
 }
 
 /**
+ * For an already-connected terminal's "use ID & password" sign-in. The cloud answers ACTIVATION_REQUIRED both when
+ * the owner belongs to another restaurant and when it could not verify this terminal's own credential, so the two
+ * are told apart by the restaurant this terminal is connected to; only the first is "a different restaurant".
+ */
+export function isOwnTerminalUnverified(data: any, boundRestaurantId: string | null | undefined): boolean {
+  return data?.status === 'ACTIVATION_REQUIRED' && !!boundRestaurantId && data?.restaurant?.id === boundRestaurantId;
+}
+
+export const TERMINAL_NOT_VERIFIED_MESSAGE =
+  'The Restaurant ID and password are correct, but this terminal\u2019s connection could not be verified. Check the internet connection and try again. If it keeps happening, release this terminal in Restaurant Admin and activate it again.';
+
+/**
  * Checks a Restaurant ID + owner/manager password from a terminal. `deviceId`/`deviceToken` identify this terminal when
  * it is already connected (then the answer says whether it belongs to the signed-in restaurant).
  */

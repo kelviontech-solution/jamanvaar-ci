@@ -11,7 +11,7 @@ import { fetchWithDeadline } from '@jamanvaar/api';
  * this terminal does.
  */
 
-import { DeviceGate, EndpointResolver, CloudApiError, parseJsonResponse, createDeviceCloudClient, getDevicePublicKeyJwk } from '@jamanvaar/sync';
+import { DeviceGate, EndpointResolver, CloudApiError, parseJsonResponse, createDeviceCloudClient, isOwnTerminalUnverified, TERMINAL_NOT_VERIFIED_MESSAGE, getDevicePublicKeyJwk } from '@jamanvaar/sync';
 import { MenuRepository, RestaurantIdentityRepository, TenantIsolation } from '@jamanvaar/database';
 
 const API_BASE = import.meta.env.VITE_CLOUD_API_BASE_URL ?? 'http://localhost:4000';
@@ -38,7 +38,7 @@ export const isKdsDeviceConnected = client.isDeviceConnected;
  */
 /** For the shared Log-out step (@jamanvaar/ui TerminalLogoutButton). */
 export const getKdsDeviceId = (): string | null => { try { return localStorage.getItem(DEVICE_ID_KEY); } catch { return null; } };
-export const getKdsDeviceTokenForLogout = (): string | null => client.getDeviceToken() || null;
+export const resolveKdsDeviceToken = client.resolveDeviceToken;
 
 export function resetTerminal(): void {
   AiConfig.reset();
@@ -74,13 +74,14 @@ export async function kdsOwnerLogin(
       restaurantCode,
       password,
       deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
-      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceToken: (await client.resolveDeviceToken()) || undefined,
       deviceType: 'KDS',
       adminOnly: true
     })
   });
   const data = await parseJsonResponse(res);
   if (!res.ok) throw new CloudApiError(data?.message ?? `Sign-in failed (${res.status})`, res.status);
+  if (isOwnTerminalUnverified(data, client.getRestaurantId())) throw new CloudApiError(TERMINAL_NOT_VERIFIED_MESSAGE, 409);
   if (data.status !== 'LOGIN_SUCCESS') return { matchesThisRestaurant: false };
   return { matchesThisRestaurant: true, accessToken: data.accessToken, user: data.user };
 }

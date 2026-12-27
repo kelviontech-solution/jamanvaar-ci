@@ -14,9 +14,12 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 let sessionEpoch = 0;
+/** True when the server last answered a refresh with "there is no session". */
+let lastRefreshRefused = false;
 
 export function setAccessToken(token: string | null) {
   sessionEpoch++;
+  lastRefreshRefused = false;
   accessToken = token;
 }
 
@@ -41,6 +44,7 @@ async function refreshAccessTokenLocked(): Promise<boolean> {
   if (epoch !== sessionEpoch) return false;
   if (!res.ok) {
     accessToken = null;
+    lastRefreshRefused = res.status === 401;
     return false;
   }
   const body = await res.json();
@@ -74,7 +78,11 @@ async function resumeSessionIfNeeded(path: string): Promise<boolean> {
 async function rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   // If the session was just tried and there is none, a 401 needs no second attempt.
   const triedResume = await resumeSessionIfNeeded(path);
-  if (triedResume) options = { ...options, skipAuthRetry: true };
+  if (triedResume) {
+    options = { ...options, skipAuthRetry: true };
+    // Signed out: a platform request can only be refused, so do not send it.
+    if (accessToken === null && lastRefreshRefused && path.startsWith('/api/v1/platform/')) throw new ApiError('Sign in to continue', 401);
+  }
   const res = await fetchWithDeadline(`${API_BASE}${path}`, {
     method: options.method ?? 'GET',
     credentials: 'include',
