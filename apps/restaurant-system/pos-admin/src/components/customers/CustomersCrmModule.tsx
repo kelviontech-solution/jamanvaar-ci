@@ -1351,14 +1351,14 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                     onOpenEditModal(detailCustomer);
                     setDetailCustomer(null);
                   }}
-                  className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-jaman-navy font-bold text-xs rounded-xl flex items-center gap-1.5"
+                  className="min-h-11 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-jaman-navy font-bold text-xs rounded-xl flex items-center gap-1.5"
                 >
                   <Edit2 className="w-3.5 h-3.5 text-slate-500" />
                   <span>Edit Full Profile</span>
                 </button>
                 <button
                   onClick={() => handleDeleteCustomer(detailCustomer)}
-                  className="px-4 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs rounded-xl flex items-center gap-1.5"
+                  className="min-h-11 px-4 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs rounded-xl flex items-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete Customer</span>

@@ -195,6 +195,7 @@ export function QrMenuChoices({
                       type="button"
                       aria-label={`Remove option ${index + 1}`}
                       onClick={() => onStage({ ...group, options: group.options.filter((old) => old.id !== option.id) })}
+                      className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"
                     >
                       <Trash2 size={16} />
                     </button>

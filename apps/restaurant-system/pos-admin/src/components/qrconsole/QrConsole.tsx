@@ -1174,7 +1174,7 @@ function TablesAndQr({ showToast, onWebsite, onDesign }: { onWebsite: () => void
                             "Code revoked",
                           );
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
+                      className="min-h-11 inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
                       title="Revoke"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Revoke QR

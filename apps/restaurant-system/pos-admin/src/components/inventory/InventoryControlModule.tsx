@@ -171,7 +171,7 @@ function Production({ showToast }: Props) {
                   </select>
                   <input aria-label={`Ingredient ${i + 1} quantity`} className={`${field} !w-28`} type="number" min="0" step="any" value={g.quantity} onChange={(e) => setIngs(ings.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} />
                   <span className="text-xs text-slate-500 w-8">{it?.unit}</span>
-                  <button type="button" aria-label="Remove ingredient" onClick={() => setIngs(ings.filter((_, j) => j !== i))} className="p-1.5 text-slate-500"><Trash2 className="w-4 h-4" /></button>
+                  <button type="button" aria-label="Remove ingredient" onClick={() => setIngs(ings.filter((_, j) => j !== i))} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"><Trash2 className="w-4 h-4" /></button>
                 </div>
               );
             })}
@@ -262,7 +262,7 @@ function PurchaseOrders({ showToast }: Props) {
                 <label className="text-[11px] font-bold text-slate-600">Expected cost per {item?.unit ?? 'unit'} (₹)
                   <input className={`${field} mt-1`} type="number" min="0" step="any" value={l.expectedUnitCost} onChange={(e) => setLine(i, { expectedUnitCost: e.target.value || String(item?.costPerUnit ?? '') })} placeholder={item ? String(item.costPerUnit) : ''} />
                 </label>
-                <button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))} className="rounded-xl border border-jaman-border p-2.5 text-slate-500 disabled:opacity-40">
+                <button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))} className="min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-jaman-border text-slate-500 disabled:opacity-40">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -444,7 +444,7 @@ function ReceiveGoods({ showToast }: Props) {
                 <label className="text-[11px] font-bold text-slate-600">Best before (optional)
                   <input className={`${field} mt-1`} type="date" value={l.expiryDate} onChange={(e) => setLine(i, { expiryDate: e.target.value })} />
                 </label>
-                <button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))} className="rounded-xl border border-jaman-border p-2.5 text-slate-500 disabled:opacity-40">
+                <button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))} className="min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-jaman-border text-slate-500 disabled:opacity-40">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>

@@ -104,16 +104,16 @@ export const WhatsAppBillNumberView: React.FC<{
           type="button"
           disabled={!valid || busy || unchanged}
           onClick={onSave}
-          className="px-4 py-2 rounded-xl bg-jaman-saffron text-white text-xs font-bold disabled:opacity-50"
+          className="min-h-11 px-4 py-2 rounded-xl bg-jaman-saffron text-white text-xs font-bold disabled:opacity-50"
         >
           {busy ? 'Checking…' : 'Save & check'}
         </button>
         {settings.number && (
           <>
-            <button type="button" disabled={busy} onClick={onRecheck} className="px-3 py-2 rounded-xl border border-jaman-border text-xs font-bold text-jaman-navy flex items-center gap-1.5 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={onRecheck} className="min-h-11 px-3 py-2 rounded-xl border border-jaman-border text-xs font-bold text-jaman-navy flex items-center gap-1.5 disabled:opacity-50">
               <RefreshCw className="w-3.5 h-3.5" /> Check again
             </button>
-            <button type="button" disabled={busy} onClick={onClear} className="px-3 py-2 rounded-xl border border-jaman-border text-xs font-bold text-slate-500 flex items-center gap-1.5 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={onClear} className="min-h-11 px-3 py-2 rounded-xl border border-jaman-border text-xs font-bold text-slate-500 flex items-center gap-1.5 disabled:opacity-50">
               <Trash2 className="w-3.5 h-3.5" /> Remove
             </button>
           </>

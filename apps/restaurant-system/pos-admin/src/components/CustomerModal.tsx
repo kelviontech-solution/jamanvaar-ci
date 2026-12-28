@@ -415,7 +415,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold text-xs rounded-xl transition-colors disabled:opacity-60"
+              className="min-h-11 flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold text-xs rounded-xl transition-colors disabled:opacity-60"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Customer</span>
