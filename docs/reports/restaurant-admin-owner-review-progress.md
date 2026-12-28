@@ -332,11 +332,22 @@ are genuinely new feature-level work, not bug fixes, and were not realistically 
 this session:
 - The QR workspace's remaining Groups B, D, E and most of F individual-page findings — not
   reviewed or changed (Groups A and part of C and F got 3 concrete fixes, see above).
-- Shared visual defects #1 (width/rhythm consistency across routes), #2 (top-bar/branch-row
-  height), #3 (loading/no-data/disabled/error states rendered distinctly everywhere), #4 (touch
-  spacing/confirmation consistency on dense tables), #6 (one stable meaning per banner colour
-  across the whole app) — each spans dozens of files; none attempted beyond the specific instances
-  already listed above.
+- Shared visual defect #2 (top-bar/branch-row height) — checked, already fixed: `PosAdminHeader.tsx`
+  is a single fixed-height row (`h-16 sm:h-20`), and branch switching is a button + modal, not a
+  second persistent row.
+- Shared visual defect #1 (width/rhythm consistency) — investigated rather than guessed at: most
+  pages (Staff, Inventory, Billing, Floor/Tables, Payments & Split) still use `max-w-7xl mx-auto`;
+  only Kitchen and Receipt & E-Bill had it deliberately removed (confirmed intentional and tested —
+  `restaurant_admin_enterprise_polish.test.ts` asserts Kitchen must *not* contain `max-w-7xl
+  mx-auto`), presumably because their dense grids benefit from the extra width. So this isn't a
+  blanket "everything should match one width" bug with a mechanical fix — it's a per-page content
+  judgment call (does this page's content want a readable column or a dense wide grid?) that a
+  human should make page-by-page, not something I'll force one way or the other without that call.
+- Shared visual defects #3 (loading/no-data/disabled/error states rendered distinctly everywhere),
+  #4 (touch spacing/confirmation consistency on dense tables), #6 (one stable meaning per banner
+  colour across the whole app) — each still spans dozens of files; none attempted beyond the
+  specific instances already fixed above (several empty-state fixes this session already improve
+  #3 for their specific pages).
 - **Correction to this file's earlier draft**, found while working through the QR workspace this
   round: four items an earlier version of this status wrongly called "not reached, net-new work"
   turn out to already exist, on closer reading of the actual files — correcting that here rather
