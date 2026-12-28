@@ -21,7 +21,10 @@ type Menu = {
   items: { id: string; name: string; description?: string; price: number; imageUrl?: string }[];
   hidden: { id: string; name: string; reason: string }[];
 };
-const tabs = ['Welcome & language', 'Menu & checkout', 'Payments', 'Receipt', 'What customers can order', 'Private journey preview'] as const;
+// Owner audit (page 16, Customer experience): "What customers can order" and "Private journey
+// preview" were two separate top-level tabs for the exact same ChannelMenuPreview tool, just
+// with its `journey` flag flipped -- one tab, one internal toggle, same tool either way.
+const tabs = ['Welcome & language', 'Menu & checkout', 'Payments', 'Receipt', 'Menu preview & rehearsal'] as const;
 export function CustomerExperience({
   branchId,
   kiosks,
@@ -34,6 +37,7 @@ export function CustomerExperience({
   onGoToSettings: () => void;
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Welcome & language');
+  const [journeyMode, setJourneyMode] = useState(false);
   return (
     <section className="space-y-5 min-w-0">
       <header>
@@ -68,8 +72,24 @@ export function CustomerExperience({
         </>
       )}
       {tab === 'Receipt' && <ReceiptEBillPanel showToast={showToast} onGoToSettings={onGoToSettings} />}
-      {(tab === 'What customers can order' || tab === 'Private journey preview') && (
-        <ChannelMenuPreview key={tab} branchId={branchId} kiosks={kiosks} journey={tab === 'Private journey preview'} />
+      {tab === 'Menu preview & rehearsal' && (
+        <>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Preview mode">
+            {([['Quick preview', false], ['Full rehearsal', true]] as const).map(([label, mode]) => (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={journeyMode === mode}
+                className={`min-h-9 rounded-lg px-3 text-xs font-bold ${journeyMode === mode ? 'bg-jaman-navy text-white' : 'border'}`}
+                onClick={() => setJourneyMode(mode)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ChannelMenuPreview key={String(journeyMode)} branchId={branchId} kiosks={kiosks} journey={journeyMode} />
+        </>
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+@import './design-tokens.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -187,21 +188,8 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* ========================================================================= */
-/* DESIGN TOKENS — one place for motion, surfaces and focus; components below reuse them. */
-/* ========================================================================= */
-:root {
-  --jv-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --jv-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --jv-dur-fast: 120ms;
-  --jv-dur-base: 180ms;
-  --jv-dur-slow: 260ms;
-  --jv-brand: #BF540F;
-  --jv-brand-tint: rgb(191 84 15 / 0.08);
-  --jv-surface: #FFFFFF;
-  --jv-border: #EBE6DD;
-  --jv-focus-ring: 0 0 0 2px #FAF8F5, 0 0 0 4px rgb(191 84 15 / 0.55);
-}
+/* Design tokens (motion, colour, surfaces, focus ring) now live in design-tokens.css, imported
+   at the top of this file — same values, one documented home instead of being buried here. */
 
 /* Interactive controls ease their colour, border and shadow; press gives a small, layout-neutral response. */
 button, [role='button'], summary, a {
