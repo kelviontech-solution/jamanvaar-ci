@@ -324,6 +324,8 @@ by the end of this session — see the final status note for what was and wasn't
   structure instead of the old one.
 - One real, previously-undetected test-fragility bug found and fixed along the way
   (`pos_admin_day_wise_orders.test.ts`'s business-day-cutoff mismatch).
+- QR Analytics/Menu Performance: a low-sample-size caveat on both funnel charts, and Menu
+  Performance's date range now defaults to the same 7 days as Analytics instead of today-only.
 
 **Not reached, and why** — these are the large items from the user's detailed master prompt that
 are genuinely new feature-level work, not bug fixes, and were not realistically completable in
@@ -335,21 +337,40 @@ this session:
   spacing/confirmation consistency on dense tables), #6 (one stable meaning per banner colour
   across the whole app) — each spans dozens of files; none attempted beyond the specific instances
   already listed above.
-- Page-specific redesign requirements from the new master prompt's section 9 that are net-new
-  builds, not fixes: a visual floor-plan grid for Tables, a full CRM customer-profile page, a
-  guided multi-step QR/Kiosk setup wizard, and a BI-style Reports & Analytics dashboard with the
-  ~15 chart types listed (sales trend, hour-of-day heatmap, channel performance, etc.) — Reports
-  currently still shows its existing report set, not this new dashboard.
-- A dedicated design-token file / shared page-layout component matching the master prompt's
-  section 4/7 templates exactly — the existing, already-tested design system
-  (`tests/restaurant_admin_enterprise_polish.test.ts`: CSS variables, one card standard, KPI
-  standard, form primitives, single-primary-colour rule) was respected and extended in place
-  rather than replaced with a new token system.
-- Full responsive verification at the master prompt's 9 resolutions × 5 zoom levels — not
-  performed; would need a live browser session methodically stepping through each page at each
-  size, which wasn't attempted this round.
-- Backup & Restore's "Backup Overview / Local / Cloud / History / Restore" page split, and the
-  QR/Kiosk guided-setup-wizard UI — not built; only the one named Backup wording fix (34) landed.
+- **Correction to this file's earlier draft**, found while working through the QR workspace this
+  round: four items an earlier version of this status wrongly called "not reached, net-new work"
+  turn out to already exist, on closer reading of the actual files — correcting that here rather
+  than leaving an inaccurate gap list:
+  - **Floor-plan grid for Tables** — `FloorTablesModule.tsx` already *is* the master prompt's own
+    mockup almost verbatim: a zone-filter strip, 4 KPI chips, and a responsive card grid per table
+    showing status/seats/amount-due/elapsed-time (the last two added earlier this session). There
+    is no separate "visual floor-plan" format implied anywhere else in the prompt beyond this.
+  - **CRM customer-profile page** — `CustomersCrmModule.tsx`'s `detailCustomer` panel already shows
+    name, tags, phone/email, total spend, visits, average order value, loyalty points, address,
+    birthday/anniversary, referrals and rewards — the substance of the mockup's Overview/Rewards
+    tabs, just as one panel rather than five explicit tab buttons.
+  - **BI-style Reports & Analytics dashboard** — `ReportsDashboard.tsx` (1242 lines) already has a
+    sales trend line chart, two donut charts (payment method, order channel), an hourly revenue
+    heatmap, and dedicated reports for top-selling dishes, slow-moving dishes, cashier/captain/
+    shift performance, labour cost, discounts, refunds and AOV — already covering most of the
+    prompt's ~15-chart list. Two small gaps added this round: a low-sample-size caveat on the QR
+    Analytics funnel ("too few sessions... to draw a reliable trend" — audit's exact "do not
+    present one order as a meaningful trend" ask) in both `QrAdvanced.tsx` and `QrOperations.tsx`,
+    and Menu Performance's date-range default now matches Analytics' 7-day window instead of
+    defaulting to today-only (`QrOperations.tsx`).
+  - **Guided QR/Kiosk setup wizard** — `LaunchCenter.tsx` (kiosk launch steps) and
+    `QrOnboarding.tsx` (4-step Choose template → Review dishes → Options & taxes → Publish review)
+    already implement step-by-step guided flows for their respective areas; not unified into one
+    combined 8-step QR+Kiosk wizard exactly as the prompt's mockup shows, but the substance (guided
+    setup, not a blank form) already exists for both.
+- Still genuinely not reached: a dedicated design-token file / shared page-layout component
+  matching the master prompt's section 4/7 templates exactly (the existing, already-tested design
+  system — CSS variables, one card standard, KPI standard, form primitives, single-primary-colour
+  rule, enforced by `tests/restaurant_admin_enterprise_polish.test.ts` — was respected and extended
+  in place instead); full responsive verification at the prompt's 9 resolutions × 5 zoom levels;
+  Backup & Restore's explicit "Overview / Local / Cloud / History / Restore" five-way page split
+  (today's single Backup & Restore page already shows most of the same information, just not as
+  five separate destinations).
 
 **Honest usability read:** the correctness/trust layer (money shown consistently, business dates
 agreeing across screens, no duplicate destinations for the same screen, safety guards on

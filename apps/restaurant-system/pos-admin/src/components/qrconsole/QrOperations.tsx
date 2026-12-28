@@ -662,6 +662,9 @@ function FunnelChart({ funnel }: { funnel: Record<string, number> }) {
           );
         })}
       </div>
+      {top < 5 && (
+        <p className="mt-3 text-xs text-amber-700">Too few sessions in this range to draw a reliable trend from these percentages.</p>
+      )}
     </div>
   );
 }
@@ -816,8 +819,10 @@ function TopDishes({ items }: { items: Array<{ id: string; name: string; netColl
 }
 
 export function QrMenuPerformance() {
+  // Owner audit (QR workspace Group B): this page defaulted to today-only, a different default
+  // range than Analytics' 7-day window right next to it, for no apparent reason — matched here.
   const today = formatRestaurantDate(new Date(),'ISO_DATE'),
-    [from, setFrom] = useState(today), [to, setTo] = useState(today),
+    [from, setFrom] = useState(formatRestaurantDate(new Date(Date.now() - 6 * 86400000), 'ISO_DATE')), [to, setTo] = useState(today),
     [data, setData] = useState<any>(null), [error, setError] = useState(''),
     [locked,setLocked]=useState(false),[busy,setBusy]=useState(false),[access,setAccess]=useState<{planName?:string|null;reason?:string;entitlementKey?:string}|null>(null);
   const load = async () => {

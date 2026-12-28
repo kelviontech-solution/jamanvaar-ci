@@ -1083,6 +1083,13 @@ function FunnelChart({
         Conversion (orders ÷ menu views):{" "}
         <b className="text-jaman-navy">{(100 * (metrics.conversion ?? 0)).toFixed(1)}%</b>
       </p>
+      {/* Owner audit (QR workspace Group B · Analytics): "Do not present one order as a meaningful
+          trend" — the funnel's percentages read the same whether built from 1 scan or 1,000. */}
+      {(metrics[FUNNEL_KEYS[0]] ?? 0) < 5 && (
+        <p className="text-xs text-amber-700 mt-1">
+          Too few sessions in this range to draw a reliable trend from these percentages.
+        </p>
+      )}
     </div>
   );
 }
