@@ -169,9 +169,9 @@ export const GroupEditor: React.FC<{ group: ModifierGroup | null; onSaved: (g: M
             <input type="number" min={0} step="0.5" className="w-24 bg-jaman-ivory border border-jaman-border rounded-xl px-2 py-2 text-sm" value={o.priceDelta} onChange={(e) => setOpt(i, { priceDelta: Number(e.target.value) })} />
             <label className="text-[11px] flex items-center gap-1"><input type="checkbox" checked={o.isDefault === true} onChange={(e) => setOpt(i, { isDefault: e.target.checked })} /> Pre-selected</label>
             <label className="text-[11px] flex items-center gap-1"><input type="checkbox" checked={o.isAvailable} onChange={(e) => setOpt(i, { isAvailable: e.target.checked })} /> Available</label>
-            <button type="button" aria-label="Move up" onClick={() => move(i, -1)} className="p-1 text-slate-500"><ArrowUp className="w-4 h-4" /></button>
-            <button type="button" aria-label="Move down" onClick={() => move(i, 1)} className="p-1 text-slate-500"><ArrowDown className="w-4 h-4" /></button>
-            <button type="button" aria-label="Remove option" onClick={() => setOptions((all) => all.filter((_, idx) => idx !== i))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+            <button type="button" aria-label="Move up" onClick={() => move(i, -1)} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"><ArrowUp className="w-4 h-4" /></button>
+            <button type="button" aria-label="Move down" onClick={() => move(i, 1)} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"><ArrowDown className="w-4 h-4" /></button>
+            <button type="button" aria-label="Remove option" onClick={() => setOptions((all) => all.filter((_, idx) => idx !== i))} className="min-w-11 min-h-11 flex items-center justify-center text-rose-500"><Trash2 className="w-4 h-4" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setOptions((o) => [...o, blankOption()])} className="text-xs font-bold text-brand inline-flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add option</button>

@@ -428,27 +428,27 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => onOpenStockAdjustModal(stock)}
-                          className="px-3 py-1.5 bg-brand/[0.07] hover:bg-[#FFE8D6] text-brand border border-brand/30 font-bold rounded-xl text-xs transition-all active:scale-95 shadow-2xs cursor-pointer"
+                          className="min-h-11 px-3 py-1.5 bg-brand/[0.07] hover:bg-[#FFE8D6] text-brand border border-brand/30 font-bold rounded-xl text-xs transition-all active:scale-95 shadow-2xs cursor-pointer"
                         >
                           Adjust Stock
                         </button>
                         <button
                           onClick={() => onOpenWastageModal(stock)}
                           title="Log Wastage"
-                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl transition-all active:scale-95 shadow-2xs cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl transition-all active:scale-95 shadow-2xs cursor-pointer"
                         >
                           <Trash className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onOpenInventoryModal(stock)}
-                          className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                           title="Edit Item"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteInventory(stock)}
-                          className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Item"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -521,14 +521,14 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => onOpenRecipeModal(rec)}
-                          className="p-1.5 text-slate-500 hover:text-brand hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-slate-500 hover:text-brand hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                           title="Edit Recipe"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteRecipe(rec)}
-                          className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Recipe"
                         >
                           <Trash2 className="w-4 h-4" />

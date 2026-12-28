@@ -454,14 +454,14 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => onOpenTableModal(tbl)}
-                      className="p-1.5 hover:bg-jaman-cream rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-jaman-cream rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
                       title="Edit Table Details"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteTable(tbl)}
-                      className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
                       title="Delete Table"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

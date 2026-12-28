@@ -847,10 +847,13 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                           <MessageSquare className="w-3.5 h-3.5" />
                         </button>
 
+                        {/* Owner audit (shared defect #4, touch targets): matching the same
+                            min-w-11 min-h-11 standard StaffRolesModule.tsx's table-row actions
+                            already use, below the 44px minimum used elsewhere in the app. */}
                         <button
                           onClick={() => onOpenEditModal(cust)}
                           title="Edit Customer Profile"
-                          className="p-1.5 text-slate-600 hover:text-brand hover:bg-slate-100 rounded-lg transition-colors"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-slate-600 hover:text-brand hover:bg-slate-100 rounded-lg transition-colors"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
@@ -858,14 +861,14 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                         <button
                           onClick={() => handleDeleteCustomer(cust)}
                           title="Delete Profile"
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
 
                         <button
                           onClick={() => setDetailCustomer(cust)}
-                          className="px-2.5 py-1 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-lg text-xs transition-colors"
+                          className="min-h-11 px-2.5 py-1 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-lg text-xs transition-colors"
                         >
                           360
                         </button>

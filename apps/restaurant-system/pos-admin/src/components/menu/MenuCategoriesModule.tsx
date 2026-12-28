@@ -602,7 +602,7 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                       db.notify();
                       showToast(`${item.name} is now ${item.isAvailable ? 'available' : 'unavailable'}`);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    className={`min-h-11 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                       item.isAvailable
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100'
                         : 'bg-rose-50 text-rose-800 border border-rose-200/80 hover:bg-rose-100'
@@ -615,14 +615,14 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                     <button
                       onClick={() => onOpenItemModal(item)}
                       title="Edit Dish"
-                      className="p-1.5 hover:bg-brand/[0.07] rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-brand/[0.07] rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteDish(item)}
                       title="Archive Dish"
-                      className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -714,7 +714,7 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                       ComboRepository.toggleAvailability(combo.id);
                       showToast(`${combo.name} is now ${combo.isAvailable ? 'available' : 'unavailable'}`);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    className={`min-h-11 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                       combo.isAvailable
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100'
                         : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
@@ -730,14 +730,14 @@ export const MenuCategoriesModule: React.FC<MenuCategoriesModuleProps> = ({
                         setIsComboModalOpen(true);
                       }}
                       title="Edit Combo"
-                      className="p-1.5 hover:bg-brand/[0.07] rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-brand/[0.07] rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteCombo(combo)}
                       title="Delete Combo"
-                      className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

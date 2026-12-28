@@ -322,7 +322,8 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveIngredient(idx)}
-                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                      aria-label="Remove ingredient"
+                      className="min-w-11 min-h-11 flex items-center justify-center text-rose-500 hover:bg-rose-50 rounded-lg"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -364,7 +365,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
                           </select>
                           <input type="number" step="0.001" aria-label={`Amount for ${opt.name}`} value={mapped.quantityPerPortion} onChange={(e) => setOptionIngredient(opt.id, opt.name, { quantityPerPortion: parseFloat(e.target.value) || 0 })} className="w-24 px-2 py-1 border border-jaman-border rounded-lg font-mono" />
                           <span className="text-slate-500">{mapped.unit}</span>
-                          <button type="button" onClick={() => setOptionIngredient(opt.id, opt.name, null)} className="p-1 text-rose-500" aria-label={`Remove ingredient for ${opt.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button type="button" onClick={() => setOptionIngredient(opt.id, opt.name, null)} className="min-w-11 min-h-11 flex items-center justify-center text-rose-500" aria-label={`Remove ingredient for ${opt.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
                         </>
                       ) : (
                         <button type="button" onClick={() => setOptionIngredient(opt.id, opt.name, {})} className="text-brand font-bold flex items-center gap-1"><Plus className="w-3 h-3" /> Link an ingredient</button>

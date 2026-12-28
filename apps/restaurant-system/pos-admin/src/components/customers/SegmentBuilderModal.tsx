@@ -157,13 +157,13 @@ export const SegmentBuilderModal: React.FC<SegmentBuilderModalProps> = ({ isOpen
                     <button
                       onClick={() => { downloadCustomerCsv(SegmentRepository.matching(seg), `segment_${seg.name.replace(/\s+/g, '_')}`); showToast(`Exported ${count} customer${count === 1 ? '' : 's'} from "${seg.name}"`); }}
                       disabled={count === 0}
-                      className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="min-w-11 min-h-11 flex items-center justify-center text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
                       title="Export this segment's members to CSV"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => openEdit(seg)} className="p-1.5 text-slate-600 hover:text-brand hover:bg-slate-100 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
-                    <button onClick={() => handleDelete(seg)} className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => openEdit(seg)} aria-label={`Edit segment ${seg.name}`} className="min-w-11 min-h-11 flex items-center justify-center text-slate-600 hover:text-brand hover:bg-slate-100 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => handleDelete(seg)} aria-label={`Delete segment ${seg.name}`} className="min-w-11 min-h-11 flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
               );

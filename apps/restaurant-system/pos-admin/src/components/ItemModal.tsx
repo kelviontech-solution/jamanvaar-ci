@@ -699,7 +699,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       />
                       <span className="text-xs font-semibold text-slate-500">{ing.unit}</span>
                     </div>
-                    <button type="button" onClick={() => handleRemoveIngredient(idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg">
+                    <button type="button" onClick={() => handleRemoveIngredient(idx)} aria-label="Remove ingredient" className="min-w-11 min-h-11 flex items-center justify-center text-rose-500 hover:bg-rose-50 rounded-lg">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
