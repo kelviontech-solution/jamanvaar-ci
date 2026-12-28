@@ -506,7 +506,7 @@ function ReturnToSupplier({ receiptId, onDone, showToast }: Props & { receiptId:
   }
   return (
     <form onSubmit={submit} className={`${card} space-y-3 border-amber-300`} data-testid="return-form" noValidate>
-      <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-jaman-navy">Return items from {receipt.number} ({receipt.supplierName})</h2><button type="button" aria-label="Close" onClick={onDone}><X className="w-4 h-4" /></button></div>
+      <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-jaman-navy">Return items from {receipt.number} ({receipt.supplierName})</h2><button type="button" aria-label="Close" onClick={onDone} className="min-w-11 min-h-11 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">{error}</div>}
       {receipt.lines.map((l) => {
         const left = InventoryControl.returnableQuantity(receipt.id, l.itemId);
