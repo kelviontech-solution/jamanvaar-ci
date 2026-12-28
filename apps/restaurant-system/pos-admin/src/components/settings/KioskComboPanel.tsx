@@ -5,7 +5,10 @@ import { useConfirm } from '@jamanvaar/ui';
 import { useQrUnsavedChanges } from '../qrconsole/useQrUnsavedChanges';
 const empty = (): KioskComboDraft => ({ name: '', description: '', basePrice: 0, mainItemIds: [], sideItemIds: [], drinkItemIds: [], dessertItemIds: [], isAvailable: true, featured: false });
 export function KioskComboPanel({ showToast }: { showToast: (message: string) => void }) {
-  const [draft, setDraft] = useState<KioskComboDraft>(empty); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
+  // Owner audit (page 18): the page used to open straight into a full creation form, even when
+  // existing combos exist. `null` shows the list of deals first; the editor opens only once one
+  // is picked (or "New Combo" is clicked) — same data, just not pre-opened.
+  const [draft, setDraft] = useState<KioskComboDraft | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [comboQuery, setComboQuery] = useState('');
   const [language, setLanguage] = useState('en');
@@ -47,7 +50,17 @@ export function KioskComboPanel({ showToast }: { showToast: (message: string) =>
     <h1 className="text-2xl font-bold text-jaman-navy">Kiosk Combos & Deals</h1>
     <p className="text-sm text-slate-600 -mt-3">Build bundles from your own menu. Their price and tax are published as menu items so checkout uses the same amount. Make a combo unavailable to stop new orders and remove its promotion.</p>
     <input aria-label="Search combos" className={input} placeholder="Search existing combos" value={comboQuery} onChange={e=>setComboQuery(e.target.value)} />
-    <div className="flex flex-wrap gap-2"><button className="min-h-10 rounded-xl border border-jaman-border bg-white px-3.5 text-xs font-bold text-jaman-navy hover:bg-[#F8F6F0] cursor-pointer" onClick={() => void switchDraft(empty())}>New Combo</button>{ComboRepository.getAllCombos().filter(combo=>combo.name.toLowerCase().includes(comboQuery.toLowerCase())).map(combo => <button key={combo.id} className="rounded-xl border p-2" onClick={() => void switchDraft({ ...structuredClone(combo), taxGroupId: MenuRepository.getMenuItemById(`combo-${combo.id}`)?.taxGroupId })}>{combo.name}{combo.isAvailable ? '' : ' (unavailable)'}</button>)}</div>
+    {ComboRepository.getAllCombos().length === 0 && !draft && <p className="text-sm text-slate-500">No combos yet — press "New Combo" below to build your first bundle.</p>}
+    <div className="flex flex-wrap gap-2">
+      <button className="min-h-10 rounded-xl border border-brand/40 bg-brand/[0.08] px-3.5 text-xs font-bold text-brand hover:bg-brand/[0.14] cursor-pointer" onClick={() => void switchDraft(empty())}>+ New Combo</button>
+      {ComboRepository.getAllCombos().filter(combo=>combo.name.toLowerCase().includes(comboQuery.toLowerCase())).map(combo => (
+        <button key={combo.id} className={`rounded-xl border p-2 text-left text-xs ${draft?.id === combo.id ? 'border-brand bg-orange-50' : 'border-jaman-border bg-white hover:bg-[#F8F6F0]'}`} onClick={() => void switchDraft({ ...structuredClone(combo), taxGroupId: MenuRepository.getMenuItemById(`combo-${combo.id}`)?.taxGroupId })}>
+          <span className="font-bold text-jaman-navy block">{combo.name}</span>
+          <span className="text-slate-500 block">₹{combo.basePrice} · {combo.isAvailable ? 'Available on kiosk' : 'Unavailable'}{combo.featured ? ' · Featured' : ''}</span>
+        </button>
+      ))}
+    </div>
+    {draft && (
     <form className="rounded-2xl border border-jaman-border bg-white p-5 sm:p-6 space-y-4" onChange={() => setDirty(true)} onSubmit={async event => {
       event.preventDefault(); if (busy) return; setBusy(true); setMessage('');
       try {
@@ -71,6 +84,7 @@ export function KioskComboPanel({ showToast }: { showToast: (message: string) =>
       <button className="min-h-11 rounded-xl bg-brand hover:bg-brand-hover px-5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save Combo'}</button>
       {message && <p role="status">{message}</p>}
     </form>
+    )}
   </div>
   {confirmDialog}
   </>;

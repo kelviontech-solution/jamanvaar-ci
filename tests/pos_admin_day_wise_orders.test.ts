@@ -123,17 +123,21 @@ describe('JAMANVAAR Restaurant Admin — Day-Wise Orders Module & Drill-Down', (
       createMockOrder('ord-y1', 'ORD-Y1', yesterday.toISOString(), 1800, 'CASH', 'DINE_IN')
     ];
 
-    const todaySummaries = DayOrdersService.getAllDaysSummaries(orders, 'TODAY');
+    // Every real call site (OrdersModule.tsx) always passes businessDayStartsAtHour=6 explicitly;
+    // omitting it here falls back to BusinessDayRepository's own canonical cutoff instead, which
+    // can silently disagree with the `6` used above for todayKey/yesterdayKey — exactly between
+    // midnight and 6am, when that happens, "today" and "yesterday" swap and this test flakes.
+    const todaySummaries = DayOrdersService.getAllDaysSummaries(orders, 'TODAY', undefined, undefined, 6);
     expect(todaySummaries.length).toBe(1);
     expect(todaySummaries[0].dateKey).toBe(todayKey);
     expect(todaySummaries[0].totalSales).toBe(1200);
 
-    const yesterdaySummaries = DayOrdersService.getAllDaysSummaries(orders, 'YESTERDAY');
+    const yesterdaySummaries = DayOrdersService.getAllDaysSummaries(orders, 'YESTERDAY', undefined, undefined, 6);
     expect(yesterdaySummaries.length).toBe(1);
     expect(yesterdaySummaries[0].dateKey).toBe(yesterdayKey);
     expect(yesterdaySummaries[0].totalSales).toBe(1800);
 
-    const sevenDaysSummaries = DayOrdersService.getAllDaysSummaries(orders, '7_DAYS');
+    const sevenDaysSummaries = DayOrdersService.getAllDaysSummaries(orders, '7_DAYS', undefined, undefined, 6);
     expect(sevenDaysSummaries.length).toBeGreaterThanOrEqual(2);
   });
 

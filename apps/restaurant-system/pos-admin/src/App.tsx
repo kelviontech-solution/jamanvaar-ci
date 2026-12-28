@@ -1162,9 +1162,13 @@ export default function PosAdminApp() {
                     <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Offers & Promo Coupons</h1>
                     <p className="text-sm text-[#4A5568] mt-1">Manage customer discounts and threshold promotions.</p>
                   </div>
-                  <Button variant="accent" size="sm" onClick={() => setIsAddCouponModalOpen(true)}>
-                    + Add Coupon Code
-                  </Button>
+                  {/* Owner audit (page 27): the empty state offered its own "Create coupon" button
+                      right below this one — two primary actions for the same single task. */}
+                  {coupons.length > 0 && (
+                    <Button variant="accent" size="sm" onClick={() => setIsAddCouponModalOpen(true)}>
+                      + Add Coupon Code
+                    </Button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1267,17 +1271,30 @@ export default function PosAdminApp() {
                   icon={<Settings className="w-6 h-6 text-slate-500" aria-hidden="true" />}
                 />
                 <section aria-label="Settings scope and shortcuts" title="Individual kiosk overrides are managed in Welcome Screen and Kiosk Settings." className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3"><h2 className="text-sm font-bold text-jaman-navy">{db.restaurant.name} / {db.outlet.name}</h2><div className="flex flex-wrap gap-2">{([{tab:'GST_TAX',label:'GST & Tax'},{tab:'MENU_OPTIONS',label:'Customisations'},{tab:product === 'KIOSK_ADMIN' ? 'KIOSK_PAYMENTS' : 'PAYMENTS',label:'Payments'},{tab:'RECEIPTS',label:'Receipts'},{tab:'SYNC',label:'Devices & connections'},{tab:'LICENSE',label:'Licensed products'}] as const).filter(entry=>product && Object.hasOwn(PRODUCT_PAGES[product],entry.tab)).map(entry=><button type="button" key={entry.tab} className="min-h-11 rounded-xl border bg-white px-4 text-sm font-bold" onClick={()=>setActiveTab(entry.tab)}>{entry.label}</button>)}</div></section>
-                {/* The two compact device cards share a row on wide screens instead of leaving the right half empty. */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-                  {!isKioskAdmin && <TableServiceSettings showToast={showToast} />}
-                  <TerminalDisplaySettings showToast={showToast} />
-                  <DisplayPreferences showButtonSetting={false} />
+                {/* Owner audit (page 32): branch-wide rules and this-device-only display settings
+                    sat in the same unlabeled row with no indication which save affects everyone
+                    versus just this screen. Label the scopes; behavior and layout are unchanged. */}
+                {!isKioskAdmin && (
+                  <div className="space-y-2">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">Branch — applies to every device here</h2>
+                    <TableServiceSettings showToast={showToast} />
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">This device only</h2>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                    <TerminalDisplaySettings showToast={showToast} />
+                    <DisplayPreferences showButtonSetting={false} />
+                  </div>
                 </div>
                 {!isKioskAdmin && hasApp('WHATSAPP_ORDERING') && <WhatsAppChannelPanel showToast={showToast} />}
-                <ReportBrandingSettings
-                  showToast={showToast}
-                  onUpdated={() => setDbTick((t) => t + 1)}
-                />
+                <div className="space-y-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">Restaurant — applies everywhere</h2>
+                  <ReportBrandingSettings
+                    showToast={showToast}
+                    onUpdated={() => setDbTick((t) => t + 1)}
+                  />
+                </div>
                 {isKioskAdmin && <KioskDisplaySettingsPanel showToast={showToast} kiosks={kiosks.filter(kiosk => kiosk.branchId === activeAdminBranch)} />}
               </div>
             )}
@@ -1300,7 +1317,7 @@ export default function PosAdminApp() {
 
             {activeTab === 'INVENTORY_CONTROL' && planAllowsNavItem('INVENTORY_CONTROL', LicenseRepository.getLicense().entitlements) && <InventoryControlModule showToast={showToast} />}
 
-            {activeTab === 'SUPPORT' && <SupportTicketsModule showToast={showToast} />}
+            {activeTab === 'SUPPORT' && <SupportTicketsModule showToast={showToast} onNavigate={setActiveTab} />}
 
             {/* TAB 18: BACKUP & DATA RESTORE */}
             {activeTab === 'BACKUP' && (
@@ -1686,12 +1703,15 @@ export default function PosAdminApp() {
         <NotificationToastContainer role="POS_ADMIN" />
         <UrgentGuestAlertModal role="POS_ADMIN" />
 
+        {/* Owner audit (shared defect #5): the header already shows an "Assistant" button at
+            sm+ widths (PosAdminHeader.tsx), so this floating one only needs to cover the narrow
+            screens where that header button is hidden — otherwise both appeared at once. */}
         {activeTab !== 'QR_ORDERING' && ai.showButton(db.restaurant?.showJamanAI !== false) && (
           <JamanAiFloatingButton
             onClick={handleOpenAssistant}
             isOpen={isAssistantOpen}
             position="bottom-right"
-            className="bottom-4! right-4! sm:bottom-6! sm:right-6!"
+            className="bottom-4! right-4! sm:hidden"
           />
         )}
 

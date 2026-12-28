@@ -2,7 +2,8 @@ import { db, getTerminalId } from '@jamanvaar/database';
 import { collectDiagnostics } from '@jamanvaar/sync';
 import { activeAdminBranch } from '../../adminBranchScope';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LifeBuoy, Paperclip, Plus, ArrowLeft, Send } from 'lucide-react';
+import { LifeBuoy, Paperclip, Plus, ArrowLeft, Send, Wifi, Printer, CreditCard, ClipboardList } from 'lucide-react';
+import type { PosAdminTab } from '../../navigation/adminTabs';
 import {
   attachToSupportTicket,
   createSupportTicket,
@@ -68,10 +69,19 @@ interface Props {
   showToast: (msg: string) => void;
   /** Inside the QR workspace, whose page heading already names the page. */
   embedded?: boolean;
+  /** When given, shows quick links to the self-service pages that fix most common issues before raising a ticket. */
+  onNavigate?: (page: PosAdminTab) => void;
 }
 
+const COMMON_FIXES: Array<{ label: string; icon: React.ComponentType<{ className?: string }>; page: PosAdminTab }> = [
+  { label: 'Sync or data not updating', icon: Wifi, page: 'SYNC' },
+  { label: 'Printer not printing', icon: Printer, page: 'HARDWARE' },
+  { label: 'Payment or payout question', icon: CreditCard, page: 'PAYMENTS' },
+  { label: 'Order or billing issue', icon: ClipboardList, page: 'ORDERS' }
+];
+
 /** Raise a problem to the JAMANVAAR support team and follow the answer: this restaurant's own tickets only. */
-export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = false }) => {
+export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = false, onNavigate }) => {
   const cloudReady = isCloudConnected() && isCloudLoggedIn();
   const [tickets, setTickets] = useState<SupportTicketRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -150,6 +160,22 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
       </div>
 
       {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{loadError}</div>}
+
+      {onNavigate && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {COMMON_FIXES.map((fix) => (
+            <button
+              key={fix.page}
+              type="button"
+              onClick={() => onNavigate(fix.page)}
+              className="flex items-center gap-2 rounded-xl border border-jaman-border bg-white px-3 py-2.5 text-left text-xs font-bold text-jaman-navy hover:bg-jaman-cream"
+            >
+              <fix.icon className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>{fix.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-jaman-border bg-white shadow-2xs overflow-hidden">
         {tickets === null && !loadError ? (

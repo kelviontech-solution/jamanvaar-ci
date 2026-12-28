@@ -47,12 +47,24 @@ interface Props {
 /** Purchasing and stock control (BUG-046): receive deliveries, keep suppliers, count shelves, reorder, cost dishes. */
 export const InventoryControlModule: React.FC<Props> = ({ showToast }) => {
   const [tab, setTab] = useState<Tab>('RECEIVE');
+  const hasStockItems = InventoryRepository.getAllItems().length > 0;
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy tracking-tight">Purchasing & Stock Control</h1>
         <p className="text-xs sm:text-sm text-[#4A5568] mt-0.5">Record what you buy and at what price, count the shelves, see what to reorder and what is about to expire.</p>
       </div>
+      {/* Owner audit (page 14): a full 9-tab row — purchase orders, suppliers, production, costing,
+          and more — appeared before explaining that stock items are the prerequisite for all of it. */}
+      {!hasStockItems && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <p className="text-sm font-bold text-amber-900">No stock items yet — start with Inventory & Recipes</p>
+          <p className="text-xs text-amber-800 mt-0.5">
+            Purchase orders, receiving, counts and costing below all work against the raw ingredients you add there.
+            Add at least one before using these tools.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2" role="tablist">
         {TABS.map((t) => (
           <button

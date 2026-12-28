@@ -15,14 +15,21 @@ describe('owner daily work and purchased-product setup', () => {
     const input={orderId:'paid-order',counterReceived:true,kitchenReceived:true,receiptVerified:true};
     try {await fetchLaunchAcceptance('branch-a',input);expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(input);} finally {fetch.mockRestore();}
   });
-  it('keeps five daily tasks before occasional setup without duplicating pages', () => {
+  // Regrouped to the owner's detailed redesign spec's 13-group architecture (Today, Orders &
+  // Service, Menu Management, ... Help & Support) — same ids, no duplicates, no page removed;
+  // only which group header each one sits under changed. See navSections.ts for the full mapping.
+  it('leads with Today, keeps every page reachable exactly once, and does not duplicate pages', () => {
     const groups = filterNavSections(productNavSections('POS_ADMIN'), () => true);
-    expect(groups[0].section).toBe('DAILY');
-    expect(groups[0].items.map((i) => i.id)).toEqual(['DASHBOARD', 'ORDERS', 'MENU', 'CUSTOMERS', 'SYNC']);
+    expect(groups[0].section).toBe('TODAY');
+    expect(groups[0].items.map((i) => i.id)).toEqual(['DASHBOARD']);
     const ids = groups.flatMap((g) => g.items.map((i) => i.id));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(groups.find((g) => g.section === 'SETUP')?.items.some((i) => i.id === 'MENU_OPTIONS')).toBe(true);
-    expect(groups.find((g) => g.section === 'KIOSK MANAGEMENT')?.items.some((i) => i.id === 'KIOSK_WELCOME')).toBe(true);
+    expect(groups.find((g) => g.section === 'MENU MANAGEMENT')?.items.some((i) => i.id === 'MENU_OPTIONS')).toBe(true);
+    // KIOSK_WELCOME is deliberately NOT its own sidebar entry: Customer experience's own "Welcome &
+    // language" tab already opens the identical editor (owner audit, page 17) — this is the fix,
+    // not a gap, so the duplicate button must stay absent from every group.
+    expect(ids.includes('KIOSK_WELCOME')).toBe(false);
+    expect(groups.find((g) => g.section === 'KIOSK MANAGEMENT')?.items.some((i) => i.id === 'KIOSK_EXPERIENCE')).toBe(true);
   });
   it.each([['POS_ADMIN'], ['KIOSK_ADMIN'], ['QR_ORDERING'], ['POS_ADMIN', 'KIOSK_ADMIN', 'QR_ORDERING']])('only onboards licensed products: %j', (...apps) => {
     const steps = onboardingStepIds(apps);

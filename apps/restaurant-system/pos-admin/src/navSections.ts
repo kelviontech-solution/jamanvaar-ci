@@ -100,21 +100,36 @@ export const NAV_SECTIONS: Array<GatedNavSection<NavSectionItem>> = [
 export function productNavSections(product: AdminProduct): Array<GatedNavSection<NavSectionItem>> {
   if (product === 'POS_ADMIN') {
     const items = new Map(NAV_SECTIONS.flatMap(g => g.items).map(i => [i.id,i]));
+    // Regrouped to the owner's detailed redesign spec's 13-group architecture (Today / Orders &
+    // Service / Menu Management / Inventory / Billing & Payments / Customers / Online Ordering /
+    // Kiosk Management / Reports & Analytics / Staff & Team / Settings / Data Backup / Help &
+    // Support). Every id below already existed in the previous 6-group layout — this only changes
+    // which group header each sits under; no route, permission, test or label-override removed.
     const groups: Array<[string,string[]]> = [
-      ['DAILY',['DASHBOARD','ORDERS','MENU','CUSTOMERS','SYNC']],
+      ['TODAY',['DASHBOARD']],
       // KITCHEN_KOT ('Kitchen tickets') used to sit here too, as its own sidebar entry -- but
       // App.tsx renders LIVE_KDS and KITCHEN_KOT to the exact same screen (confirmed: the owner
       // audit's screenshots of both are byte-identical). One real page does not need two
       // sidebar buttons that look like different features. KITCHEN_KOT stays a working route
       // (App.tsx's render condition, the KOT deep-link alias and SHARED_PAGES are untouched) --
       // this only removes the second, redundant button from the sidebar.
-      ['OPERATIONS',['OPERATIONS_HUB','BILLING_SALES','SHIFTS','LIVE_KDS','TABLES','RESERVATIONS','INVENTORY','INVENTORY_CONTROL']],
-      // 'Welcome screens' (KIOSK_WELCOME) was defined and reachable via settings search, but had
-      // no sidebar entry at all in this product's own nav — a real gap, not a brittle assertion.
-      ['KIOSK MANAGEMENT',['KIOSKS','KIOSK_EXPERIENCE','KIOSK_WELCOME','KIOSK_COMBOS','KIOSK_PAYMENTS','FEEDBACK']],
-      ['QR ORDERING',['QR_ORDERING']],
-      ['REPORTS',['REPORTS','AUDIT']],
-      ['SETUP',['GST_TAX','TEMPLATES','MENU_OPTIONS','COUPONS','STAFF','PAYMENTS','HARDWARE','RECEIPTS','SETTINGS','LICENSE','BACKUP','SUPPORT','DOWNLOADS']],
+      ['ORDERS & SERVICE',['ORDERS','LIVE_KDS','TABLES','RESERVATIONS','OPERATIONS_HUB']],
+      ['MENU MANAGEMENT',['MENU','MENU_OPTIONS','TEMPLATES','KIOSK_COMBOS']],
+      ['INVENTORY',['INVENTORY','INVENTORY_CONTROL']],
+      ['BILLING & PAYMENTS',['BILLING_SALES','PAYMENTS','SHIFTS']],
+      ['CUSTOMERS',['CUSTOMERS','COUPONS','FEEDBACK']],
+      ['ONLINE ORDERING',['QR_ORDERING']],
+      // KIOSK_WELCOME ('Welcome screens') is not a separate sidebar button: Customer experience's
+      // own "Welcome & language" tab renders the exact same KioskWelcomeScreenPanel (owner audit,
+      // page 17) — same duplicate-route pattern as the earlier Kitchen progress/tickets dedup.
+      // The route itself (App.tsx's KIOSK_WELCOME tab, its items.set() entry below) stays live for
+      // any existing deep link; only the second sidebar button is removed.
+      ['KIOSK MANAGEMENT',['KIOSKS','KIOSK_EXPERIENCE','KIOSK_PAYMENTS']],
+      ['REPORTS & ANALYTICS',['REPORTS']],
+      ['STAFF & TEAM',['STAFF']],
+      ['SETTINGS',['GST_TAX','HARDWARE','RECEIPTS','SYNC','SETTINGS','LICENSE','AUDIT']],
+      ['DATA BACKUP',['BACKUP']],
+      ['HELP & SUPPORT',['SUPPORT','DOWNLOADS']],
     ];
     items.set('KIOSK_EXPERIENCE',{id:'KIOSK_EXPERIENCE',label:'Customer experience',icon:Sliders,requiresApp:'KIOSK_ADMIN'});
     items.set('KIOSK_WELCOME',{id:'KIOSK_WELCOME',label:'Welcome screens',icon:Tablet,requiresApp:'KIOSK_ADMIN'});
@@ -125,12 +140,23 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
     return groups.map(([section,ids]) => ({section,items:ids.filter(id => items.has(id) && Object.hasOwn(PRODUCT_PAGES.POS_ADMIN,id)).map(id => ({...items.get(id)!,label:labels[id] ?? items.get(id)!.label}))}));
   }
   const existing = new Map(NAV_SECTIONS.flatMap(group => group.items).map(item => [item.id, item]));
+  // Same 13-group architecture as POS_ADMIN above, restricted to the ids this product actually
+  // has (no Inventory or Billing & Payments group here, same as before — kiosk-admin never had
+  // those ids). Every id kept, nothing added or removed, only regrouped.
   const sections = [
-    ['DAILY', ['DASHBOARD', 'ORDERS', 'MENU', 'TABLES', 'SYNC']],
-    ['OPERATIONS', ['OPERATIONS_HUB','LIVE_KDS', 'REPORTS', 'FEEDBACK']],
-    ['KIOSK MANAGEMENT', ['KIOSKS', 'KIOSK_EXPERIENCE', 'KIOSK_WELCOME', 'KIOSK_COMBOS']],
-    ['QR ORDERING', ['QR_ORDERING']],
-    ['SETUP', ['GST_TAX', 'TEMPLATES', 'MENU_OPTIONS', 'COUPONS', 'KIOSK_PAYMENTS', 'RECEIPTS', 'HARDWARE', 'STAFF', 'SETTINGS', 'LICENSE', 'AUDIT', 'BACKUP', 'SUPPORT', 'DOWNLOADS']]
+    ['TODAY', ['DASHBOARD']],
+    ['ORDERS & SERVICE', ['ORDERS', 'LIVE_KDS', 'TABLES', 'OPERATIONS_HUB']],
+    ['MENU MANAGEMENT', ['MENU', 'MENU_OPTIONS', 'TEMPLATES', 'KIOSK_COMBOS']],
+    ['CUSTOMERS', ['COUPONS', 'FEEDBACK']],
+    ['ONLINE ORDERING', ['QR_ORDERING']],
+    // KIOSK_WELCOME removed as its own sidebar entry — same duplicate as above; reachable via
+    // Customer experience's "Welcome & language" tab, and the route itself is untouched.
+    ['KIOSK MANAGEMENT', ['KIOSKS', 'KIOSK_EXPERIENCE', 'KIOSK_PAYMENTS']],
+    ['REPORTS & ANALYTICS', ['REPORTS']],
+    ['STAFF & TEAM', ['STAFF']],
+    ['SETTINGS', ['GST_TAX', 'HARDWARE', 'RECEIPTS', 'SYNC', 'SETTINGS', 'LICENSE', 'AUDIT']],
+    ['DATA BACKUP', ['BACKUP']],
+    ['HELP & SUPPORT', ['SUPPORT', 'DOWNLOADS']]
   ] as const;
   const additions: Record<string, NavSectionItem> = {
     KIOSK_EXPERIENCE: {id:'KIOSK_EXPERIENCE',label:'Customer experience',icon:Sliders},
