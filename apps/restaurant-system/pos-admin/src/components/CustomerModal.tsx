@@ -379,7 +379,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             <span className="text-[11px] font-bold uppercase text-slate-500 block">
               LIFETIME DINING INTELLIGENCE:
             </span>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
               <div className="bg-white p-2 rounded-xl border border-slate-200">
                 <span className="text-[11px] text-slate-500 block font-bold">Total Spent</span>
                 <strong className="tabular-nums text-emerald-700 font-bold">{formatINR(customerToEdit.totalSpend || totalSpent)}</strong>

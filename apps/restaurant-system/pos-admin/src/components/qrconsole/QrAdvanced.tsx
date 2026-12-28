@@ -530,7 +530,7 @@ export function QrOrderingRules({
       ];
   return (
     <>
-    <div className="max-w-3xl space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       <div className={box}>
         <BranchSelect
           value={branch}

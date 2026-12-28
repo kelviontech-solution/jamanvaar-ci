@@ -204,7 +204,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={recipeToEdit ? `Edit Recipe: ${recipeToEdit.menuItemName}` : 'Create Dish Recipe & BOM Formula'}
-      maxWidth="lg"
+      maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {recipeToEdit && (recipeToEdit.history?.length ?? 0) > 0 && (

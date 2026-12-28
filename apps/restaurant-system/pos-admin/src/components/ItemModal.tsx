@@ -398,7 +398,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={itemToEdit ? `Edit Dish: ${itemToEdit.name}` : 'Add New Dish to Catalog'}
-      maxWidth="lg"
+      maxWidth="2xl"
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" type="button" onClick={onClose}>

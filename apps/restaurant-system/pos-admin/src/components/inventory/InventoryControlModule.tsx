@@ -249,7 +249,7 @@ function PurchaseOrders({ showToast }: Props) {
           {lines.map((l, i) => {
             const item = items.find((x) => x.id === l.itemId);
             return (
-              <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto] items-end">
+              <div key={i} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] items-end">
                 <label className="text-[11px] font-bold text-slate-600">Item
                   <select className={`${field} mt-1`} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })}>
                     <option value="">Choose…</option>
@@ -419,7 +419,7 @@ function ReceiveGoods({ showToast }: Props) {
           {lines.map((l, i) => {
             const item = items.find((x) => x.id === l.itemId);
             return (
-              <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_0.7fr_1.3fr_auto] items-end">
+              <div key={i} className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_0.7fr_1.3fr_auto] items-end">
                 <label className="text-[11px] font-bold text-slate-600">Item
                   <select className={`${field} mt-1`} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })}>
                     <option value="">Choose…</option>
@@ -545,7 +545,7 @@ function SupplierLedger({ supplierId, showToast }: Props & { supplierId: string 
   }
   return (
     <div className="space-y-2" data-testid="supplier-ledger">
-      <div className="grid grid-cols-4 gap-2 text-xs">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
         <div><span className="block text-slate-500">Billed</span><strong>{formatINR(balance.billed)}</strong></div>
         <div><span className="block text-slate-500">Returned</span><strong>{formatINR(balance.returned)}</strong></div>
         <div><span className="block text-slate-500">Paid</span><strong>{formatINR(balance.paid)}</strong></div>

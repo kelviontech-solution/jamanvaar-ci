@@ -114,7 +114,7 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
       </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Today's Bookings</span>
           <div className="text-2xl font-bold text-jaman-navy tabular-nums">{todayCount}</div>

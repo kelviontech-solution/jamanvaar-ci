@@ -37,6 +37,7 @@ export const MyTerminalsPanel: React.FC = () => {
   const [reason, setReason] = useState('');
 
   async function refresh() {
+    setLoadError('');
     try {
       setDevices(await fetchMyDevices());
       setLoadError('');
@@ -84,6 +85,17 @@ export const MyTerminalsPanel: React.FC = () => {
   }
 
   const active = (devices ?? []).filter((d) => d.status !== 'REVOKED');
+
+  if (devices === null) {
+    return loadError ? (
+      <div role="alert" className="form-error flex flex-wrap items-center justify-between gap-2">
+        {loadError}
+        <button type="button" className="min-h-11 px-3 font-bold underline" onClick={() => void refresh()}>Retry</button>
+      </div>
+    ) : (
+      <p role="status" className="p-4 text-sm text-slate-600">Loading terminals...</p>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl p-5 border border-jaman-border shadow-2xs space-y-3">

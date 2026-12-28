@@ -417,7 +417,7 @@ function Workspace({ branch, branches }: { branch: string; branches: CloudBranch
             </nav>
             <section key={task+String(focusVersion)} aria-label={tasks.find((t) => t[0] === task)?.[1]}>
               <h2>{tasks.find((t) => t[0] === task)?.[1]}</h2>
-              {task === 'rollback' && <ConfigurationRollback branch={branch} />}
+              {task === 'rollback' && <ConfigurationRollback key={branch} branch={branch} />}
               {(task === 'recurring' || task === 'cashier') && <ServiceConfiguration branch={branch} view={task} />}
               {(['brief','recovery','exceptions','costs'] as string[]).includes(task) && <ServiceMaturityPanels key={task} branch={branch} task={task as 'brief'|'recovery'|'exceptions'|'costs'} />}
               {task === 'rush' && <Rush branch={branch} context={state.data} select={select} />}

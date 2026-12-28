@@ -55,7 +55,7 @@ export const SegmentBuilderModal: React.FC<SegmentBuilderModalProps> = ({ isOpen
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Customer Segments" maxWidth="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title="Customer Segments" maxWidth="2xl">
       {confirmDialog}
       <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
         {!showForm && (

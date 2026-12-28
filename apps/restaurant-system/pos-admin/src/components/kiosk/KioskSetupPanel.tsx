@@ -339,7 +339,7 @@ export function KioskSetupPanel({
       </div>
       )}
       {requesting && (
-        <form ref={requestForm} aria-label="Request kiosk activation key" onSubmit={send} className={card + ' max-w-2xl'}>
+        <form ref={requestForm} aria-label="Request kiosk activation key" onSubmit={send} className={card + ' w-full max-w-2xl mx-auto'}>
           <h2 className="font-bold text-lg">Request one kiosk key</h2>
           {pending && (
             <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">

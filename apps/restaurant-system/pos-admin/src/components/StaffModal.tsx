@@ -174,7 +174,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
       isOpen={isOpen}
       onClose={() => { if (!saving) onClose(); }}
       title={staffToEdit ? `Edit Employee: ${staffToEdit.fullName}` : 'Add New Staff Member'}
-      maxWidth="md"
+      maxWidth="xl"
     >
       {issuedPin || customSaved ? (
         <div className="space-y-4 py-1">

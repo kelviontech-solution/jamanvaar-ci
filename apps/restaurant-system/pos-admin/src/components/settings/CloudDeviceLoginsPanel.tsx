@@ -57,6 +57,7 @@ export const CloudDeviceLoginsPanel: React.FC = () => {
   const [recoveryMessage, setRecoveryMessage] = useState('');
 
   async function refresh() {
+    setLoadError('');
     try {
       const [list, acc] = await Promise.all([fetchCloudLogins(), fetchCloudAccount()]);
       setUsers(list);
@@ -174,6 +175,17 @@ export const CloudDeviceLoginsPanel: React.FC = () => {
     setTimeout(() => setCopiedField(null), 1500);
   }
 
+  if (users === null) {
+    return loadError ? (
+      <div role="alert" className="form-error flex flex-wrap items-center justify-between gap-2">
+        {loadError}
+        <button type="button" className="min-h-11 px-3 font-bold underline" onClick={() => void refresh()}>Retry</button>
+      </div>
+    ) : (
+      <p role="status" className="p-4 text-sm text-slate-600">Loading device logins...</p>
+    );
+  }
+
   return (
     <>
     <div className="bg-white rounded-2xl p-5 border border-jaman-border shadow-2xs space-y-3">
@@ -218,7 +230,7 @@ export const CloudDeviceLoginsPanel: React.FC = () => {
         </form>
       ) : (
         <form onSubmit={submitRecoveryEmail} className="flex flex-wrap items-end gap-2">
-          <label className="text-[11px] font-bold text-slate-600 block flex-1 min-w-[220px]">
+          <label className="text-[11px] font-bold text-slate-600 block flex-auto min-w-0 w-full sm:w-auto sm:min-w-[220px]">
             Recovery email address
             <input
               type="email"
@@ -378,7 +390,8 @@ export const CloudDeviceLoginsPanel: React.FC = () => {
 
       {loadError && <div className="form-error">{loadError}</div>}
 
-      {users && (
+      {users.length === 0 && <p className="text-sm text-slate-500">No device logins yet.</p>}
+      {users.length > 0 && (
         <div className="divide-y divide-slate-100 border border-jaman-border rounded-2xl overflow-hidden">
           {users.map((u) => (
             <div key={u.id} className="flex items-center justify-between px-3.5 py-2.5 bg-white">

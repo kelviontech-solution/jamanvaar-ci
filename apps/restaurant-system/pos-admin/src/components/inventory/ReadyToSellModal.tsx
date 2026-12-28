@@ -77,7 +77,7 @@ export const ReadyToSellModal: React.FC<{ isOpen: boolean; onClose: () => void; 
             <input aria-label="New category name" required value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="e.g. Ice Creams, Cold Drinks" className={`${field} mt-2`} />
           )}
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label htmlFor="rts-stock" className="block text-xs font-bold text-slate-600 mb-1">In stock now</label>
             <input id="rts-stock" type="number" min={0} step="1" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" className={field} />

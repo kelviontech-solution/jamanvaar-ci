@@ -113,7 +113,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="New Table Reservation" maxWidth="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title="New Table Reservation" maxWidth="2xl">
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {formError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl px-3 py-2">

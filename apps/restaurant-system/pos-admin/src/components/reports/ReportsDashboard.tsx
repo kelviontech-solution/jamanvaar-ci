@@ -136,7 +136,7 @@ const CategoryTabs: React.FC<{
     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-2 block">
       Report Categories
     </span>
-    <div className="grid grid-cols-4 gap-1.5 text-xs">
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
       {CATEGORY_TABS.filter((c) => !kioskMode || !['CUSTOMERS', 'INVENTORY'].includes(c.id)).map((c) => {
         const Icon = c.icon;
         const isCatActive = selectedCategory === c.id && !searchQuery.trim();

@@ -86,7 +86,7 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
   };
 
   return (
-    <div className="space-y-5 max-w-4xl">
+    <div className="space-y-5 max-w-7xl mx-auto">
       <div>
         <h1 id="settings-gst-rate" className="text-2xl sm:text-3xl font-bold text-jaman-navy">GST &amp; Tax</h1>
         <p className="text-sm text-slate-600 mt-1">Choose one GST rate for your whole menu. Every bill uses it automatically.</p>

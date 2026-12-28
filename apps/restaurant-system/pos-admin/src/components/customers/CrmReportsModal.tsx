@@ -128,7 +128,7 @@ export const CrmReportsModal: React.FC<CrmReportsModalProps> = ({ isOpen, onClos
   const returningSharePct = totalRevenue > 0 ? Math.round((stats.returningCustomerRevenue / totalRevenue) * 100) : 0;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="CRM Reports & Analytics" maxWidth="2xl">
+    <Modal isOpen={isOpen} onClose={onClose} title="CRM Reports & Analytics" maxWidth="3xl">
       <div className="space-y-5 py-1 max-h-[75vh] overflow-y-auto pr-1">
         {/* Retention & repeat purchase */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -168,7 +168,7 @@ export const CrmReportsModal: React.FC<CrmReportsModalProps> = ({ isOpen, onClos
         {/* Referral performance */}
         <div className="p-3.5 rounded-2xl border border-violet-200 bg-violet-50/60 space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-violet-900 uppercase"><Gift className="w-3.5 h-3.5" /><span>Referral Program</span></div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
             <div><p className="text-lg font-extrabold text-violet-900">{stats.referrers}</p><p className="text-[10px] text-violet-700">Have a referral code</p></div>
             <div><p className="text-lg font-extrabold text-violet-900">{stats.referred}</p><p className="text-[10px] text-violet-700">Came via referral</p></div>
             <div><p className="text-lg font-extrabold text-violet-900">{stats.bonusesPaid}</p><p className="text-[10px] text-violet-700">Bonuses paid</p></div>

@@ -252,7 +252,7 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Search input */}
-            <div className="relative min-w-[200px]">
+            <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 type="text"

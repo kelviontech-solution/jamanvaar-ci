@@ -128,7 +128,7 @@ export const PrinterModal: React.FC<PrinterModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={printerToEdit ? `Edit Printer: ${printerToEdit.name}` : 'Configure Thermal Receipt Printer'}
-      maxWidth="md"
+      maxWidth="xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {/* Real hardware detection -- replaces guessing a port/IP by hand */}
@@ -303,7 +303,7 @@ export const PrinterModal: React.FC<PrinterModalProps> = ({
 
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Thermal Paper Roll Width</label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               type="button"
               onClick={() => setPaperSize('80mm')}

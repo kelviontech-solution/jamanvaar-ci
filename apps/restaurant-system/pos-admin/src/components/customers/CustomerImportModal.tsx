@@ -97,7 +97,7 @@ export const CustomerImportModal: React.FC<CustomerImportModalProps> = ({ isOpen
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Import Customers from CSV" maxWidth="2xl">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Import Customers from CSV" maxWidth="3xl">
       <div className="space-y-4 py-1">
         <div className="flex flex-wrap items-center gap-2">
           <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={handleFileSelected} style={{ display: 'none' }} />

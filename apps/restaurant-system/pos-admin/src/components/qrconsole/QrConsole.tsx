@@ -1448,7 +1448,7 @@ function Settings({ showToast }: { showToast: (m: string) => void }) {
   if (error) return <div className="text-sm text-rose-700">{error}</div>;
   if (!data) return <div className="text-sm text-slate-500">Loading…</div>;
   return (
-    <div className="space-y-4 max-w-3xl">
+    <div className="space-y-4 w-full min-w-0">
     <p className="text-sm"><strong>{scope.name}</strong> &middot; Each switch saves immediately. Changing ordering affects guests using printed codes.</p>
     <details><summary className="cursor-pointer font-bold">Display preferences</summary><DisplayPreferences showButtonSetting={false} /></details>
     <div className="rounded-2xl border border-jaman-border bg-white divide-y overflow-hidden">
