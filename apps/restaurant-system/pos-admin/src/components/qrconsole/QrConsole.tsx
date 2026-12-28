@@ -58,7 +58,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { copyText, generateQrDataUrl, formatRestaurantDate } from "@jamanvaar/utils";
-import { CloudApiError } from "../../cloud/cloudClient";
+import { CloudApiError, type AppCode } from "../../cloud/cloudClient";
 import {
   QrAdminApi,
   type QrBranch,
@@ -104,12 +104,21 @@ function QrConsoleContent({
   layout = "embedded",
   onBack,
   onManageServiceControls,
+  enabledApps,
+  kioskCount,
 }: {
   onViewPlan: () => void;
   showToast: (msg: string) => void;
   layout?: "embedded" | "workspace" | "integrated";
   onBack?: () => void;
   onManageServiceControls?: () => void;
+  /** Which admin products this restaurant actually has (POS_ADMIN/KIOSK_ADMIN/QR_ORDERING) --
+      feeds the Guided Menu Setup's end-of-flow unified onboarding checklist (PlanOnboarding),
+      so it covers every active product's own setup steps, not only QR's. */
+  enabledApps?: AppCode[];
+  /** This branch's connected kiosk count, already fetched by the caller — reused here instead
+      of a second fetch, for the same unified checklist's "connect this branch's kiosks" step. */
+  kioskCount?: number;
 }) {
   const { state, refresh } = useQrEntitlement();
   const {confirm:confirmNavigation,confirmDialog:navigationDialog} = useConfirm();
@@ -450,7 +459,7 @@ function QrConsoleContent({
             hideNavigation={workspace}
           />
         )}
-        {tab === 'ONBOARDING' && <QrOnboarding onNavigate={page=>void navigate(page as Tab)}/>}
+        {tab === 'ONBOARDING' && <QrOnboarding onNavigate={page=>void navigate(page as Tab)} enabledApps={enabledApps} kioskCount={kioskCount}/>}
         {(tab === 'PAYMENTS' || tab === 'ACCEPTANCE' || tab === 'RECONCILIATION') && <QrPaymentsWorkspace initial={tab === 'ACCEPTANCE' ? 'test' : tab === 'RECONCILIATION' ? 'collections' : 'setup'} showToast={showToast} />}
         {tab === 'CALENDAR' && <QrPickupCalendar/>}
         {tab === 'RESERVATIONS' && <QrReservationsInbox/>}

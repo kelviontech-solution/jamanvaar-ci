@@ -2,9 +2,9 @@
 import { PlanOnboarding } from '../dashboard/PlanOnboarding';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, CachedImg } from '@jamanvaar/ui';
-import { PREBUILT_MENU_TEMPLATES } from '@jamanvaar/database';
+import { PREBUILT_MENU_TEMPLATES, TableRepository, StaffRepository, PrinterRepository } from '@jamanvaar/database';
 import { formatINR } from '@jamanvaar/utils';
-import { qrApi, API_BASE } from '../../cloud/cloudClient';
+import { qrApi, API_BASE, type AppCode } from '../../cloud/cloudClient';
 import { QrAdminApi } from '../../cloud/qrAdminClient';
 import { records, writeMany } from './QrCatalog';
 import { requestQrLeave, useQrUnsavedChanges } from './useQrUnsavedChanges';
@@ -25,7 +25,7 @@ type OnboardingDraft = { templateId: string; chosen: number[]; prices: Record<st
 function loadOnboardingDraft(): Partial<OnboardingDraft> {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}'); } catch { return {}; }
 }
-export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}) {
+export function QrOnboarding({onNavigate,enabledApps,kioskCount}:{onNavigate?:(page:string)=>void;enabledApps?:AppCode[];kioskCount?:number} = {}) {
   const initialDraft = useRef(loadOnboardingDraft()).current;
   const [step, setStep] = useState(initialDraft.step ?? 0),
     [maxStepReached, setMaxStepReached] = useState(initialDraft.step ?? 0),
@@ -592,7 +592,14 @@ export function QrOnboarding({onNavigate}:{onNavigate?:(page:string)=>void} = {}
       {activeAdminBranch && activeAdminBranch !== 'all' && (
         <div className="pt-4 border-t border-dashed space-y-2">
           <h3 className="font-bold">Overall QR ordering setup (separate from the steps above)</h3>
-          <PlanOnboarding apps={['QR_ORDERING']} branchId={activeAdminBranch} counts={{menu:preview?.items?.length ?? 0,tables:0,staff:0,printers:0,kiosks:0}} onNavigate={page=>onNavigate?.(page==='QR_ORDERING'?'TABLES':page)} refreshToken={planRefreshToken}/>
+          {/* Owner audit (master prompt): "a unified single 8-step QR+Kiosk guided setup wizard".
+              PlanOnboarding/onboardingStepIds already builds that exact step list (menu, publish,
+              tables, staff, printer, kiosk, qr, test) for whichever products a restaurant actually
+              has -- it just used to always be called with apps=['QR_ORDERING'] and all-zero
+              counts here, so it silently never grew past 4 steps or reflected real setup
+              progress. Passing the restaurant's real enabled products and real counts lets the
+              same, already-built checklist actually become the full 8-step flow where it applies. */}
+          <PlanOnboarding apps={enabledApps ?? ['QR_ORDERING']} branchId={activeAdminBranch} counts={{menu:preview?.items?.length ?? 0,tables:TableRepository.getAllTables().length,staff:StaffRepository.getAllUsers().length,printers:PrinterRepository.getAllPrinters().length,kiosks:kioskCount ?? 0}} onNavigate={page=>onNavigate?.(page==='QR_ORDERING'?'TABLES':page)} refreshToken={planRefreshToken}/>
         </div>
       )}
     </div>

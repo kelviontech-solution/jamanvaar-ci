@@ -891,7 +891,7 @@ export default function PosAdminApp() {
             {activeTab === 'DASHBOARD' && branchScopeReady && activeAdminBranch && activeAdminBranch !== 'all' && <LaunchCenter branchId={activeAdminBranch} onNavigate={setActiveTab}/>}
 
             {/* TAB 2: DIGITAL ORDERING & QR SUITE */}
-            {activeTab === 'QR_ORDERING' && <div className="qr-admin-app qr-admin-app--integrated h-full min-h-0 min-w-0"><QrConsole layout="integrated" onBack={() => setActiveTab('DASHBOARD')} onViewPlan={() => setActiveTab('LICENSE')} showToast={showToast} onManageServiceControls={() => { const url = new URL(location.href); url.searchParams.set('opsTask', 'service'); history.replaceState(null, '', url); setActiveTab('OPERATIONS_HUB'); window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'service' })); }} /></div>}
+            {activeTab === 'QR_ORDERING' && <div className="qr-admin-app qr-admin-app--integrated h-full min-h-0 min-w-0"><QrConsole layout="integrated" onBack={() => setActiveTab('DASHBOARD')} onViewPlan={() => setActiveTab('LICENSE')} showToast={showToast} enabledApps={enabledApps} kioskCount={kiosks.length} onManageServiceControls={() => { const url = new URL(location.href); url.searchParams.set('opsTask', 'service'); history.replaceState(null, '', url); setActiveTab('OPERATIONS_HUB'); window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'service' })); }} /></div>}
 
             {/* TAB 3: BILLING / INVOICES */}
             {activeTab === 'BILLING_SALES' && (
