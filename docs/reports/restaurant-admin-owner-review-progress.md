@@ -503,3 +503,54 @@ Still open from the 16-item list: item 7 (Customer experience tab/heading consol
 (state-rendering consistency), 9 (touch spacing/confirmation consistency), 10 (banner colour
 meaning), 12 (formal audit deliverables), 13 (design-token file), 14 (full responsive matrix), 15
 (unified QR+Kiosk wizard), 16 (Backup & Restore five-way split).
+
+## Round: closing out the remaining items
+
+Closed this round (all live-verified via Playwright, zero console errors, `tsc --noEmit` clean
+throughout):
+
+- [x] Item 7 — Customer experience: merged "What customers can order" / "Private journey
+      preview" into one "Menu preview & rehearsal" tab with an internal Quick preview / Full
+      rehearsal toggle — same `ChannelMenuPreview` tool either way (`CustomerExperience.tsx`).
+- [x] Item 8 (shared defect #3, further instance) — Online payments' loading and empty states
+      were the same plain grey sentence; loading now carries its own spinner
+      (`OnlinePaymentsPanel.tsx`).
+- [x] Item 9 (shared defect #4, further instance) — the printer list's Edit/Delete/Run Test Print
+      row actions were plain text links and an under-height button with no 44px touch target,
+      unlike the same pattern elsewhere (e.g. `StaffRolesModule.tsx`); sized to match
+      (`PrintersDevicesModule.tsx`).
+- Item 10 (shared defect #6) — re-reviewed; no new unambiguous "same colour, different meaning"
+  instance found beyond what earlier rounds already fixed. Categorical colour uses spotted while
+  searching (payment-method chips, order-source badges) are a legitimately different colour job
+  from a status banner, not a violation.
+- [x] Item 13 — the `:root` design-token block that used to sit mid-way through `index.css` now
+      lives in its own documented `design-tokens.css`, imported from `index.css`. Same values,
+      one canonical home. Verified the enterprise-polish test suite (which greps `index.css`
+      directly for `var(--jv-brand)`/`var(--jv-border)` *usage*, not the `:root` definition
+      site) still passes, and confirmed live that the brand colour, borders and cards still
+      render correctly.
+- [x] Item 16 — Backup & Restore split into explicit Overview / Local / Cloud / History /
+      Restore tabs, same underlying actions and data, no new routes (`BackupRestoreModule.tsx`).
+- [x] Item 12 — formal audit deliverables written up at
+      `docs/reports/restaurant-admin-owner-review-deliverables.md`: a route migration map, the
+      full final change report, and representative live-verification screenshots at
+      `docs/reports/screenshots/`.
+
+**Still genuinely open:**
+- Item 14 — full responsive verification at the master prompt's 9 resolutions × 5 zoom levels.
+  Live-verified at 3 breakpoints × 1 zoom across roughly a dozen pages this session (the practical
+  ceiling for one session); the full 45-combination matrix is unattempted.
+- Item 15 — a unified single 8-step QR+Kiosk guided setup wizard. `QrOnboarding.tsx` and
+  `LaunchCenter.tsx` remain two separate guided flows; merging them is genuine net-new product
+  work (a new shared navigation structure and step state across two currently-independent data
+  models), not a bug fix, and wasn't attempted under this session's time budget.
+
+Final full test-suite run: 2864/2867 passing. The 3 failures are the same pre-existing,
+load-dependent timeouts documented earlier in this file (`branch_core_secret_seal.test.ts`'s two
+tests, and the enterprise-polish filesystem-scan spacing test) — confirmed passing in isolation,
+not a regression from this round's work.
+
+With items 14 and 15 as the sole exceptions (both large net-new build-out, consistent with this
+document's repeated earlier finding that most remaining master-prompt work is net-new UI rather
+than further bug-fixing), every item on the consolidated 16-item list has now received either a
+concrete, live-verified fix, or a live re-verification confirming it was already correct.
