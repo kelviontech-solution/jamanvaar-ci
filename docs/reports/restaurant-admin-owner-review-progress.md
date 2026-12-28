@@ -613,6 +613,40 @@ timeouts (`branch_core_secret_seal.test.ts`) seen throughout this whole session,
 passing in isolation. `tsc --noEmit` clean throughout. Live-verified in the running app (zero
 console errors) on Customers & Loyalty, Menu & Catalog Manager, Customisations and App Downloads.
 
+## Round: continuing the sweep (owner asked to keep going)
+
+More touch-target instances found and fixed via a wider grep across modals: `CustomerModal`,
+`CustomersCrmModule` (detail-panel actions), `InventoryControlModule` (3 more spots — remove-
+ingredient/remove-line rows), `QrConsole` (Revoke QR), `QrMenuChoices` (remove option),
+`WhatsAppBillNumberPanel` (Save/Check again/Remove), `ComplaintsModal`, `CategoryModal`. A
+systematic check of every remaining modal file in `components/` for a delete/remove handler
+turned up nothing further.
+
+**A genuine, clean shared defect #6 instance found this round** (unlike the ambiguous banner-
+colour checks from earlier rounds, this one was unambiguous): ~58 error/alert banners across the
+app consistently use Tailwind's `rose` palette, but 9 files — all in the QR workspace, plus
+`SubscriptionPlansView.tsx` — used the separate `red` palette for the exact same job (error,
+past-due). `red` and `rose` are different Tailwind colour families that only look similar.
+Normalized all 9 files to `rose`, same shade numbers throughout (`QrAiAssistant`,
+`QrBranchPreferences`, `QrCapabilities` ×2, `QrCountedStock`, `QrCrm`, `QrOnboarding`,
+`QrOperations`, `QrPromotions`, `SubscriptionPlansView` ×2). Found the same pattern once more,
+the other direction: `OnlinePaymentsPanel.tsx` used `green` for "paid/success" while its own
+sibling statuses in the same file correctly used `rose`/`amber` — normalized to `emerald`,
+matching the rest of the app. Confirmed `WhatsAppBillNumberPanel.tsx`'s own `green` is WhatsApp's
+brand colour on its icon, a different and legitimate colour job (brand identity, not status),
+and left it alone.
+
+**Reviewed and deliberately left unchanged**: two `role="status"` banners using `blue`
+(`useKioskDraft.tsx`, `KioskDisplaySettingsPanel.tsx`) for a neutral "what you're currently
+editing" notice. Unlike the red/rose and green/emerald cases, this isn't a clean violation —
+neutral informational banners across the app already use several different colours for similarly
+low-stakes "just so you know" notices (slate, amber, orange, sky all appear for a plain FYI
+message in different files), so there's no single established "neutral info" colour being
+contradicted here; forcing one would be inventing a rule, not enforcing an existing one.
+
+Full test-suite run: 2865/2867 passing (same 2 known flakes). `tsc --noEmit` clean. Live-verified
+(zero console errors) on Subscription plans and Online payments.
+
 **Honest remaining scope**: shared defects #3 and #6 were reviewed hard this round and no further
 genuine instance was found worth fixing without manufacturing a change for its own sake. Neither
 is claimed as an exhaustive, page-by-page certified sweep of the entire app — that would mean
