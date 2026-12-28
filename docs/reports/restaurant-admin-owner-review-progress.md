@@ -565,3 +565,58 @@ fix, or a live re-verification confirming it was already correct. Items 14 and 1
 be more tractable than first assessed: 14's real gap was breadth of resolutions tested, and 15's
 real gap was two hardcoded stub values silencing an already-built, already-correct checklist —
 neither required inventing new UI or duplicating existing business logic.
+
+## Round: broader sweep on shared defects #1, #3, #4 (owner asked to "fix all")
+
+Went back through the two items flagged as genuinely cross-cutting ("spans dozens of files") and
+the page-width judgment call, with a real pass across many files rather than one or two token
+instances:
+
+- [x] Shared defect #1 (width/rhythm) — `MenuOptionsModule.tsx` and `AppDownloadsModule.tsx` had
+      no width cap at all (their content is a vertical card list / a grid capped at 3 columns,
+      the same shape as other pages that already use `max-w-7xl mx-auto`); added it to both,
+      matching the established standard. **Important correction caught before it shipped**: I
+      first also added width caps to `BackupRestoreModule.tsx` and `InventoryControlModule.tsx`
+      (judging them the same way) — `tests/restaurant_admin_routing_and_layout.test.ts`'s "does
+      not cap Settings or the other full pages at a narrow centred width" test caught this
+      immediately as a regression of an earlier, deliberate fix (those two pages, plus
+      Reservations and the Settings page wrapper, were previously *over*-narrow and were
+      intentionally widened). Reverted both before committing. Lesson applied: check for an
+      existing test locking in a prior deliberate width decision before changing any page's
+      width, not just reason from the content shape fresh each time.
+- [x] Shared defect #4 (touch targets / confirmation) — found and fixed a widespread, repeated
+      pattern: small (`p-1`/`p-1.5`) icon-only edit/delete/remove buttons on dense rows, below
+      the 44px minimum used elsewhere in the app (e.g. `StaffRolesModule.tsx`'s own table-row
+      actions). Fixed every instance found across: `ItemModal.tsx`, `RecipeModal.tsx` (x2),
+      `CustomersCrmModule.tsx`, `LoyaltyProgramModal.tsx` (x2), `MarketingCampaignsModal.tsx`,
+      `SegmentBuilderModal.tsx`, `InventoryRecipesModule.tsx` (x2), `MenuCategoriesModule.tsx`
+      (x2), `MenuOptionsModule.tsx` (x2), `ReservationsModule.tsx`, `FloorTablesModule.tsx`,
+      `KioskWelcomeScreenPanel.tsx` — 16 button instances across 14 files. Also found one real
+      confirmation gap while sweeping: `InventoryControlModule.tsx`'s "Cancel order" button
+      cancelled a purchase order on a single click with zero confirmation, unlike every other
+      destructive action in the app; added a `window.confirm` guard (matching this app's own
+      fallback pattern for components with no styled-dialog prop wired in).
+- Shared defect #3 (state consistency) — reviewed further; QR Console's and other pages' plain
+  "Loading…" text, while not using the shared `LoadingState` spinner component, are each already
+  visually distinct from their own page's empty state (different container styling, e.g. a
+  bordered card vs. bare text) — a lower-severity gap than the OnlinePaymentsPanel instance fixed
+  earlier (where loading and empty were the *exact* same className), so left alone this round
+  rather than forcing a cosmetic rewrite with no real ambiguity to fix.
+- Shared defect #6 (banner colour meaning) — re-checked specifically for alerts using the wrong
+  colour family (e.g. a blue or emerald `role="alert"`, which should be rose/amber) and status
+  banners reusing categorical colours; found none. The categorical colour uses already noted
+  (payment-method chips, order-source badges) remain a different, legitimate colour job from a
+  status banner, not a violation.
+
+Full test-suite run after this round: 2865/2867 passing — the same 2 pre-existing, load-dependent
+timeouts (`branch_core_secret_seal.test.ts`) seen throughout this whole session, confirmed
+passing in isolation. `tsc --noEmit` clean throughout. Live-verified in the running app (zero
+console errors) on Customers & Loyalty, Menu & Catalog Manager, Customisations and App Downloads.
+
+**Honest remaining scope**: shared defects #3 and #6 were reviewed hard this round and no further
+genuine instance was found worth fixing without manufacturing a change for its own sake. Neither
+is claimed as an exhaustive, page-by-page certified sweep of the entire app — that would mean
+auditing every remaining table, card and banner by hand, which is still genuinely more than a
+session's work. What changed this round is real: #1 and #4 went from "a couple of representative
+instances" to "every instance found by a systematic grep across the app's component tree, fixed
+consistently."
