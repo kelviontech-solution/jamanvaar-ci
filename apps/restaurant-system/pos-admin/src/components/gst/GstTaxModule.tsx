@@ -123,8 +123,15 @@ export const GstTaxModule: React.FC<{ showToast: (m: string) => void; onOpenSett
           </>
         )}
 
+        {dirty && settings.configured && (
+          <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            Before: {settings.chargesGst ? `${formatTaxPercent(settings.rate)}% GST, ${settings.inclusive ? 'included in' : 'added on top of'} menu prices` : settings.composition ? 'composition scheme, no GST' : 'no GST'}
+            {' → '}
+            After (not saved yet): {chargesGst ? `${formatTaxPercent(Number.isFinite(rate) ? rate : 0)}% GST, ${inclusive ? 'included in' : 'added on top of'} menu prices` : composition ? 'composition scheme, no GST' : 'no GST'}
+          </p>
+        )}
         <div className="bg-jaman-ivory border border-jaman-border rounded-xl p-4 text-sm" data-testid="gst-example">
-          <p className="font-bold text-jaman-navy mb-2">What a ₹100 dish looks like on the bill</p>
+          <p className="font-bold text-jaman-navy mb-2">What a ₹100 dish looks like on the bill, with the change above (not yet saved)</p>
           {composition && <p className="text-xs text-slate-700 mb-2"><b>BILL OF SUPPLY</b><br />{COMPOSITION_DECLARATION}</p>}
           <dl className="space-y-1 max-w-xs">
             <div className="flex justify-between"><dt>Dish</dt><dd>{money(example.base)}</dd></div>

@@ -98,7 +98,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 
           <div className="text-right">
             <span className="text-xl font-mono font-bold text-emerald-400 block">
-              {formatINR(order.totalAmount)}
+              {formatINR(order.totalAmount, true)}
             </span>
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
               {order.paymentMethod} • {paidKitchenLabel(order, db.kots) ?? order.orderStatus}
@@ -152,7 +152,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     </span>
                   )}
                 </div>
-                <span className="tabular-nums font-bold text-jaman-navy">{formatINR(it.totalPrice)}</span>
+                <span className="tabular-nums font-bold text-jaman-navy">{formatINR(it.totalPrice, true)}</span>
               </div>
             ))}
           </div>
@@ -164,7 +164,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">BILL BREAKUP</span>
             <div className="flex justify-between text-slate-600">
               <span>Subtotal</span>
-              <span className="tabular-nums font-semibold">{formatINR(order.subtotal)}</span>
+              <span className="tabular-nums font-semibold">{formatINR(order.subtotal, true)}</span>
             </div>
             {order.discountAmount > 0 && (
               <div className="flex justify-between text-emerald-700 font-semibold">
@@ -176,7 +176,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     ? ` (${order.couponCode})`
                     : ''}
                 </span>
-                <span className="tabular-nums">-{formatINR(order.discountAmount)}</span>
+                <span className="tabular-nums">-{formatINR(order.discountAmount, true)}</span>
               </div>
             )}
             {/* B2-036: formatSplitTax guarantees the two halves sum to the displayed Total Payable. */}
@@ -190,7 +190,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             </div>
             <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-sm text-jaman-navy">
               <span>Total Payable</span>
-              <span className="tabular-nums text-emerald-700">{formatINR(order.totalAmount)}</span>
+              <span className="tabular-nums text-emerald-700">{formatINR(order.totalAmount, true)}</span>
             </div>
           </div>
 
@@ -205,11 +205,11 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
               <div className="flex items-center justify-between font-mono">
                 <span className="text-slate-500">Total Settled:</span>
-                <strong className="text-emerald-700 font-bold">{formatINR(paymentPosition.collectedPaise / 100)}</strong>
+                <strong className="text-emerald-700 font-bold">{formatINR(paymentPosition.collectedPaise / 100, true)}</strong>
               </div>
               <div className="flex items-center justify-between font-mono text-slate-500">
                 <span>Remaining:</span>
-                <span>{formatINR(paymentPosition.outstandingPaise / 100)}</span>
+                <span>{formatINR(paymentPosition.outstandingPaise / 100, true)}</span>
               </div>
               <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between text-[11px] font-bold">
                 <span className="text-slate-600">Status:</span>

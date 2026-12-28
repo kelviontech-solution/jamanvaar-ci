@@ -120,7 +120,7 @@ import { CustomerModal } from './components/CustomerModal';
 import { InventoryModal } from './components/InventoryModal';
 import { RecipeModal } from './components/RecipeModal';
 import { PrinterModal } from './components/PrinterModal';
-import { PrebuiltMenuModal } from './components/PrebuiltMenuModal';
+import { PrebuiltMenuModal, onboardingTemplates } from './components/PrebuiltMenuModal';
 import { StockAdjustModal } from './components/StockAdjustModal';
 import { WastageLogModal } from './components/inventory/WastageLogModal';
 import { CashDropModal } from './components/CashDropModal';
@@ -429,6 +429,7 @@ export default function PosAdminApp() {
   const [printerToEdit, setPrinterToEdit] = useState<PrinterDevice | null>(null);
 
   const [isPrebuiltMenuModalOpen, setIsPrebuiltMenuModalOpen] = useState(false);
+  const [prebuiltTemplateId, setPrebuiltTemplateId] = useState('tpl-pizza');
 
   const [isStockAdjustModalOpen, setIsStockAdjustModalOpen] = useState(false);
   const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
@@ -1044,11 +1045,36 @@ export default function PosAdminApp() {
             {activeTab === 'KIOSK_PAYMENTS' && <div className="space-y-4"><SettingsPageHeader title="Kiosk payment settings" /><KioskPaymentSettingsPanel /></div>}
             {activeTab === 'FEEDBACK' && <FeedbackPanel orders={orders} />}
             {activeTab === 'TEMPLATES' && (
-              <SettingsPageHeader
-                title="Menu Templates"
-                description="Choose a starter menu for your restaurant type. Your current menu is retained."
-                actions={<Button variant="accent" size="sm" onClick={() => setIsPrebuiltMenuModalOpen(true)}>Load Restaurant Menu Template</Button>}
-              />
+              <div className="space-y-4">
+                <SettingsPageHeader
+                  title="Menu Templates"
+                  description="Choose a starter menu for your restaurant type. Your current menu is retained — the next screen lets you pick exactly which dishes to add, and skip or update ones you already have."
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {onboardingTemplates.map((tpl) => (
+                    <div key={tpl.id} className="bg-white rounded-2xl border border-jaman-border shadow-2xs p-4 flex flex-col gap-2">
+                      <div>
+                        <h3 className="font-bold text-sm text-jaman-navy">{tpl.name}</h3>
+                        <p className="text-xs text-slate-500">{tpl.cuisine}</p>
+                      </div>
+                      <p className="text-xs text-slate-600 line-clamp-2">{tpl.description}</p>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 font-semibold">
+                        <span>{tpl.approxItemCount}+ dishes</span>
+                        <span>·</span>
+                        <span>{tpl.categoryCount} categories</span>
+                      </div>
+                      <Button
+                        variant="accent"
+                        size="sm"
+                        className="mt-1"
+                        onClick={() => { setPrebuiltTemplateId(tpl.id); setIsPrebuiltMenuModalOpen(true); }}
+                      >
+                        Preview &amp; load this template
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
             {activeTab === 'KIOSK_EXPERIENCE' && hasApp('KIOSK_ADMIN') && <CustomerExperience branchId={activeAdminBranch || ''} kiosks={kiosks} showToast={showToast} onGoToSettings={()=>setActiveTab('SETTINGS')} />}
             {activeTab === 'KIOSK_DESIGN' && hasApp('KIOSK_ADMIN') && <KioskContentPanel showToast={showToast} />}
@@ -1409,6 +1435,7 @@ export default function PosAdminApp() {
         <PrebuiltMenuModal
           isOpen={isPrebuiltMenuModalOpen}
           onClose={() => setIsPrebuiltMenuModalOpen(false)}
+          initialTemplateId={prebuiltTemplateId}
           onImported={(count) => showToast(count ? `Successfully imported ${count} dishes!` : 'No new dishes: the selected items are already on your menu.')}
         />
 

@@ -51,8 +51,14 @@ export const ShiftCashDrawerModule: React.FC<ShiftCashDrawerModuleProps> = ({
             <span>Generate Official EOD Z-Report</span>
           </button>
           <button
-            onClick={onOpenCashDropModal}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
+            onClick={activeShift ? onOpenCashDropModal : () => showToast('No active register shift — open a shift before recording cash in/out.')}
+            disabled={!activeShift}
+            title={activeShift ? undefined : 'No active register shift'}
+            className={`px-4 py-2.5 rounded-xl border font-bold text-xs flex items-center gap-2 transition-all ${
+              activeShift
+                ? 'bg-white hover:bg-slate-50 border-jaman-border text-jaman-navy shadow-2xs active:scale-95 cursor-pointer'
+                : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+            }`}
           >
             <Coins className="w-4 h-4 text-slate-500" />
             <span>Record Cash Movement</span>

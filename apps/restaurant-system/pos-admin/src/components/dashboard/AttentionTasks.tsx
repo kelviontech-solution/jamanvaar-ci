@@ -1,4 +1,5 @@
 import type { TenantDashboard } from '../../cloud/cloudClient';
+import { formatINR } from '@jamanvaar/utils';
 
 export interface AttentionTask {
   page: 'ORDERS' | 'MENU' | 'SYNC' | 'BILLING_SALES';
@@ -11,7 +12,10 @@ export function AttentionTasks({ data, onOpen }: { data: TenantDashboard; onOpen
   const attention = data.attention;
   if (!attention) return null;
   const sections = [
-    { label: 'Unpaid bills', page: 'BILLING_SALES' as const, rows: attention.unpaidBills.map((b) => ({ ...b, label: `${b.label} · ₹${b.outstanding}` })) },
+    // Labeled distinctly from the period-scoped "new unpaid bills this period" button above this
+    // list: this one is every bill still open regardless of when it was created (see the
+    // section's own title attribute below), so the two numbers can legitimately differ.
+    { label: 'All bills still open (any day)', page: 'BILLING_SALES' as const, rows: attention.unpaidBills.map((b) => ({ ...b, label: `${b.label} · ${formatINR(b.outstanding, true)}` })) },
     {
       label: `Delayed orders · over ${attention.delayedMinutes} min`,
       page: 'ORDERS' as const,

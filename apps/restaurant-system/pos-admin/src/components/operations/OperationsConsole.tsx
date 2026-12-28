@@ -439,7 +439,12 @@ function Rush({
           ['Kitchen backlog', preparing.length],
           ['Ready to serve', ready.length],
           ['Unpaid bills', unpaid.length],
-          ['Devices need attention', context.devices.filter((d) => d.health !== 'online').length],
+          // Was one combined "Devices need attention" counting only connectivity (health), so a
+          // connected terminal with a failed upload (pendingSyncCount > 0) never showed here --
+          // Devices & sync could show a real sync error while this read zero. Split into the two
+          // facts the owner audit asked for: a terminal can be offline, failing to sync, or both.
+          ['Offline or degraded terminals', context.devices.filter((d) => d.health !== 'online').length],
+          ['Pending uploads', context.devices.filter((d) => d.pendingSyncCount > 0).length],
         ].map(([label, value]) => (
           <div key={label}>
             <span>{label}</span>

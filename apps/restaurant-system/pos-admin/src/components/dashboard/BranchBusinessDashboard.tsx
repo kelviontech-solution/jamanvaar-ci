@@ -28,7 +28,11 @@ export function BranchBusinessDashboard({branchId,onNavigate,onTask,taskPages=['
     {!data&&!error&&<p role="status">Loading consolidated data…</p>}
     {data&&<>
       <section className={card} aria-label="Owner next actions"><h2 className="font-bold text-jaman-navy mb-3">What needs attention</h2><div className="flex flex-wrap gap-3">
-        {taskPages.includes('BILLING_SALES') && <button type="button" className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold" onClick={() => {try {onNavigate?.('BILLING_SALES',billingEntry(data.scope,source,'PENDING'));}catch(e){setError(e instanceof Error ? e.message : 'Unable to open bills');}}}>{data.summary.pendingPayments} unpaid bills · {money(data.summary.pendingAmount)} → View bills</button>}
+        {/* This button is scoped to the selected period (data.summary.*) -- a bill from an
+            earlier day reads as 0 here even while AttentionTasks below (scope-independent,
+            see its own title attribute) correctly lists it. Both numbers can be right at once;
+            only the missing label made that look like a contradiction. */}
+        {taskPages.includes('BILLING_SALES') && <button type="button" className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold" title="New unpaid bills created in the period selected above" onClick={() => {try {onNavigate?.('BILLING_SALES',billingEntry(data.scope,source,'PENDING'));}catch(e){setError(e instanceof Error ? e.message : 'Unable to open bills');}}}>{data.summary.pendingPayments} new unpaid bills this period · {money(data.summary.pendingAmount)} → View bills</button>}
         <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('SYNC')}>Check device connections</button>
         <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('MENU')}>Review guest menu</button>
         {taskPages.includes('SHIFTS') && <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('SHIFTS')}>Review register shifts</button>}

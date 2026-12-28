@@ -337,7 +337,6 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
 
       {activeSubTab === 'MY_PLAN' && (
       <>
-      {cloudConnected && cloudLoggedIn && <ChangeOwnerPasswordForm />}
       {/* CLOUD SUBSCRIPTION STATUS — additive, optional; everything below keeps working offline regardless */}
       <div className="bg-white rounded-2xl p-5 border border-jaman-border shadow-2xs space-y-3">
         {!cloudConnected ? (
@@ -472,6 +471,17 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
 
       {/* DEVICE & STAFF LOGINS — self-service credentials for Captain and other apps/terminals */}
       <CloudDeviceLoginsPanel />
+
+      {/* ACCOUNT SECURITY — kept last: plan, terminals and logins (what owners open this tab for) come first */}
+      {cloudConnected && cloudLoggedIn && (
+        <div className="pt-2 space-y-3">
+          <div className="flex items-center gap-2 px-1">
+            <KeyRound className="w-4 h-4 text-slate-500" />
+            <h3 className="text-sm font-bold text-jaman-navy">Account Security</h3>
+          </div>
+          <ChangeOwnerPasswordForm />
+        </div>
+      )}
       </>
       )}
 

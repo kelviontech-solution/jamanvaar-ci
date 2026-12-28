@@ -619,13 +619,13 @@ export const OrdersModule: React.FC<OrdersModuleProps> = ({
               </span>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">OPEN (UNPAID) BILLS</span>
-              <span className="mt-1 block text-2xl font-bold tabular-nums text-jaman-navy">
+            <div className={`p-4 rounded-2xl border shadow-2xs ${currentDaySummary.openBills > 0 ? 'bg-amber-50 border-amber-300 ring-1 ring-amber-200' : 'bg-white border-jaman-border'}`}>
+              <span className={`text-[11px] font-bold uppercase tracking-wider block ${currentDaySummary.openBills > 0 ? 'text-amber-800' : 'text-slate-500'}`}>OPEN (UNPAID) BILLS{currentDaySummary.openBills > 0 ? ' — NEEDS ATTENTION' : ''}</span>
+              <span className={`mt-1 block text-2xl font-bold tabular-nums ${currentDaySummary.openBills > 0 ? 'text-amber-900' : 'text-jaman-navy'}`}>
                 {formatINR(currentDaySummary.openBills)}
               </span>
               {currentDaySummary.openBills > 0 && (
-                <span className="block mt-1 text-[11px] text-slate-500">Settle these at the POS counter: Live Orders, then Settle Cash.</span>
+                <span className="block mt-1 text-[11px] font-semibold text-amber-800">Settle these at the POS counter: Live Orders, then Settle Cash.</span>
               )}
             </div>
 

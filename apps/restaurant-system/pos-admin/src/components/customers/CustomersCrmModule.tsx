@@ -529,6 +529,11 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
         </div>
       )}
 
+      {/* An empty directory showed four zero-value metrics, segment chips and search/sort controls
+          before any guest existed to act on — none of it useful until there is at least one
+          profile. Collapse all three down to the "Add your first customer" empty state below. */}
+      {customers.length > 0 && (
+      <>
       {/* 2. EXECUTIVE CRM METRIC CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         
@@ -673,6 +678,8 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
           </select>
         </div>
       </div>
+      </>
+      )}
 
       {/* 5. CUSTOMERS DIRECTORY TABLE */}
       {filteredCustomers.length === 0 ? (
@@ -684,7 +691,7 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
               ? 'Real guest profiles appear here automatically once a customer is attached to an order at POS, Kiosk, or Captain — no demo data is shown until then.'
               : 'No guest records matched the selected dining segment, tag filter, or search query.'
           }
-          actionText={customers.length > 0 ? 'Reset Filters & View All' : undefined}
+          actionText={customers.length > 0 ? 'Reset Filters & View All' : 'Add your first customer'}
           onAction={
             customers.length > 0
               ? () => {
@@ -692,7 +699,7 @@ export const CustomersCrmModule: React.FC<CustomersCrmModuleProps> = ({
                   setSegmentFilter('ALL');
                   setTagFilter('ALL');
                 }
-              : undefined
+              : onOpenCreateModal
           }
         />
       ) : (

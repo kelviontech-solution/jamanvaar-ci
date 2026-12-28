@@ -97,6 +97,10 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
     return Math.max(0, Math.floor(diffMs / 60000));
   };
 
+  // A ticket open for hours read as a large raw minute count (e.g. "187m"); show hours+minutes past 60.
+  const formatElapsed = (minutes: number) =>
+    minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+
   return (
     <div className="space-y-6 select-none">
       {/* Header & Quick Action Row */}
@@ -125,7 +129,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-brand"></span>
           </div>
           <div className="text-2xl font-bold text-brand font-mono">
-            {stats.active} Tickets
+            {stats.active} {stats.active === 1 ? 'Ticket' : 'Tickets'}
           </div>
           <span className="text-[11px] text-slate-500 font-bold block">
             {stats.totalItems} dishes being prepared
@@ -135,7 +139,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
         <div className="bg-white p-4 rounded-2xl border border-jaman-border space-y-1">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Ready For Pickup</span>
           <div className="text-2xl font-bold text-jaman-navy tabular-nums">
-            {stats.ready} Tickets
+            {stats.ready} {stats.ready === 1 ? 'Ticket' : 'Tickets'}
           </div>
           <span className="text-[11px] text-slate-500 font-bold block">
             Awaiting Captain delivery
@@ -145,7 +149,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-xs space-y-1">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Served Today</span>
           <div className="text-2xl font-bold text-jaman-navy font-mono">
-            {stats.served} Tickets
+            {stats.served} {stats.served === 1 ? 'Ticket' : 'Tickets'}
           </div>
           <span className="text-[11px] text-slate-500 font-bold block">
             Completed kitchen tickets
@@ -291,7 +295,7 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
                         : 'bg-slate-100 text-slate-700'
                     }`}>
                       <Timer className="w-3 h-3" />
-                      <span>{elapsed}m</span>
+                      <span>{formatElapsed(elapsed)}</span>
                     </div>
                     <span className="text-[10px] text-slate-500 font-mono block mt-0.5">
                       {formatTime(kot.createdAt)}

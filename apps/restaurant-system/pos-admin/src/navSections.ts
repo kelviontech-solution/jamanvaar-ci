@@ -102,7 +102,13 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
     const items = new Map(NAV_SECTIONS.flatMap(g => g.items).map(i => [i.id,i]));
     const groups: Array<[string,string[]]> = [
       ['DAILY',['DASHBOARD','ORDERS','MENU','CUSTOMERS','SYNC']],
-      ['OPERATIONS',['OPERATIONS_HUB','BILLING_SALES','SHIFTS','LIVE_KDS','KITCHEN_KOT','TABLES','RESERVATIONS','INVENTORY','INVENTORY_CONTROL']],
+      // KITCHEN_KOT ('Kitchen tickets') used to sit here too, as its own sidebar entry -- but
+      // App.tsx renders LIVE_KDS and KITCHEN_KOT to the exact same screen (confirmed: the owner
+      // audit's screenshots of both are byte-identical). One real page does not need two
+      // sidebar buttons that look like different features. KITCHEN_KOT stays a working route
+      // (App.tsx's render condition, the KOT deep-link alias and SHARED_PAGES are untouched) --
+      // this only removes the second, redundant button from the sidebar.
+      ['OPERATIONS',['OPERATIONS_HUB','BILLING_SALES','SHIFTS','LIVE_KDS','TABLES','RESERVATIONS','INVENTORY','INVENTORY_CONTROL']],
       // 'Welcome screens' (KIOSK_WELCOME) was defined and reachable via settings search, but had
       // no sidebar entry at all in this product's own nav — a real gap, not a brittle assertion.
       ['KIOSK MANAGEMENT',['KIOSKS','KIOSK_EXPERIENCE','KIOSK_WELCOME','KIOSK_COMBOS','KIOSK_PAYMENTS','FEEDBACK']],
@@ -115,7 +121,7 @@ export function productNavSections(product: AdminProduct): Array<GatedNavSection
     items.set('TEMPLATES',{id:'TEMPLATES',label:'Menu templates',icon:UtensilsCrossed,requiresApp:'POS_ADMIN'});
     items.set('KIOSK_PAYMENTS',{id:'KIOSK_PAYMENTS',label:'Kiosk payment settings',icon:CreditCard,requiresApp:'KIOSK_ADMIN'});
     items.set('FEEDBACK',{id:'FEEDBACK',label:'Kiosk feedback',icon:Heart,requiresApp:'KIOSK_ADMIN'});
-    const labels: Record<string,string> = {DASHBOARD:'Today',MENU:'Menu',STAFF:'Team & permissions',CUSTOMERS:'Customers & loyalty',KITCHEN_KOT:'Kitchen tickets',LIVE_KDS:'Kitchen progress',SYNC:'Devices & sync',AUDIT:'Activity history',SHIFTS:'Register shifts & cash'};
+    const labels: Record<string,string> = {DASHBOARD:'Today',MENU:'Menu',STAFF:'Team & permissions',CUSTOMERS:'Customers & loyalty',LIVE_KDS:'Kitchen',SYNC:'Devices & sync',AUDIT:'Activity history',SHIFTS:'Register shifts & cash'};
     return groups.map(([section,ids]) => ({section,items:ids.filter(id => items.has(id) && Object.hasOwn(PRODUCT_PAGES.POS_ADMIN,id)).map(id => ({...items.get(id)!,label:labels[id] ?? items.get(id)!.label}))}));
   }
   const existing = new Map(NAV_SECTIONS.flatMap(group => group.items).map(item => [item.id, item]));

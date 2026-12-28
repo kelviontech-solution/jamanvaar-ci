@@ -7,13 +7,13 @@ import { MenuBuilderService, templateItemKey, templateCategoryKey, existingTempl
 import { publishMenuToGuests } from '../cloud/cloudClient';
 import { getCurrentAdminName } from '../currentAdminIdentity';
 
-interface Props { isOpen: boolean; onClose: () => void; onImported: (count: number) => void }
+interface Props { isOpen: boolean; onClose: () => void; onImported: (count: number) => void; initialTemplateId?: string }
 
 // Keep old miniature presets compatible with saved IDs, but offer complete restaurant catalogs for onboarding.
-const onboardingTemplates = PREBUILT_MENU_TEMPLATES.filter(template => template.approxItemCount >= 25);
+export const onboardingTemplates = PREBUILT_MENU_TEMPLATES.filter(template => template.approxItemCount >= 25);
 
-export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported }) => {
-  const [templateId, setTemplateId] = useState('tpl-pizza');
+export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported, initialTemplateId }) => {
+  const [templateId, setTemplateId] = useState(initialTemplateId || 'tpl-pizza');
   const [selected, setSelected] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   // Category cards are collapsed by default (37+ items in one flat list was the "not easy to
@@ -26,6 +26,13 @@ export const PrebuiltMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported
 
   const template = PREBUILT_MENU_TEMPLATES.find(t => t.id === templateId)!;
   const entries = template.categories.flatMap(c => c.items.map(item => ({ item, cat: c, key: templateItemKey(template.id, c.slug, item.sku) })));
+
+  // The modal stays mounted between opens, so a card elsewhere picking a different template
+  // needs this to take effect on open, not just the one `useState` default from first mount.
+  useEffect(() => {
+    if (isOpen && initialTemplateId) setTemplateId(initialTemplateId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
