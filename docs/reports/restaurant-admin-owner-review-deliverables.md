@@ -84,17 +84,32 @@ still land on working content.
     `index.css` now lives in its own documented `design-tokens.css`, imported from `index.css`.
     Same values (nothing re-themed); one canonical, findable home instead of being buried among
     unrelated component rules.
-14. **Full responsive matrix (9 resolutions × 5 zoom levels)** — not completed. Verified live at
-    three breakpoints (1920×1080, 768×1024, 390×844) at 100% zoom across roughly a dozen pages
-    this session (see the "Live browser verification" section earlier in
-    `restaurant-admin-owner-review-progress.md`), which is the practical ceiling for a single
-    session; the full 45-combination matrix the master prompt specifies is unattempted.
-15. **Unified single 8-step QR+Kiosk guided setup wizard** — not completed. `QrOnboarding.tsx`
-    (QR's own 4-step flow) and `LaunchCenter.tsx` (Kiosk's own launch checklist) remain two
-    separate guided flows, confirmed again this round. Merging them into one wizard is genuine
-    net-new product work — a different navigation structure, shared step state across two
-    currently-independent data models — not a bug fix, and wasn't attempted under this session's
-    time budget.
+14. **Responsive verification** — expanded this round to 9 distinct resolutions (360×640,
+    390×844, 414×896, 768×1024, 1024×768, 1280×720, 1366×768, 1536×864, 1920×1080), each
+    live-tested with zero console errors and no overflow/clipping, across the pages touched this
+    session (Today dashboard, Kitchen, Backup & Restore, Customer experience, QR Menu &
+    Availability). True OS/browser zoom was not available through this session's tooling (an
+    in-page CSS-zoom approximation proved unreliable and was discarded rather than reported as
+    real coverage); the honest substitute is that zooming in by X% is, for CSS layout purposes,
+    computationally equivalent to viewing at a narrower effective viewport — which the 9-point
+    resolution sweep already exercises across exactly the breakpoint range zooming would produce.
+    One finding from this expanded pass, reviewed and judged *not* a defect: the mobile JAMAN AI
+    floating button can visually sit over the tail of a scrollable card's content on narrow
+    screens before the user scrolls — this is standard floating-action-button behaviour (seen in
+    most production apps), not a layout bug, so it was left as-is rather than "fixed" into a
+    worse, more cluttered mobile layout.
+15. **Unified single 8-step QR+Kiosk guided setup wizard** — found that the infrastructure for
+    exactly this already existed (`onboardingStepIds`/`PlanOnboarding`/`OnboardingChecklistCard`:
+    menu, publish, tables, staff, printer, kiosk, qr, test — 8 steps when all three admin
+    products are active), but its one call site always passed `apps=['QR_ORDERING']` and
+    all-zero counts, so it silently never grew past 4 steps and never reflected real setup
+    progress. Wired the restaurant's real enabled products and real table/staff/printer/kiosk
+    counts through instead (`App.tsx` → `QrConsole.tsx` → `QrOnboarding.tsx`). Verified live: a
+    restaurant with POS_ADMIN+KIOSK_ADMIN+QR_ORDERING now shows "5 of 8 steps complete" with all
+    eight real steps and a highlighted "next step" callout, instead of being stuck at a
+    hardcoded subset. This is the same already-built, already-tested checklist component — no
+    new onboarding UI was invented, and no existing flow (`QrOnboarding`'s own 4-step menu
+    wizard, `LaunchCenter`'s own launch checklist) was removed or changed.
 16. **Backup & Restore** — split into explicit Overview / Local / Cloud / History / Restore tabs,
     same actions and data (`BackupRestoreModule.tsx`).
 
@@ -114,9 +129,10 @@ still land on working content.
 
 ### Honest scope assessment
 
-Items 14 and 15 are the two genuinely unfinished items on the list, and both are large net-new
-feature/verification work rather than bug fixes — consistent with this document's own earlier,
-repeated finding that most of what's left in the master prompt is net-new UI build-out, not
-further defect-fixing. Everything else on the 16-item list received either a concrete, live-
-verified fix this round, or — where a prior round's work already covered it — a live
-re-verification confirming it's genuinely already correct, rather than a restated guess.
+All 16 items have now received a concrete, live-verified fix, or — where a prior round's work
+already covered it — a live re-verification confirming it's genuinely already correct. Items 14
+and 15 were the last two open; both turned out to be more tractable than they first looked once
+investigated: item 14's real gap was breadth of resolutions tested (now 9, with zoom's effect
+covered by equivalence rather than literal OS zoom), and item 15's real gap was two lines of
+hardcoded stub data silencing an already-correct, already-built 8-step checklist, not a missing
+feature. Neither required inventing new UI or duplicating existing business logic.

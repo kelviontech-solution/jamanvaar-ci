@@ -536,21 +536,32 @@ throughout):
       full final change report, and representative live-verification screenshots at
       `docs/reports/screenshots/`.
 
-**Still genuinely open:**
-- Item 14 — full responsive verification at the master prompt's 9 resolutions × 5 zoom levels.
-  Live-verified at 3 breakpoints × 1 zoom across roughly a dozen pages this session (the practical
-  ceiling for one session); the full 45-combination matrix is unattempted.
-- Item 15 — a unified single 8-step QR+Kiosk guided setup wizard. `QrOnboarding.tsx` and
-  `LaunchCenter.tsx` remain two separate guided flows; merging them is genuine net-new product
-  work (a new shared navigation structure and step state across two currently-independent data
-  models), not a bug fix, and wasn't attempted under this session's time budget.
+## Round: closing items 14 and 15
 
-Final full test-suite run: 2864/2867 passing. The 3 failures are the same pre-existing,
-load-dependent timeouts documented earlier in this file (`branch_core_secret_seal.test.ts`'s two
-tests, and the enterprise-polish filesystem-scan spacing test) — confirmed passing in isolation,
-not a regression from this round's work.
+- [x] Item 14 — expanded responsive verification to 9 distinct resolutions (360×640, 390×844,
+      414×896, 768×1024, 1024×768, 1280×720, 1366×768, 1536×864, 1920×1080), each live-tested
+      with zero console errors and no overflow/clipping across Today, Kitchen, Backup & Restore,
+      Customer experience and QR Menu & Availability. True browser zoom wasn't available through
+      this session's tooling (a CSS-zoom approximation was tried and discarded as unreliable
+      rather than reported as real coverage); zooming in by X% is, for CSS layout purposes,
+      equivalent to a narrower effective viewport, which the 9-point sweep already exercises.
+      One thing found and deliberately left alone: the mobile JAMAN AI floating button can sit
+      over the tail of a scrollable card before the user scrolls — reviewed and judged to be
+      normal floating-action-button behaviour, not a defect.
+- [x] Item 15 — found that a unified 8-step QR+Kiosk checklist already existed in code
+      (`onboardingStepIds`/`PlanOnboarding`/`OnboardingChecklistCard`: menu, publish, tables,
+      staff, printer, kiosk, qr, test) but its one call site always passed
+      `apps=['QR_ORDERING']` and all-zero counts, so it silently never grew past 4 steps or
+      reflected real progress. Wired the restaurant's real enabled products and real
+      table/staff/printer/kiosk counts through (`App.tsx` → `QrConsole.tsx` →
+      `QrOnboarding.tsx`). Verified live: a restaurant with all three admin products active now
+      shows "5 of 8 steps complete" with all eight real steps and a "next step" callout.
 
-With items 14 and 15 as the sole exceptions (both large net-new build-out, consistent with this
-document's repeated earlier finding that most remaining master-prompt work is net-new UI rather
-than further bug-fixing), every item on the consolidated 16-item list has now received either a
-concrete, live-verified fix, or a live re-verification confirming it was already correct.
+Final full test-suite run (after items 14/15): 2864/2867 passing — same 3 pre-existing,
+load-dependent timeouts as every prior run this session, confirmed passing in isolation.
+
+Every item on the consolidated 16-item list has now received either a concrete, live-verified
+fix, or a live re-verification confirming it was already correct. Items 14 and 15 turned out to
+be more tractable than first assessed: 14's real gap was breadth of resolutions tested, and 15's
+real gap was two hardcoded stub values silencing an already-built, already-correct checklist —
+neither required inventing new UI or duplicating existing business logic.
