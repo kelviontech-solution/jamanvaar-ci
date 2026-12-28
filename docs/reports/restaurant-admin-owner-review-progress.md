@@ -302,6 +302,27 @@ by the end of this session — see the final status note for what was and wasn't
   wrapper; the behavior it guards (the fieldset only rendering when licensed) is unchanged. Full
   suite (2851 tests) and `tsc --noEmit` both re-verified clean after this round's QR edits.
 
+## Live browser verification (this session's biggest "don't just type-check" push)
+Used the already-running pos-admin dev server (localhost:5176) with Playwright to actually click
+through this session's changes, not just read the code, at 1920×1080, 768×1024 and 390×844:
+Today dashboard (dedup/reorder), Orders (neutral tile), QR Ordering (breadcrumb/return + Tables &
+QR missing-codes button), Floor/Tables, Menu (Tools dropdown), Menu Templates (card grid → modal
+pre-selection, confirmed end to end), Reservations (Today/Tomorrow buttons), Kiosk Combos & Deals
+(list → editor, confirmed end to end), GST & Tax preview, Help & Support (common-fixes link
+navigates correctly to Devices & Sync), Devices & Sync (failed-send banner rendering live with
+real demo data), Operations Hub (the two split metrics rendering live with real counts). No
+console errors on any of them.
+
+This caught one real bug no amount of type-checking would have: the QR Ordering "Return to
+restaurant" button's first version inserted a new div into the console's CSS Grid with no row/area
+planned for it, and it rendered in the wrong place (stacked below the sidebar, not above it).
+Fixed and re-verified at all three breakpoints — see the QR workspace section above.
+
+Transient `ERR_CONNECTION_REFUSED` errors seen a few times against the local cloud-api
+(localhost:4000) during this pass were the dev backend itself restarting (unrelated contributor
+work in `cloud/api/src/` was concurrently in progress in this shared working directory this
+session) — not anything in the pos-admin UI code touched this round; they cleared on retry.
+
 ## Final status (end of this session's run)
 
 **Done and verified** (type-checked across every affected app/package; full `tests/` suite —
