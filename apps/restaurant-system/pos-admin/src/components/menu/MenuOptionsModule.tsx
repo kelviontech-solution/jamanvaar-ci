@@ -272,7 +272,11 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
   };
 
   return (
-    <div className="space-y-6">
+    // Owner audit (shared defect #1, width/rhythm): this page is a vertical list of cards, the
+    // same content shape as MenuCategoriesModule/StaffRolesModule (which both already use this
+    // width) -- it was the one list-style page with no width cap at all, so its cards stretched
+    // edge-to-edge on wide screens instead of staying a readable column like its siblings.
+    <div className="space-y-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Customisations</h1>
         <p className="text-sm text-[#4A5568] mt-1">Choices guests can add to a dish, such as cheese, size or spice. Attach them to dishes in Menu &amp; Categories.</p>
@@ -306,9 +310,11 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
                 })()}
               </p>
             </div>
+            {/* Owner audit (shared defect #4, touch targets): these were below the 44px
+                minimum everywhere else in the app uses (e.g. StaffRolesModule.tsx). */}
             <div className="flex gap-2">
-              <button type="button" aria-label={`Edit ${g.name}`} onClick={() => setEditingGroup(g)} className="p-2 rounded-lg border border-jaman-border"><Pencil className="w-4 h-4" /></button>
-              <button type="button" aria-label={`Delete ${g.name}`} onClick={() => removeGroup(g)} className="p-2 rounded-lg border border-rose-200 text-rose-600"><Trash2 className="w-4 h-4" /></button>
+              <button type="button" aria-label={`Edit ${g.name}`} onClick={() => setEditingGroup(g)} className="min-w-11 min-h-11 flex items-center justify-center rounded-lg border border-jaman-border"><Pencil className="w-4 h-4" /></button>
+              <button type="button" aria-label={`Delete ${g.name}`} onClick={() => removeGroup(g)} className="min-w-11 min-h-11 flex items-center justify-center rounded-lg border border-rose-200 text-rose-600"><Trash2 className="w-4 h-4" /></button>
             </div>
           </div>
         ))}

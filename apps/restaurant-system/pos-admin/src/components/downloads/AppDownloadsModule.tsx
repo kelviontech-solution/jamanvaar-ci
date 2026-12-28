@@ -46,7 +46,11 @@ export function AppDownloadsModule() {
   }, []);
 
   return (
-    <div className="space-y-6" data-testid="app-downloads-page">
+    // Owner audit (shared defect #1, width/rhythm): this page's grid caps at 3 columns
+    // (lg:grid-cols-3) with no wider breakpoint, so with no width cap the 3 cards just stretched
+    // very wide on large desktop monitors instead of staying a comfortable card width, like the
+    // app's other grid/list pages (MenuCategoriesModule, StaffRolesModule) already do.
+    <div className="space-y-6 max-w-7xl mx-auto" data-testid="app-downloads-page">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">App Downloads</h1>
         <p className="text-slate-600 mt-1">
