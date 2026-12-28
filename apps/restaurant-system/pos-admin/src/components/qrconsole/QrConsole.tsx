@@ -9,6 +9,7 @@ import {QrRestaurantPageQr} from './QrRestaurantPageQr';
 import { DisplayPreferences } from '@jamanvaar/ui';
 import {OperationsConsole} from '../operations/OperationsConsole';
 import {storedAdminBranch} from '../../adminBranchScope';
+import { db } from '@jamanvaar/database';
 import { QrOnboarding } from './QrOnboarding';
 import { QrAiAssistant } from './QrAiAssistant';
 import { QrPickupCalendar } from './QrWorkflows';
@@ -233,6 +234,21 @@ function QrConsoleContent({
     >
       {workspace && (
         <>
+          {/* Owner audit (page 21 · QR Ordering): branch, breadcrumbs and a clearly labeled
+              Return button were only reachable after opening the hamburger drawer. Keep them
+              visible at all times, same information the drawer's own back button already has. */}
+          <div className="flex items-center justify-between gap-3 mb-2" data-testid="qr-console-topbar">
+            <div className="flex items-center gap-2 min-w-0 text-xs font-bold text-slate-500">
+              <span className="truncate">{db.restaurant?.name}{db.outlet?.name ? ` / ${db.outlet.name}` : ''}</span>
+              <span className="text-slate-300">·</span>
+              <span className="text-brand">QR Ordering</span>
+            </div>
+            {onBack && (
+              <button type="button" className="qr-btn secondary shrink-0" onClick={onBack}>
+                ← Return to restaurant
+              </button>
+            )}
+          </div>
           <button
             ref={menuTrigger}
             className="qr-admin-menu"
@@ -807,6 +823,13 @@ function TablesAndQr({ showToast, onWebsite, onDesign }: { onWebsite: () => void
         </select>}
         <input type="search" className="rounded-xl border px-3 py-2" aria-label="Find a table" placeholder="Search table or area" value={search} onChange={e => { setSearch(e.target.value); setSelected(new Set()); }} />
         <label><input type="checkbox" checked={missingOnly} onChange={e => { setMissingOnly(e.target.checked); setSelected(new Set()); }} /> Needs a code</label>
+        {/* Owner audit (QR workspace Group C · Tables & QR): there was no one-click way to select
+            every table missing a code — only a generic "active tables" shortcut meant for printing. */}
+        {!!missing.length && (
+          <button className="underline" disabled={!!busy} onClick={() => setSelected(new Set(missing.map(r => r.tableId)))}>
+            Select all {missing.length} missing {missing.length === 1 ? 'code' : 'codes'}
+          </button>
+        )}
         <button className="underline" disabled={!visible.some(r => r.isActive) || !!busy} onClick={() => setSelected(new Set(visible.filter(r => r.isActive).map(r => r.tableId)))}>Select visible active tables</button>
         {!!selected.size && <button className="underline" onClick={() => setSelected(new Set())}>Clear selection ({selected.size})</button>}
       </div>}

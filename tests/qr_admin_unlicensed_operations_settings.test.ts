@@ -15,7 +15,10 @@ describe('OperationsSettings: unlicensed means the message is all you see, not a
   const src = readFileSync(SRC, 'utf8');
 
   it('the configuration fieldset only renders when licensed', () => {
-    expect(src).toMatch(/\{licensed && \(\s*<fieldset disabled=\{busy\}/);
+    // Owner audit (Group A/F): the licensed form now also collapses behind a "Manage requests" /
+    // "Advanced settings" disclosure, so a <details><summary> sits between the gate and the
+    // fieldset — the gate itself (only rendering when licensed) is unchanged.
+    expect(src).toMatch(/\{licensed && \(\s*<details[^>]*>\s*<summary[^>]*>[^<]*<\/summary>\s*<fieldset disabled=\{busy\}/);
   });
 
   it('the fieldset no longer disables itself on license state (that job now belongs to the licensed && gate)', () => {

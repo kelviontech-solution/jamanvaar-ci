@@ -246,7 +246,8 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
   useEffect(() => {
     void load();
   }, [mode]);
-  useQrUnsavedChanges(!!data && JSON.stringify(draft) !== JSON.stringify(data.settings));
+  const dirty = !!data && JSON.stringify(draft) !== JSON.stringify(data.settings);
+  useQrUnsavedChanges(dirty);
   const licensed = data?.capabilities.capabilities.some(
     (c: any) =>
       c.code ===
@@ -340,8 +341,14 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
           />
         </div>
       )}
+      {/* Owner audit (Group A · Service Requests, Group F · Pickup Scheduling): cooldown/expiry/
+          escalation fields (service) and numeric slots/hours (pickup) showed immediately, even
+          with the feature off and the queue empty. Collapse them behind a disclosure, open by
+          default only once the feature is enabled or there's an unsaved edit in progress. */}
       {licensed && (
-      <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
+      <details open={!!draft[mode === 'service' ? 'serviceEnabled' : 'pickupEnabled'] || dirty}>
+        <summary className="cursor-pointer font-bold">{mode === 'service' ? 'Manage requests' : 'Advanced settings'}</summary>
+      <fieldset disabled={busy} className="space-y-4 disabled:opacity-60 mt-3">
         {mode === "service" ? (
           <>
             <label className="flex items-center gap-2">
@@ -603,6 +610,7 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
           {busy ? "Saving…" : "Save settings"}
         </button>
       </fieldset>
+      </details>
       )}
       {error && (
         <p role="alert" className="text-rose-700">

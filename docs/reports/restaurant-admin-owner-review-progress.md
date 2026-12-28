@@ -261,6 +261,42 @@ by the end of this session — see the final status note for what was and wasn't
 - [x] Kiosk welcome-screen video feature, RLS fix, nginx body-size fix (commits `0fef5fbc`,
       `27f07b1d`, `616bd34b`)
 
+## QR workspace review (Groups A-F) — started this round
+
+- [x] Discovered the QR workspace already underwent a real, tested consolidation pass before this
+      audit (`qrNavigation.ts`'s "U03" comment): the 32 destinations the audit counted are grouped
+      into 7 clean workspaces (Today, Orders & service, Menu, Website & QR, Customers, Payments,
+      Settings), locked in by `tests/qr_admin_nav_default_visibility.test.ts`. This substantially
+      answers the audit's top-level "32 destinations, no coherent grouping" complaint already —
+      not rebuilt, confirmed compliant.
+- [x] 21 QR Ordering (overview) — branch, breadcrumbs and "Return to restaurant" were only
+      reachable after opening the hamburger drawer. Added a persistent top strip (branch/outlet
+      name + a "← Return to restaurant" button) shown at all times in workspace mode
+      (`QrConsole.tsx`).
+- [x] Group C · Tables & QR — there was no one-click way to select every table missing a code
+      (only a generic "active tables" shortcut meant for printing). Added "Select all N missing
+      codes" next to the existing "Needs a code" filter (`QrConsole.tsx`'s `TablesAndQr`).
+- [x] Group A · Service Requests / Group F · Pickup Scheduling — cooldown/expiry/escalation
+      fields (service) and numeric slots/hours (pickup) showed immediately regardless of whether
+      the feature was even on. Collapsed both behind a disclosure ("Manage requests" / "Advanced
+      settings"), open by default only once the feature is enabled or there's an unsaved edit
+      (`QrOperations.tsx`'s shared `OperationsSettings`).
+- Checked and found already compliant, no change needed: Guided Menu Setup's complete-vs-checklist
+  gating; Payment Acceptance (already warns "this creates a real order... it can charge your chosen
+  amount", and settlement requires a real server-verified order, not just the confirmation
+  checkboxes); Payments setup (precise per-state status text, not a blanket green badge); Bills &
+  receipts (already labels its live preview "Sample preview · not a real bill"); Translations
+  (already shows real language names via a lookup table, not raw codes).
+- Not reached this round: Groups B, D, E, and the rest of F's individual pages (Analytics labels,
+  Menu & Availability status line, Website/Brand/Print-pack consolidation, CRM/Promotions/Feedback/
+  Alerts/Collections/License under Customers, Collection Reconciliation, Ordering Rules/QR
+  Settings/QR Help & Support).
+- Caught by the full suite: wrapping `OperationsSettings`'s fieldset in a `<details>` broke
+  `tests/qr_admin_unlicensed_operations_settings.test.ts`'s exact-structure regex (same shape of
+  issue as the Menu Templates one earlier). Fixed the regex to allow the new `<details><summary>`
+  wrapper; the behavior it guards (the fieldset only rendering when licensed) is unchanged. Full
+  suite (2851 tests) and `tsc --noEmit` both re-verified clean after this round's QR edits.
+
 ## Final status (end of this session's run)
 
 **Done and verified** (type-checked across every affected app/package; full `tests/` suite —
@@ -275,6 +311,11 @@ by the end of this session — see the final status note for what was and wasn't
   with real validation it previously lacked entirely.
 - 2 of 7 shared visual defects (#5 duplicate Assistant entry points, #7 Add dish modal's pinned
   Save — via the Modal's existing `footer` prop).
+- QR workspace: confirmed the 32-destination grouping complaint is already substantially resolved
+  (7 tested workspace groups exist), plus 3 concrete fixes (persistent branch/breadcrumb/return
+  button, a select-all-missing-codes shortcut on Tables & QR, Service Requests/Pickup Scheduling
+  settings collapsed behind a disclosure) — see the "QR workspace review" section above for detail
+  and what's still unreached there (Groups B, D, E and the rest of F).
 - The sidebar navigation regrouped into the user's own 13-group master-prompt architecture
   (Today / Orders & Service / Menu Management / Inventory / Billing & Payments / Customers /
   Online Ordering / Kiosk Management / Reports & Analytics / Staff & Team / Settings / Data
@@ -287,7 +328,8 @@ by the end of this session — see the final status note for what was and wasn't
 **Not reached, and why** — these are the large items from the user's detailed master prompt that
 are genuinely new feature-level work, not bug fixes, and were not realistically completable in
 this session:
-- The QR workspace's 31 second-level destinations (Groups A-F) — not reviewed or changed.
+- The QR workspace's remaining Groups B, D, E and most of F individual-page findings — not
+  reviewed or changed (Groups A and part of C and F got 3 concrete fixes, see above).
 - Shared visual defects #1 (width/rhythm consistency across routes), #2 (top-bar/branch-row
   height), #3 (loading/no-data/disabled/error states rendered distinctly everywhere), #4 (touch
   spacing/confirmation consistency on dense tables), #6 (one stable meaning per banner colour
