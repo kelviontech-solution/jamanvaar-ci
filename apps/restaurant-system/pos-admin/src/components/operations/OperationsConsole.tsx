@@ -25,30 +25,41 @@ import {
 import { StaffPracticePanel } from '@jamanvaar/ui';
 import './operations.css';
 
+// Owner audit (Operations Hub, page 06): "trim its own secondary nav" -- this flat list used to
+// be one undifferentiated block of 21 tasks in declaration order. Grouping them (same ids and
+// labels, same routes) lets the nav below print a group header whenever the group changes,
+// without touching the existing search/pin/mobile-dropdown behaviour.
 const tasks = [
   ['brief', 'Daily brief'],
-  ['recurring', 'Recurring menus'],
-  ['rollback', 'Restore configuration'],
-  ['cashier', 'Cashier & refills'],
-  ['recovery', 'Guided recovery'],
-  ['exceptions', 'Payment exceptions'],
-  ['costs', 'Historical food costs'],
   ['rush', 'Rush hour'],
   ['checklists', 'Open & close'],
   ['service', 'Service controls'],
-  ['menu', 'Menu review & schedules'],
-  ['planning', 'Food margin & preparation'],
-  ['branches', 'Compare branches'],
-  ['complaints', 'Guest follow-up'],
+  ['recovery', 'Guided recovery'],
+  ['cashier', 'Cashier & refills'],
+  ['exceptions', 'Payment exceptions'],
+  ['costs', 'Historical food costs'],
   ['approvals', 'Manager approvals'],
+  ['acceptance', 'Channel acceptance'],
+  ['menu', 'Menu review & schedules'],
+  ['recurring', 'Recurring menus'],
+  ['planning', 'Food margin & preparation'],
+  ['complaints', 'Guest follow-up'],
   ['handover', 'Handovers'],
   ['transfers', 'Staff & device transfers'],
-  ['history', 'Order history'],
-  ['acceptance', 'Channel acceptance'],
-  ['support', 'Support diagnostics'],
   ['training', 'Staff practice'],
+  ['branches', 'Compare branches'],
+  ['history', 'Order history'],
+  ['support', 'Support diagnostics'],
+  ['rollback', 'Restore configuration'],
 ] as const;
 type Task = (typeof tasks)[number][0];
+const TASK_GROUP: Record<Task, string> = {
+  brief: 'Today & service', rush: 'Today & service', checklists: 'Today & service', service: 'Today & service', recovery: 'Today & service', cashier: 'Today & service',
+  exceptions: 'Money', costs: 'Money', approvals: 'Money', acceptance: 'Money',
+  menu: 'Menu & planning', recurring: 'Menu & planning', planning: 'Menu & planning',
+  complaints: 'People', handover: 'People', transfers: 'People', training: 'People', branches: 'People',
+  history: 'History & tools', support: 'History & tools', rollback: 'History & tools',
+};
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Could not complete this action');
 const localDate = (value: Date) =>
   new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -378,20 +389,31 @@ function Workspace({ branch, branches }: { branch: string; branches: CloudBranch
                       .includes(search.toLowerCase()),
                 )
                 .sort((a, b) => Number(pinIds.includes(b[0])) - Number(pinIds.includes(a[0])))
-                .map(([id, label]) => (
-                  <div className="ops-nav-row" key={id}>
-                    <button aria-current={task === id ? 'page' : undefined} onClick={() => select(id)}>
-                      {label}
-                    </button>
-                    <button
-                      aria-label={`${pinIds.includes(id) ? 'Unpin' : 'Pin'} ${label}`}
-                      aria-pressed={pinIds.includes(id)}
-                      onClick={() => togglePin(id)}
-                    >
-                      {pinIds.includes(id) ? '★' : '☆'}
-                    </button>
-                  </div>
-                ))}</div>
+                .map(([id, label], index, sorted) => {
+                  // A group header only makes sense while the list still reflects each task's own
+                  // category order; pinning pulls favourites to the top as their own block, so
+                  // headers are skipped there (same pattern as the pinned block itself, which has
+                  // never had its own header) and only resume once we're back in category order.
+                  const pinnedCount = sorted.filter(([taskId]) => pinIds.includes(taskId)).length;
+                  const showHeader = index >= pinnedCount && (index === pinnedCount || TASK_GROUP[id] !== TASK_GROUP[sorted[index - 1][0]]);
+                  return (
+                    <div key={id}>
+                      {showHeader && <p className="ops-nav-group-label">{TASK_GROUP[id]}</p>}
+                      <div className="ops-nav-row">
+                        <button aria-current={task === id ? 'page' : undefined} onClick={() => select(id)}>
+                          {label}
+                        </button>
+                        <button
+                          aria-label={`${pinIds.includes(id) ? 'Unpin' : 'Pin'} ${label}`}
+                          aria-pressed={pinIds.includes(id)}
+                          onClick={() => togglePin(id)}
+                        >
+                          {pinIds.includes(id) ? '★' : '☆'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}</div>
             </nav>
             <section key={task+String(focusVersion)} aria-label={tasks.find((t) => t[0] === task)?.[1]}>
               <h2>{tasks.find((t) => t[0] === task)?.[1]}</h2>

@@ -5,7 +5,7 @@ import { db, KOTRepository, AuditRepository, BusinessDayRepository, KitchenStati
 import { lanMeshSync } from '@jamanvaar/sync';
 import { formatTime } from '@jamanvaar/utils';
 import { printThermalKotTicket, EmptyState } from '@jamanvaar/ui';
-import { Flame, ChefHat, Printer, CheckCircle2, Search, CheckCheck, Utensils, Coffee, IceCream, Timer } from 'lucide-react';
+import { Flame, ChefHat, Printer, CheckCircle2, Search, CheckCheck, Utensils, Coffee, IceCream, Timer, History, Radio } from 'lucide-react';
 
 interface KitchenKotModuleProps {
   showToast: (msg: string) => void;
@@ -16,13 +16,35 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
   showToast,
   onKotUpdated
 }) => {
+  // Owner audit (Kitchen tickets, page 10): "Keep one Kitchen link with Live queue and
+  // Ticket history tabs." The sidebar already points LIVE_KDS and KITCHEN_KOT at this one
+  // module (see navSections.ts) -- this adds the tab split itself, inside that one module.
+  const [view, setView] = useState<'LIVE' | 'HISTORY'>('LIVE');
   const [stationFilter, setStationFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ACTIVE');
   const [searchQuery, setSearchQuery] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
   const [selectedKotForPrint, setSelectedKotForPrint] = useState<KOTRecord | null>(null);
 
   // All KOTs from database
   const kots: KOTRecord[] = db.kots || [];
+
+  // History tab: finished tickets only (served or cancelled) -- the live queue above is for
+  // what's still cooking. Sorted newest-finished-first so the most recent ticket is on top.
+  const historyKots = useMemo(() => {
+    return kots
+      .filter((k) => k.status === 'SERVED' || k.status === 'CANCELLED')
+      .filter((kot) => {
+        if (!historySearch.trim()) return true;
+        const q = historySearch.toLowerCase();
+        const matchKotNum = kot.kotNumber.toLowerCase().includes(q);
+        const matchTable = kot.tableNumber?.toLowerCase().includes(q);
+        const matchToken = kot.tokenNumber.toLowerCase().includes(q);
+        const matchItem = kot.items.some((it) => it.name.toLowerCase().includes(q));
+        return matchKotNum || !!matchTable || matchToken || matchItem;
+      })
+      .sort((a, b) => Date.parse(b.servedAt || b.readyAt || b.createdAt) - Date.parse(a.servedAt || a.readyAt || a.createdAt));
+  }, [kots, historySearch]);
 
   // Filtered KOTs
   const filteredKots = useMemo(() => {
@@ -121,6 +143,101 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
 
       </div>
 
+      {/* Live queue / Ticket history tabs */}
+      <div className="flex items-center gap-1.5 bg-jaman-cream border border-jaman-border rounded-xl p-1 w-fit">
+        <button
+          onClick={() => setView('LIVE')}
+          className={`min-h-9 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+            view === 'LIVE' ? 'bg-white text-jaman-navy shadow-2xs' : 'text-slate-500 hover:text-jaman-navy'
+          }`}
+        >
+          <Radio className="w-3.5 h-3.5" />
+          <span>Live queue</span>
+        </button>
+        <button
+          onClick={() => setView('HISTORY')}
+          className={`min-h-9 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+            view === 'HISTORY' ? 'bg-white text-jaman-navy shadow-2xs' : 'text-slate-500 hover:text-jaman-navy'
+          }`}
+        >
+          <History className="w-3.5 h-3.5" />
+          <span>Ticket history</span>
+        </button>
+      </div>
+
+      {view === 'HISTORY' ? (
+        <div className="space-y-3">
+          <div className="relative max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Search served/cancelled tickets by KOT, table, dish..."
+              aria-label="Search ticket history"
+              className="w-full min-h-9 bg-white border border-jaman-border rounded-xl pl-8 pr-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand"
+            />
+          </div>
+
+          {historyKots.length === 0 ? (
+            <div className="max-w-lg mx-auto my-6">
+              <EmptyState
+                icon={<History className="w-8 h-8" />}
+                title="No Finished Tickets Yet"
+                description="Served and cancelled KOT tickets will appear here with their print and cancellation details."
+              />
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-jaman-border shadow-xs overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                    <th className="px-3 py-2.5">Ticket</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Printed</th>
+                    <th className="px-3 py-2.5">Created</th>
+                    <th className="px-3 py-2.5">Finished</th>
+                    <th className="px-3 py-2.5">Cancellation reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyKots.map((kot) => {
+                    const cancelledItems = kot.items.filter((it) => it.cancelReason);
+                    return (
+                      <tr key={kot.id} className="border-b border-slate-50 last:border-0 hover:bg-jaman-cream/40">
+                        <td className="px-3 py-2.5">
+                          <div className="font-mono font-bold text-jaman-navy">{kot.kotNumber}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {kot.tableNumber ? `Table ${kot.tableNumber}` : `Token #${kot.tokenNumber}`} · Order {kot.orderNumber}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                            kot.status === 'CANCELLED' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                          }`}>
+                            {kot.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700 font-bold">{kot.printed ? 'Yes' : 'No'}</td>
+                        <td className="px-3 py-2.5 text-slate-500">{formatTime(kot.createdAt)}</td>
+                        <td className="px-3 py-2.5 text-slate-500">
+                          {kot.servedAt ? formatTime(kot.servedAt) : kot.readyAt ? formatTime(kot.readyAt) : '--'}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-500">
+                          {cancelledItems.length
+                            ? cancelledItems.map((it) => `${it.name}: ${it.cancelReason}`).join('; ')
+                            : '--'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-xs space-y-1">
@@ -398,6 +515,8 @@ export const KitchenKotModule: React.FC<KitchenKotModuleProps> = ({
 
       {/* Station setup is a rarely-used reference tool, so it follows the live queue instead of leading the page. */}
       <KitchenStationsPanel/>
+      </>
+      )}
     </div>
   );
 };

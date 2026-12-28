@@ -2,9 +2,37 @@ import { useEffect, useState } from 'react';
 import { fetchTenantDashboard, type TenantDashboard } from '../../cloud/cloudClient';
 import { billingEntry, type BillingEntry, type OwnerTaskPage } from './dashboardDrilldown';
 import { AttentionTasks, type AttentionTask } from './AttentionTasks';
+import { ops } from '../operations/operationsClient';
 
 const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
-export function BranchBusinessDashboard({branchId,onNavigate,onTask,taskPages=['BILLING_SALES','SYNC','MENU','INVENTORY','SHIFTS']}:{branchId:string;onNavigate?:(page:OwnerTaskPage,entry?:BillingEntry)=>void;onTask?:(task:AttentionTask)=>void;taskPages?:readonly OwnerTaskPage[]}) {
+
+// Owner audit (Operations Hub, page 06): "move live exceptions to Today" -- payment exceptions
+// used to only surface inside Operations Hub's own "Payment exceptions" task, so an owner who
+// never opened that page could miss them. This reuses the same payment-exceptions endpoint
+// Operations Hub's own panel calls (ServiceMaturityPanels.tsx), just to show a live count here.
+function LivePaymentExceptions({ branchId, onReview }: { branchId: string; onReview: () => void }) {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (branchId === 'all') { setCount(null); return; }
+    ops<{ cases: Array<{ id: string }> }>(branchId, 'payment-exceptions')
+      .then((inbox) => { if (alive) setCount(inbox.cases.length); })
+      .catch(() => { if (alive) setCount(null); });
+    return () => { alive = false; };
+  }, [branchId]);
+  if (branchId === 'all' || !count) return null;
+  return (
+    <button
+      type="button"
+      className="min-h-11 rounded-xl border border-rose-300 bg-rose-50 px-4 text-sm font-bold text-rose-800"
+      onClick={onReview}
+    >
+      {count} payment {count === 1 ? 'exception needs' : 'exceptions need'} review → Operations Hub
+    </button>
+  );
+}
+
+export function BranchBusinessDashboard({branchId,onNavigate,onTask,taskPages=['BILLING_SALES','SYNC','MENU','INVENTORY','SHIFTS','OPERATIONS_HUB']}:{branchId:string;onNavigate?:(page:OwnerTaskPage,entry?:BillingEntry)=>void;onTask?:(task:AttentionTask)=>void;taskPages?:readonly OwnerTaskPage[]}) {
   const [period,setPeriod]=useState('TODAY'),[source,setSource]=useState('ALL');
   const [from,setFrom]=useState(new Date().toISOString().slice(0,10)),[to,setTo]=useState(new Date().toISOString().slice(0,10));
   const [data,setData]=useState<TenantDashboard|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
@@ -37,6 +65,18 @@ export function BranchBusinessDashboard({branchId,onNavigate,onTask,taskPages=['
         <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('MENU')}>Review guest menu</button>
         {taskPages.includes('SHIFTS') && <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('SHIFTS')}>Review register shifts</button>}
         {taskPages.includes('INVENTORY') && <button type="button" className="min-h-11 rounded-xl border px-4 text-sm font-bold" onClick={() => onNavigate?.('INVENTORY')}>Review stock alerts</button>}
+        {taskPages.includes('OPERATIONS_HUB') && branchId !== 'all' && (
+          <LivePaymentExceptions
+            branchId={branchId}
+            onReview={() => {
+              const url = new URL(location.href);
+              url.searchParams.set('opsTask', 'exceptions');
+              history.replaceState(null, '', url);
+              window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'exceptions' }));
+              onNavigate?.('OPERATIONS_HUB');
+            }}
+          />
+        )}
       </div><AttentionTasks data={data} onOpen={onTask}/>{branchId === 'all' && <p className="mt-3 text-sm text-slate-600">A task with a branch opens that branch automatically. Choose a branch for shared-menu edits or billing.</p>}</section>
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{[['Net sales',money(data.summary.sales)],['Orders',data.summary.orders],['Average paid order',money(data.summary.averageOrder)],['Awaiting payment',money(data.summary.pendingAmount)]].map(([label,value])=><div className="rounded-2xl border border-jaman-border bg-white p-4" key={label}><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className="mt-1.5 text-2xl font-bold tabular-nums text-jaman-navy">{value}</p></div>)}</div>
       <p className="jv-tabular text-xs text-slate-500" title={`${data.summary.pendingPayments} unpaid orders · Timezone ${data.scope.timezone}`}>Gross paid sales {money(data.summary.grossSales)} · Refunds {money(data.summary.refunds)} · {data.scope.from} to {data.scope.to} · Updated {new Date(data.generatedAt).toLocaleTimeString()}</p>

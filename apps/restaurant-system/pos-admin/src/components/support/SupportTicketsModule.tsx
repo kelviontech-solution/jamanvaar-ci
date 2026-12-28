@@ -122,6 +122,7 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
   if (creating) {
     return (
       <NewTicket
+        embedded={embedded}
         onCancel={() => setCreating(false)}
         onCreated={async (ticket) => {
           setCreating(false);
@@ -206,7 +207,7 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
   );
 };
 
-function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (t: SupportTicketRow) => void | Promise<void> }) {
+function NewTicket({ onCancel, onCreated, embedded = false }: { onCancel: () => void; onCreated: (t: SupportTicketRow) => void | Promise<void>; embedded?: boolean }) {
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<SupportTicketCategory>('HARDWARE');
@@ -229,7 +230,7 @@ function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (
     setError(null);
     setSaving(true);
     try {
-      await onCreated(await createSupportTicket({ subject: subject.trim(), description: description.trim() + (includeDiagnostics ? (() => {const d = collectDiagnostics(typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'unknown');return `\n\nDevice context\nBranch: ${branches.find(b=>b.id===branchId)?.name || 'Restaurant overview'}\nDevice: ${getTerminalId('POS_ADMIN')}\nApp version: ${d.appVersion}\nConnection: ${d.mode}\nQueued changes: ${d.pending}\nFailed changes: ${d.failed + d.deadLetter}\nStorage: ${d.storage.ok ? 'Ready' : 'Needs attention'}`;})() : ''), category, priority, branchId: branchId || undefined }));
+      await onCreated(await createSupportTicket({ subject: (embedded ? '[QR Ordering] ' : '') + subject.trim(), description: description.trim() + (includeDiagnostics ? (() => {const d = collectDiagnostics(typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'unknown');return `\n\nDevice context\nBranch: ${branches.find(b=>b.id===branchId)?.name || 'Restaurant overview'}\nDevice: ${getTerminalId('POS_ADMIN')}\nApp version: ${d.appVersion}\nConnection: ${d.mode}\nQueued changes: ${d.pending}\nFailed changes: ${d.failed + d.deadLetter}\nStorage: ${d.storage.ok ? 'Ready' : 'Needs attention'}`;})() : '') + (embedded ? '\n\nRaised from: QR Ordering workspace.' : ''), category, priority, branchId: branchId || undefined }));
     } catch (err) {
       setError(errorText(err, 'Could not send the ticket. Check your connection and try again.'));
       setSaving(false);
@@ -243,6 +244,11 @@ function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (
         <ArrowLeft className="w-3.5 h-3.5" /> Back to tickets
       </button>
       <h1 className="text-2xl font-bold text-jaman-navy tracking-tight">New support ticket</h1>
+      {/* Owner audit (QR Help & Support): tickets raised from here used to be indistinguishable
+          from the main app's support tickets once filed, so support staff had no way to tell a
+          QR-specific issue apart. Tagging the subject (and a one-line note in the description)
+          lets support route it faster without a duplicate ticketing system. */}
+      {embedded && <p className="text-xs font-bold text-brand bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">This ticket is tagged "QR Ordering" so support can route it to the right team.</p>}
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
 
       <label className="block text-xs font-bold text-slate-700">

@@ -445,3 +445,61 @@ destructive actions) is now solid, and a large share of the "owner feels lost/ov
 clutter is fixed. The sidebar follows the user's own target architecture. What's left is almost
 entirely net-new visual/UX build-out (QR workspace, floor-plan grid, CRM profile, BI dashboard,
 guided wizards) rather than further bug-fixing, and that remains multi-week work.
+
+## Round: working through the consolidated 16-item remaining list
+
+Closed this round:
+
+- [x] Item 1 (QR Group B remainder) — Menu & Availability's dish card used to stack up to three
+      separate status paragraphs (reason / "after publishing" note / "ready in draft" note) even
+      though only one was ever relevant at a time; combined into one sentence (`QrCatalog.tsx`).
+      Analytics labels and Guided Menu Setup were already confirmed compliant in an earlier round.
+- [x] Item 2 (QR Group D remainder) — Translations' "Another language" field only accepted a raw
+      ISO code (e.g. "fr"), assuming the owner already knew one; it's now a searchable picker
+      backed by a much larger language-name catalog, falling back to a raw code for anything not
+      in it (`QrCapabilities.tsx`). Also fixed a real wording bug in Feedback's empty state: the
+      fallback sentence and the trailing word "responses." were two separate JSX children on
+      separate lines, so React rendered them with no space between ("...to see verifiedresponses.").
+      Promotions reviewed; no comparable defect found.
+- [x] Item 3 (QR Group E remainder) — verified live (not just read in code): Payments, Payment
+      Acceptance and Collection Reconciliation already consolidate into one sidebar entry
+      ("Payments") with the other two reachable only via the in-page "Related tasks" strip, and
+      Bills & receipts is listed there too — confirmed in the running app that the Payments-group
+      sidebar shows exactly one button. This already satisfies the "stop treating one page as
+      three destinations" ask; no further change needed.
+- [x] Item 4 (QR Group F remainder) — QR Help & Support tickets raised from inside the QR
+      workspace are now tagged: the subject gets a "[QR Ordering]" prefix and the description
+      gets a one-line "Raised from: QR Ordering workspace." note, with a visible on-screen notice
+      so the owner isn't surprised (`SupportTicketsModule.tsx`). Only applies when opened from the
+      QR workspace (`embedded` prop); the main app's own Support tab is untagged, as before.
+- [x] Item 5 (Operations Hub) — added a live "N payment exceptions need review → Operations Hub"
+      card to the Today dashboard's "What needs attention" row, reusing the same
+      `payment-exceptions` endpoint Operations Hub's own panel already calls, so owners who never
+      open Operations Hub still see it (`BranchBusinessDashboard.tsx`, new `OPERATIONS_HUB` entry
+      in `OwnerTaskPage`). Trimmed Operations Hub's own flat 21-task list into five labelled
+      groups (Today & service / Money / Menu & planning / People / History & tools) — same ids,
+      labels and routes, just grouped, and skipped entirely while searching or once a task is
+      pinned (pinned items keep their existing behaviour unchanged) (`OperationsConsole.tsx`).
+- [x] Item 6 (Kitchen tickets) — `KitchenKotModule.tsx` (rendered by both the `LIVE_KDS` and
+      `KITCHEN_KOT` tabs) now has an explicit "Live queue" / "Ticket history" tab switcher. Ticket
+      history lists served/cancelled KOTs with search, printed status, created/finished times and
+      cancellation reason (read from each dish line's own `cancelReason`, since that field exists
+      per-item, not per-ticket — no reprint *count* exists in the data model, so none was invented).
+- [x] Item 11 (Register customer) — swapped the Register-customer form's field order so phone
+      comes before name, matching the audit's "start with phone" ask; name stays required (the
+      narrower visual-order change, not a validation change) (`CustomerModal.tsx`).
+
+Verified live in the running app (Playwright, zero console errors): Kitchen's new Live
+queue/Ticket history tabs, Operations Hub's new grouped task nav, and the Today dashboard
+(exceptions card correctly absent with zero live exceptions in the demo data). `tsc --noEmit`
+clean across all of pos-admin after every edit. Targeted test run (admin flow controls, QR nav/
+menu/unlicensed-settings, routing & layout, enterprise polish, KDS settings drawer, staff
+practice — 57 tests) all pass; the one timeout seen under parallel load
+(`restaurant_admin_enterprise_polish.test.ts`'s filesystem-scanning spacing test) reproduces only
+under full-suite contention and passes cleanly in isolation — the same known load-dependent flake
+documented earlier in this file, not a regression.
+
+Still open from the 16-item list: item 7 (Customer experience tab/heading consolidation), items 8
+(state-rendering consistency), 9 (touch spacing/confirmation consistency), 10 (banner colour
+meaning), 12 (formal audit deliverables), 13 (design-token file), 14 (full responsive matrix), 15
+(unified QR+Kiosk wizard), 16 (Backup & Restore five-way split).

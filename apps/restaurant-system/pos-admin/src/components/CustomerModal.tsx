@@ -185,22 +185,11 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {/* Basic Information */}
+        {/* Owner audit (Register customer form): "Start with phone... where business rules
+            permit" — phone leads since it's the real lookup key; name stays required here
+            (createCustomer's own validation still requires both, so only the visual order
+            changed, not what's mandatory). */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1">
-              <User className="w-3.5 h-3.5 text-jaman-navy" />
-              <span>Customer Full Name *</span>
-            </label>
-            <FormInput
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Ramesh Patel"
-
-            />
-          </div>
-
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1">
               <Phone className="w-3.5 h-3.5 text-jaman-navy" />
@@ -214,6 +203,21 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
               onChange={(e) => setPhone(e.target.value)}
               placeholder="e.g. 9876543210"
               className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3 py-2 text-xs font-bold font-mono focus:outline-none focus:border-brand disabled:opacity-60"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1 flex items-center gap-1">
+              <User className="w-3.5 h-3.5 text-jaman-navy" />
+              <span>Customer Full Name *</span>
+            </label>
+            <FormInput
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Ramesh Patel"
+
             />
           </div>
         </div>

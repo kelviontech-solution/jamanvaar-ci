@@ -874,20 +874,25 @@ export function QrCatalog({ view = 'EDIT' }: { view?: 'EDIT' | 'LIVE' }) {
                                   }[state.state]
                                 : 'Live status not checked'}
                           </span>
-                          <p>
+                          {/* Owner audit (Menu & Availability): this card used to stack up to three
+                              separate status paragraphs (reason, "after publishing" note, "ready in
+                              draft" note) even though only one of them was ever relevant at a time.
+                              One combined sentence replaces all three. */}
+                          <p className={view === 'EDIT' && state && !state.afterPublishVisible ? 'qr-dish-hidden-reason' : undefined}>
                             {view === 'LIVE'
                               ? 'Customers see this published dish.'
-                              : state?.reason || 'Select a branch or refresh live status to check visibility.'}
+                              : (state?.reason || 'Select a branch or refresh live status to check visibility.') +
+                                (state && !state.afterPublishVisible
+                                  ? ` After publishing: ${state.afterPublishReason}`
+                                  : state && !state.live && state.afterPublishVisible
+                                    ? ' Ready in draft — publish to make it visible.'
+                                    : '')}
                           </p>
-                          {view === 'EDIT' && state && !state.afterPublishVisible && (
-                            <p className="qr-dish-hidden-reason">After publishing: {state.afterPublishReason}</p>
-                          )}
                           {view === 'EDIT' && state?.livePrice !== null && state?.livePrice !== undefined && state.livePrice !== Number(i.price) && (
                             <small>
                               Live price: ₹{state.livePrice.toFixed(2)} · Draft price: ₹{Number(i.price).toFixed(2)}
                             </small>
                           )}
-                          {view === 'EDIT' && state && !state.live && state.afterPublishVisible && <p>Ready in draft. Publish to make it visible.</p>}
                           {publication && (view === 'LIVE' || state?.live || (state?.canRestoreBranchPause && state?.reason === 'Switched off for this branch')) && (
                             <button
                               type="button"
