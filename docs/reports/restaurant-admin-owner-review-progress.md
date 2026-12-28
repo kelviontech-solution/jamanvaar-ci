@@ -140,6 +140,24 @@ the whole product at once.
       audit's asks (no preselected consent, secure PIN issuance, duplicate-table-number guard,
       default status) and found already compliant; no changes made.
 
+- [x] 01 Today — "Launch & handover" (onboarding checklist, channel buttons, technical disclosures)
+      rendered above "Today at your restaurant" whenever setup wasn't 100% complete. Swapped the
+      render order in `App.tsx` so the live dashboard always leads, and added a collapsed-by-
+      default "Finish setup · N/M" bar for the not-yet-launched case (mirroring the existing
+      fully-launched collapse) in `LaunchCenter.tsx`, so the full checklist only shows on request.
+- [x] 11 Floor / Tables — deleting a table never checked for an open bill on it. Added a guard that
+      blocks deletion (with an explanatory toast) while an active/unpaid order exists for that
+      table. Also added elapsed-seated-time and order stage to each occupied table's card
+      (`FloorTablesModule.tsx`). Separating live-floor view from an edit-layout mode (the audit's
+      fuller ask) was not attempted — a bigger restructuring than this round's risk budget.
+- [x] 12 Reservations — added Today/Tomorrow quick-jump buttons next to the date picker. "Next 7
+      days" as a range view was not added (would need a different list-filtering model than the
+      single-day view). No customer-message-on-preview issue was found in the current code.
+- [x] New reservation (creation form) — had no validation at all: a past time, a party bigger than
+      the chosen table, and two reservations on the same table at/near the same time could all be
+      saved. Added all three checks with specific error messages (`ReservationModal.tsx`,
+      `reservations` now passed down from `ReservationsModule.tsx`).
+
 ## P0/P1 UI redesigns from this session, already shipped (pre-dates this audit read)
 
 - [x] Printers & Devices — consolidated duplicate LAN address fields, real pairing status,

@@ -883,10 +883,12 @@ export default function PosAdminApp() {
             <ScreenErrorBoundary resetKey={activeTab}>
             {/* TAB 1: DASHBOARD */}
             {activeTab === 'OPERATIONS_HUB' && branchScopeReady && <OperationsConsole branchId={activeAdminBranch}/>}
-            {/* U04: shown above the dashboard in both apps now — Restaurant Admin used to render
-                this below the (empty, pre-launch) dashboard while Kiosk Admin showed it first. */}
-            {activeTab === 'DASHBOARD' && branchScopeReady && activeAdminBranch && activeAdminBranch !== 'all' && <LaunchCenter branchId={activeAdminBranch} onNavigate={setActiveTab}/>}
+            {/* Owner audit (page 01 · Today): a working restaurant with orders waiting had to
+                scroll past onboarding/setup to reach "Today at your restaurant". Live service
+                now leads; LaunchCenter (which collapses to a one-line "Finish setup · N/M" or
+                "launched" bar on its own, see LaunchCenter.tsx) follows it. */}
             {activeTab === 'DASHBOARD' && branchScopeReady && <><BranchBusinessDashboard onTask={task=>void openAttentionTask(task)} branchId={activeAdminBranch ?? 'all'} taskPages={isKioskAdmin ? ['SYNC','MENU'] : undefined} onNavigate={(page,entry) => {if(activeAdminBranch === 'all'){showToast('Choose the branch you want to manage in the Workspace selector.');return;}setDashboardBillingEntry(entry);setActiveTab(page);}}/></>}
+            {activeTab === 'DASHBOARD' && branchScopeReady && activeAdminBranch && activeAdminBranch !== 'all' && <LaunchCenter branchId={activeAdminBranch} onNavigate={setActiveTab}/>}
 
             {/* TAB 2: DIGITAL ORDERING & QR SUITE */}
             {activeTab === 'QR_ORDERING' && <div className="qr-admin-app qr-admin-app--integrated h-full min-h-0 min-w-0"><QrConsole layout="integrated" onBack={() => setActiveTab('DASHBOARD')} onViewPlan={() => setActiveTab('LICENSE')} showToast={showToast} onManageServiceControls={() => { const url = new URL(location.href); url.searchParams.set('opsTask', 'service'); history.replaceState(null, '', url); setActiveTab('OPERATIONS_HUB'); window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'service' })); }} /></div>}

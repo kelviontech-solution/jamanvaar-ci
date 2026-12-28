@@ -136,12 +136,28 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
             <CalendarClock className="w-4 h-4 text-slate-500" />
             <span className="font-bold text-sm text-jaman-navy">Bookings for</span>
           </div>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="bg-white border border-jaman-border rounded-xl px-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand"
-          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayKey)}
+              className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-bold border ${selectedDate === todayKey ? 'bg-brand/[0.09] text-brand ring-1 ring-inset ring-brand/40' : 'bg-white border-jaman-border text-slate-600 hover:bg-jaman-cream'}`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().slice(0, 10))}
+              className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-bold border ${selectedDate === new Date(Date.now() + 86400000).toISOString().slice(0, 10) ? 'bg-brand/[0.09] text-brand ring-1 ring-inset ring-brand/40' : 'bg-white border-jaman-border text-slate-600 hover:bg-jaman-cream'}`}
+            >
+              Tomorrow
+            </button>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="bg-white border border-jaman-border rounded-xl px-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand"
+            />
+          </div>
         </div>
 
         {dayReservations.length === 0 ? (
@@ -224,6 +240,7 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
         onClose={() => setIsModalOpen(false)}
         tables={tables}
         defaultDate={selectedDate}
+        reservations={reservations}
         onSaved={(name) => showToast(`Reservation created for ${name}`)}
       />
     </div>
