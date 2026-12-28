@@ -2,6 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { formatTime } from '@jamanvaar/utils';
 import { ShieldCheck, Search, X } from 'lucide-react';
 
+// Action codes read as raw constants (GST_SETTINGS_CHANGED, MENU_ITEM_UPDATED). Keep the few
+// restaurant-specific abbreviations recognizable and title-case the rest, rather than hardcoding
+// a label for every action the codebase logs under.
+const KEEP_UPPER = new Set(['GST', 'KOT', 'QR', 'CRM', 'POS', 'ID', 'UPI', 'SKU', 'IFSC']);
+function humanizeAction(action: string): string {
+  if (!action) return 'Change';
+  const words = action.split('_').map((w) => (KEEP_UPPER.has(w) ? w : w.toLowerCase()));
+  return words[0].charAt(0).toUpperCase() + words[0].slice(1) + (words.length > 1 ? ' ' + words.slice(1).join(' ') : '');
+}
+
 interface AuditTrailModuleProps {
   auditLogs: any[];
   showToast?: (msg: string) => void;
@@ -199,7 +209,10 @@ export const AuditTrailModule: React.FC<AuditTrailModuleProps> = ({
                         @{log.username}
                       </span>
                     </td>
-                    <td className="p-4 font-mono font-bold text-brand text-xs">{log.action}</td>
+                    <td className="p-4 text-xs">
+                      <span className="font-bold text-jaman-navy block">{humanizeAction(log.action)}</span>
+                      <span className="font-mono text-[10px] text-slate-400 block" title="Technical event code">{log.action}</span>
+                    </td>
                     <td className="p-4">
                       <span className="px-2.5 py-0.5 rounded-full bg-jaman-cream border border-jaman-border text-[11px] font-bold text-slate-600">
                         {log.category}

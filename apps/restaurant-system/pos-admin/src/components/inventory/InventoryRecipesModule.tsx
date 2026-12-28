@@ -138,7 +138,9 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => onOpenRecipeModal(null)}
-            className="min-h-11 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
+            disabled={inventoryItems.length === 0}
+            title={inventoryItems.length === 0 ? 'Add at least one raw ingredient first — a recipe deducts from ingredients, so there is nothing to link yet' : undefined}
+            className="min-h-11 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <Sliders className="w-4 h-4 text-slate-500" />
             <span>Create Recipe Formula</span>
@@ -176,6 +178,23 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         </a>
       )}
 
+      {/* Zero ingredients, zero stock value, zero alerts and zero formulas read as "all clear"
+          rather than "not set up yet" — show one explicit banner instead of 4 zero-value tiles. */}
+      {inventoryItems.length === 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-amber-900">Stock tracking is not set up yet</p>
+            <p className="text-xs text-amber-800 mt-0.5">Add your raw ingredients below, enter opening stock, then link a dish's recipe so a sale automatically deducts from stock.</p>
+          </div>
+          <button
+            onClick={() => onOpenInventoryModal(null)}
+            className="min-h-11 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs shrink-0 cursor-pointer"
+          >
+            Add first ingredient
+          </button>
+        </div>
+      ) : (
+      <>
       {/* 4 Inventory KPI Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
@@ -217,6 +236,8 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
           <span className="text-[11px] text-blue-700 font-bold block">Auto-Deduct on Order Sale</span>
         </div>
       </div>
+      </>
+      )}
 
       {/* Raw Stock Items Section */}
       <div className="bg-white rounded-2xl border border-jaman-border overflow-hidden shadow-2xs space-y-0">

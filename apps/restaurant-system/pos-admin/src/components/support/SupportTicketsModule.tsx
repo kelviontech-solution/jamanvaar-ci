@@ -186,7 +186,8 @@ function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (
   const [category, setCategory] = useState<SupportTicketCategory>('HARDWARE');
   const [priority, setPriority] = useState<SupportTicketPriority>('MEDIUM');
   const [branchId, setBranchId] = useState(activeAdminBranch && activeAdminBranch !== 'all' ? activeAdminBranch : '');
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
+  // Owner audit: let the sender choose what gets shared, rather than opting them in by default.
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [branches, setBranches] = useState<CloudBranch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

@@ -150,6 +150,8 @@ export default function PosAdminApp() {
   const [newCouponUsageLimit, setNewCouponUsageLimit] = useState('');
   const [newCouponType, setNewCouponType] = useState<'FLAT' | 'PERCENTAGE'>('FLAT');
   const [newCouponPhone, setNewCouponPhone] = useState('');
+  // Owner audit: validity had no field at all here and was hardcoded to a 2027 placeholder.
+  const [newCouponValidUntil, setNewCouponValidUntil] = useState(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   // Whether QR Ordering is in this restaurant's plan, as the server says (cached for a week offline).
   const qr = useQrEntitlement();
   const qrKnown = qr.state.status === 'ready';
@@ -556,19 +558,24 @@ export default function PosAdminApp() {
       return;
     }
     const forGuest = forPhone ? CustomerRepository.getByPhone(forPhone) : undefined;
+    const validUntilDate = new Date(`${newCouponValidUntil}T23:59:59`);
+    if (!newCouponValidUntil || Number.isNaN(validUntilDate.getTime()) || validUntilDate.getTime() <= Date.now()) {
+      showToast('Choose a valid-until date in the future.');
+      return;
+    }
 
     const usageLimit = newCouponUsageLimit.trim() ? Number(newCouponUsageLimit) : undefined;
     const off = newCouponType === 'PERCENTAGE' ? `${newCouponValue}% off` : `₹${newCouponValue} off`;
     const cpn: Coupon = {
       id: `cpn-${Date.now()}`,
       code: newCouponCode.toUpperCase(),
-      description: `${off} on orders above ₹${newCouponMin}${forPhone ? ` · only for ${forGuest?.name || forPhone}` : ''}`,
+      description: `${off} on orders above ₹${newCouponMin}${forPhone ? ` · only for ${forGuest?.name || forPhone}` : ''} · valid until ${validUntilDate.toLocaleDateString('en-IN')}`,
       discountType: newCouponType,
       discountValue: Number(newCouponValue),
       minOrderValue: Number(newCouponMin),
       ...(forPhone ? { customerPhone: forPhone } : {}),
       validFrom: new Date().toISOString(),
-      validUntil: '2027-12-31T23:59:59Z',
+      validUntil: validUntilDate.toISOString(),
       usageCount: 0,
       usageLimit,
       isActive: true
@@ -591,6 +598,7 @@ export default function PosAdminApp() {
     setNewCouponUsageLimit('');
     setNewCouponType('FLAT');
     setNewCouponPhone('');
+    setNewCouponValidUntil(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   };
 
   // Synchronized Data Sources
@@ -1531,6 +1539,25 @@ export default function PosAdminApp() {
                   className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
                 />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="coupon-valid-until" className="block text-xs font-bold text-slate-600 mb-1">Valid Until *</label>
+              <input
+                id="coupon-valid-until"
+                type="date"
+                required
+                min={new Date().toISOString().slice(0, 10)}
+                value={newCouponValidUntil}
+                onChange={(e) => setNewCouponValidUntil(e.target.value)}
+                className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
+              />
+            </div>
+
+            <div className="text-xs text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5">
+              {newCouponType === 'PERCENTAGE' ? `${newCouponValue || 0}% off` : `₹${newCouponValue || 0} off`} orders above ₹{newCouponMin || 0}
+              {newCouponUsageLimit.trim() ? `, usable ${newCouponUsageLimit} time${Number(newCouponUsageLimit) === 1 ? '' : 's'} total` : ', unlimited uses'}
+              {newCouponValidUntil ? `, until ${new Date(`${newCouponValidUntil}T00:00:00`).toLocaleDateString('en-IN')}` : ''}.
             </div>
 
             <div>

@@ -112,6 +112,34 @@ the whole product at once.
       (`CustomersCrmModule.tsx`). The existing explanation of how guest profiles arrive from
       billing/POS/Kiosk/Captain was already present and untouched.
 
+- [x] 23 Activity history — raw event codes (`GST_SETTINGS_CHANGED`) were the primary, bold,
+      brand-colored text in the Action column. Added a generic `humanizeAction()` (snake_case →
+      title case, keeping restaurant abbreviations like GST/KOT/QR/UPI/SKU uppercase) as the
+      primary label, with the raw code demoted to small gray text underneath instead of hidden in
+      a drawer (`AuditTrailModule.tsx`). The field-level diff/comma-separated `details` strings
+      logged elsewhere were not rewritten — too broad for this round.
+- [x] 13 Inventory & Recipes — zero ingredients/stock value/alerts/formulas read as "all clear" via
+      4 KPI tiles. Replaced the tiles with a "Stock tracking is not set up yet" banner + "Add first
+      ingredient" action when there are no ingredients, and disabled "Create Recipe Formula" with
+      an explanatory title until at least one ingredient exists (`InventoryRecipesModule.tsx`). The
+      ingredient table's own existing empty state ("No Raw Ingredients Recorded") was already
+      adequate and untouched.
+
+- [x] Support ticket (creation form) — the "share device diagnostics" checkbox was pre-checked,
+      opting the owner in by default instead of letting them choose. Defaulted it to unchecked
+      (`SupportTicketsModule.tsx`). The field-naming and no-credentials disclosure text were
+      already adequate and untouched.
+- [x] Create promotional coupon (creation form) — "Valid Until" had no field at all; every coupon
+      was silently hardcoded to expire 2027-12-31, and channel scope/stacking weren't visible or
+      askable. Added a real, required, future-only "Valid Until" date field with validation, and a
+      plain-language preview line ("10% off orders above ₹200, unlimited uses, until ...")
+      (`App.tsx`, `handleCreateCoupon`). Channel scope and stacking are not in the `Coupon` type at
+      all yet — deferred, since adding them would also mean touching every checkout path that
+      applies a coupon (POS/Kiosk/QR), which is riskier than this round's scope.
+- [x] Register customer / Add employee / New dining table (creation forms) — checked against the
+      audit's asks (no preselected consent, secure PIN issuance, duplicate-table-number guard,
+      default status) and found already compliant; no changes made.
+
 ## P0/P1 UI redesigns from this session, already shipped (pre-dates this audit read)
 
 - [x] Printers & Devices — consolidated duplicate LAN address fields, real pairing status,
