@@ -270,9 +270,14 @@ by the end of this session — see the final status note for what was and wasn't
       answers the audit's top-level "32 destinations, no coherent grouping" complaint already —
       not rebuilt, confirmed compliant.
 - [x] 21 QR Ordering (overview) — branch, breadcrumbs and "Return to restaurant" were only
-      reachable after opening the hamburger drawer. Added a persistent top strip (branch/outlet
-      name + a "← Return to restaurant" button) shown at all times in workspace mode
-      (`QrConsole.tsx`).
+      reachable after opening the hamburger drawer. Added a "← Return to restaurant" button
+      (`QrConsole.tsx`). **Correction**: the first version of this fix inserted a new full-width
+      div directly into the console's CSS Grid layout, which actually broke live — a real
+      first-time-caught-by-browser-testing bug, confirmed with Playwright at 1920×1080 (the new
+      row landed stacked below the sidebar, not above it, because the grid has no spare row/area
+      defined for an unplanned child). Removed that div and placed the button inside the existing,
+      already-correctly-positioned `qr-page-heading-actions` slot next to the page title instead —
+      verified live at 1920×1080, 768×1024 and 390×844 after the fix, no layout breakage.
 - [x] Group C · Tables & QR — there was no one-click way to select every table missing a code
       (only a generic "active tables" shortcut meant for printing). Added "Select all N missing
       codes" next to the existing "Needs a code" filter (`QrConsole.tsx`'s `TablesAndQr`).

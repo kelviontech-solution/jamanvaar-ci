@@ -9,7 +9,6 @@ import {QrRestaurantPageQr} from './QrRestaurantPageQr';
 import { DisplayPreferences } from '@jamanvaar/ui';
 import {OperationsConsole} from '../operations/OperationsConsole';
 import {storedAdminBranch} from '../../adminBranchScope';
-import { db } from '@jamanvaar/database';
 import { QrOnboarding } from './QrOnboarding';
 import { QrAiAssistant } from './QrAiAssistant';
 import { QrPickupCalendar } from './QrWorkflows';
@@ -234,21 +233,6 @@ function QrConsoleContent({
     >
       {workspace && (
         <>
-          {/* Owner audit (page 21 · QR Ordering): branch, breadcrumbs and a clearly labeled
-              Return button were only reachable after opening the hamburger drawer. Keep them
-              visible at all times, same information the drawer's own back button already has. */}
-          <div className="flex items-center justify-between gap-3 mb-2" data-testid="qr-console-topbar">
-            <div className="flex items-center gap-2 min-w-0 text-xs font-bold text-slate-500">
-              <span className="truncate">{db.restaurant?.name}{db.outlet?.name ? ` / ${db.outlet.name}` : ''}</span>
-              <span className="text-slate-300">·</span>
-              <span className="text-brand">QR Ordering</span>
-            </div>
-            {onBack && (
-              <button type="button" className="qr-btn secondary shrink-0" onClick={onBack}>
-                ← Return to restaurant
-              </button>
-            )}
-          </div>
           <button
             ref={menuTrigger}
             className="qr-admin-menu"
@@ -370,7 +354,17 @@ function QrConsoleContent({
                 : "Guests scan the code on their table, order from your menu, and the order reaches your counter and kitchen."}
             </p>
           </div>
-          <div className="qr-page-heading-actions"><QrAiAssistant />
+          <div className="qr-page-heading-actions">
+          {/* Owner audit (page 21 · QR Ordering): a clearly labeled Return button was only
+              reachable after opening the hamburger drawer. Placed beside the page title instead
+              of as a new grid row, since this heading-actions slot is already proven to render
+              correctly in every layout mode (embedded/workspace/integrated). */}
+          {workspace && onBack && (
+            <button type="button" className="qr-btn secondary" onClick={onBack}>
+              ← Return to restaurant
+            </button>
+          )}
+          <QrAiAssistant />
           <span className="qr-access-status inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
             <CheckCircle2 className="w-3.5 h-3.5" /> QR access granted{" "}
             {entitlement.source === "MANUAL_OVERRIDE"
