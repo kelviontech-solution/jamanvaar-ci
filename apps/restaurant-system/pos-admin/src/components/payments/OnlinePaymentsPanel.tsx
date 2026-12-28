@@ -282,8 +282,14 @@ export function OnlinePaymentsPanel() {
         </div>
       )}
 
+      {/* Owner audit (shared defect #3): loading and empty used to be the same plain grey
+          sentence, distinguishable only by reading the exact words -- a brief loading flicker
+          could read as "confirmed empty". The loading row now carries its own spinner. */}
       {rows === null && !error ? (
-        <p className="text-xs text-[#64748B]">Loading…</p>
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#64748B]">
+          <span className="w-3 h-3 rounded-full border-2 border-[#EBE6DD] border-t-[#E66817] animate-spin" aria-hidden="true" />
+          Loading…
+        </p>
       ) : rows === null ? null : rows.length === 0 ? (
         <p className="text-xs text-[#64748B]">No online payments yet.</p>
       ) : (

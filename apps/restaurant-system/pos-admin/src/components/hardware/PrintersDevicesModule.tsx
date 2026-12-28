@@ -164,18 +164,21 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
                 </span>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3">
+              {/* Owner audit (shared defect #4): these three row actions used to be plain inline
+                  text links/an under-height button with no 44px touch target, unlike the same
+                  edit/delete pattern elsewhere (e.g. StaffRolesModule.tsx's min-w-11 min-h-11
+                  buttons). Sized to match that standard without changing what each action does. */}
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1">
                   <button
                     onClick={() => onOpenPrinterModal(prn)}
-                    className="text-brand font-bold hover:underline cursor-pointer"
+                    className="min-h-11 px-3 text-brand font-bold hover:bg-brand/[0.07] rounded-lg cursor-pointer"
                   >
                     Edit Config
                   </button>
-                  <span className="text-slate-300">|</span>
                   <button
                     onClick={() => handleDeletePrinter(prn)}
-                    className="text-rose-600 font-bold hover:underline cursor-pointer"
+                    className="min-h-11 px-3 text-rose-600 font-bold hover:bg-rose-50 rounded-lg cursor-pointer"
                   >
                     Delete
                   </button>
@@ -189,7 +192,7 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
                     const res = await PrinterService.printTestSlip(prn.id);
                     showToast(res.success ? res.message : `Test print failed: ${res.message}`);
                   }}
-                  className="px-3 py-1.5 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-xl transition-colors cursor-pointer"
+                  className="min-h-11 px-3 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Run Test Print
                 </button>
