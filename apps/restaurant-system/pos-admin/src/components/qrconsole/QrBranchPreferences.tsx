@@ -191,7 +191,7 @@ export function QrBranchPreferences({
         </>
       )}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           {error}
         </p>
       )}

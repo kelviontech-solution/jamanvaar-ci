@@ -1199,7 +1199,7 @@ export function QrBrandStudio() {
               Optional advanced branding
             </legend>
             {capabilityCheckFailed ? (
-              <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
                 Couldn't check your license for this feature.{" "}
                 <button type="button" className="font-bold underline" onClick={() => void loadCapability()}>
                   Retry

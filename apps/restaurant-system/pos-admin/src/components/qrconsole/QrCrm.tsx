@@ -192,7 +192,7 @@ export function QrCrm() {
         {config && <QrLoyaltySetup config={config} canManage={config.canManageProgram} onProgram={() => setProgram({...config.program})} onReward={() => editReward()} onChannel={() => {void requestQrLeave().then(ok => {if(ok)window.location.assign(config.phoneVerificationReady ? '?tab=ADVANCED&feature=Settings' : '?tab=SUPPORT');});}} />}
       </section>
       {error && (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800">
           {error}
         </p>
       )}

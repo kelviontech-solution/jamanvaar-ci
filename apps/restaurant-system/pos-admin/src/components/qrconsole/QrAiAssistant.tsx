@@ -46,7 +46,10 @@ export function QrAiAssistant() {
           <div className="flex flex-wrap gap-2">{(['SALES','ORDERS','SETUP'] as const).map((kind,i) => access.questions.some(q=>q.intent===['TODAY_SALES','TODAY_ORDERS','END_OF_DAY'][i]) && <button key={kind} type="button" className="qr-btn secondary" disabled={busy || access.limitReached} onClick={() => void ask(kind)}>{['QR sales today','QR orders today','QR setup snapshot'][i]}</button>)}</div>
           {access.limitReached && <p role="status">Daily query limit reached.</p>}
           {busy && <p role="status">Checking current QR records…</p>}
-          {error && <p role="alert" className="text-red-700">{error}</p>}
+          {/* Owner audit (shared defect #6): "red" is a different Tailwind colour family from
+              the "rose" this app's other error banners use -- same job (error), should be one
+              colour family, not two that merely look similar. */}
+          {error && <p role="alert" className="text-rose-700">{error}</p>}
           {result && <section aria-live="polite" className="rounded-xl border p-4"><h3>{result.title}</h3><p>{result.text}</p></section>}
         </>}
       </div>

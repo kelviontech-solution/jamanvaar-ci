@@ -315,7 +315,7 @@ export function QrCapabilities({
       {(error || reportError) && (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
         >
           {error || reportError}
         </p>
@@ -972,7 +972,7 @@ export function QrCapabilities({
               {ledger.netCollectedPaise > 0 &&
                 orders.find((o) => o.id === selected)?.paymentMethod ===
                   "CASH_AT_COUNTER" && (
-                  <fieldset className="my-4 rounded-xl border border-red-100 p-4">
+                  <fieldset className="my-4 rounded-xl border border-rose-100 p-4">
                     <legend className="text-sm font-bold">
                       Record cash returned to the customer
                     </legend>

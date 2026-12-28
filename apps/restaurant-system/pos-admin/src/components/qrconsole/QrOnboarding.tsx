@@ -193,7 +193,7 @@ export function QrOnboarding({onNavigate,enabledApps,kioskCount}:{onNavigate?:(p
   return (
     <div className="space-y-5">
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-4">
+        <p role="alert" className="rounded-xl bg-rose-50 p-4">
           {error}
         </p>
       )}
