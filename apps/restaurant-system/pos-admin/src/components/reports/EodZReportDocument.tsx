@@ -729,7 +729,7 @@ export const EodZReportDocument: React.FC<EodZReportDocumentProps> = ({
                   disabled={isLocked}
                   placeholder="Enter shift notes, discrepancies, or maintenance remarks..."
                   rows={2}
-                  className="w-full bg-jaman-cream border border-slate-300 rounded-xl p-2 text-xs font-semibold focus:outline-none"
+                  className="w-full bg-jaman-cream border border-slate-300 rounded-xl p-2 text-xs font-semibold focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
               {managerNotes.trim() && (
