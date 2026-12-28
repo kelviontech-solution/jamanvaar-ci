@@ -23,6 +23,8 @@ function currentPreset(): Preset {
 }
 export function initializeDisplayPreferences(scope?: DisplayButtonScope) {
   if (typeof document === 'undefined') return;
+  // Activate the deferred stylesheet from the bundled entry, without inline event handlers.
+  document.querySelectorAll<HTMLLinkElement>('link[data-jv-fonts]').forEach(link => { link.media = 'all'; });
   if (scope) configureDisplayButtonScope(scope);
   document.documentElement.dataset.jvDisplay = read();
   if (document.getElementById('jv-display-style')) return;

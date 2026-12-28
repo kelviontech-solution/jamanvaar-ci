@@ -150,8 +150,8 @@ export class PlatformUsersService {
         expiresAt: activationTokenExpiresAt
       });
       emailSent = await this.email.send(created.email, subject, html);
-    } catch (err) {
-      this.logger.error(`Team invite email failed to send to ${created.email}`, err instanceof Error ? err.stack : err);
+    } catch {
+      this.logger.error('Platform invitation could not be delivered.');
     }
 
     // Returned once, out-of-band from the audited detail payload above — the
@@ -210,8 +210,8 @@ export class PlatformUsersService {
         expiresAt: activationTokenExpiresAt
       });
       emailSent = await this.email.send(updated.email, subject, html);
-    } catch (err) {
-      this.logger.error(`Team invite resend failed to send to ${updated.email}`, err instanceof Error ? err.stack : err);
+    } catch {
+      this.logger.error('Platform invitation could not be delivered.');
     }
 
     return { user: updated, activationToken, activationUrl, activationTokenExpiresAt, emailSent };
@@ -245,10 +245,20 @@ export class PlatformUsersService {
       await this.assertAnotherActiveOwner(id);
     }
 
-    const updated = await this.prisma.platformUser.update({
-      where: { id },
-      data: { role: dto.role },
-      select: PLATFORM_USER_SELECT
+    const updated = await this.prisma.$transaction(async tx => {
+      const member = await tx.platformUser.update({
+        where: { id },
+        data: { role: dto.role },
+        select: PLATFORM_USER_SELECT
+      });
+      if (existing.role !== dto.role) {
+        const now = new Date();
+        await tx.platformRefreshToken.updateMany({
+          where: { platformUserId: id, terminatedAt: null },
+          data: { revokedAt: now, terminatedAt: now }
+        });
+      }
+      return member;
     });
 
     await this.audit.log({
@@ -259,6 +269,7 @@ export class PlatformUsersService {
       details: { targetUserId: id, previousRole: existing.role, newRole: dto.role }
     });
 
+    if (existing.role !== dto.role) void this.email.notifyPlatformChange(updated.email, 'role');
     return updated;
   }
 
@@ -304,6 +315,7 @@ export class PlatformUsersService {
       details: { targetUserId: id, previousStatus: existing.status }
     });
 
+    if (existing.status !== status) void this.email.notifyPlatformChange(updated.email, status === 'ACTIVE' ? 'enabled' : 'disabled');
     return updated;
   }
 

@@ -37,3 +37,5 @@ export * from './terminal_owner_auth';
 export * from './automatic_backup';
 export * from './terminal_backup';
 export * from './hourly_recovery';
+
+export * from './kiosk_vault';

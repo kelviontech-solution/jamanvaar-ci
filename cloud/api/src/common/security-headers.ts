@@ -1,3 +1,4 @@
+import type { Request, Response, NextFunction } from 'express';
 import { INestApplication } from '@nestjs/common';
 import helmet from 'helmet';
 
@@ -14,6 +15,11 @@ import helmet from 'helmet';
  * tightened to match for defense in depth: this API has no legitimate reason to ever be framed.
  */
 export function applySecurityHeaders(app: INestApplication): void {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },

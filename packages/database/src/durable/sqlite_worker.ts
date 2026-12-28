@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { transactionCipher } from './transaction_cipher';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SqlKvEngine, type StoreOp, type DurableCommand, type DurableRecoverySnapshot } from './sql_kv_engine';
 import { WasmDriver, type WasmDb } from './wasm_driver';
@@ -24,9 +25,16 @@ async function open(name: string): Promise<Record<string, string>> {
   const sqlite3 = await init({ print: () => undefined, printErr: () => undefined });
   const pool = await sqlite3.installOpfsSAHPoolVfs({ name: `jv-${name}`, directory: `.jv-${name}` });
   const db = new pool.OpfsSAHPoolDb(`/${name}.sqlite3`) as unknown as WasmDb;
-  engine = new SqlKvEngine(new WasmDriver(db));
-  engine.init();
-  return engine.loadAll();
+  try {
+    const cipher = await transactionCipher(name);
+    engine = new SqlKvEngine(new WasmDriver(db), cipher);
+    engine.init();
+    return engine.loadAll();
+  } catch {
+    db.close();
+    engine = null;
+    throw new Error('PROTECTED_STORAGE_UNAVAILABLE');
+  }
 }
 
 self.onmessage = async (e: MessageEvent<Request>) => {

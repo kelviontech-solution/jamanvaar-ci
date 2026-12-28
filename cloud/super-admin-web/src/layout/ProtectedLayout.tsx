@@ -185,6 +185,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/reports', label: 'Reports & Analytics', icon: BarChart3 },
       { to: '/margins', label: 'Margin & Cost', icon: TrendingUp },
+      { to: '/security', label: 'Security Center', icon: ShieldCheck },
       { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
       { to: '/offline-policy', label: 'Emergency Offline Policy', icon: ShieldAlert },
       { to: '/team', label: 'Platform Team', icon: ShieldCheck },

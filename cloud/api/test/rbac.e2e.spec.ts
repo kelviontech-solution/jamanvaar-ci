@@ -149,7 +149,10 @@ describe('Platform RBAC (BUG-082/083/084)', () => {
     const removeLast = await as('SECOND', 'patch', `/api/v1/platform-users/${userIds.PLATFORM_OWNER}/role`).send({ role: 'SUPER_ADMIN' });
     expect(removeLast.status).toBe(200); // two active owners: allowed
     const removeSecondLast = await as('PLATFORM_OWNER', 'patch', `/api/v1/platform-users/${second.id}/role`).send({ role: 'SUPER_ADMIN' });
-    expect([403, 401]).toContain(removeSecondLast.status); // the demoted user is no longer an owner, and the last owner is protected
+    expect(removeSecondLast.status).toBe(401); // Role changes invalidate the previous login.
+    // Return this fixture to its initial role and make a fresh login for the next test.
+    await prisma.platformUser.update({ where: { id: userIds.PLATFORM_OWNER }, data: { role: 'PLATFORM_OWNER' } });
+    tokens.PLATFORM_OWNER = (await platformLogin(app, emails.PLATFORM_OWNER, password)).body.accessToken;
     await prisma.platformUser.deleteMany({ where: { id: second.id } });
   });
 

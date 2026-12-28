@@ -7,7 +7,7 @@ import { CATEGORY_ICON_OPTIONS, categoryVisual, isMenuPlaceholder, menuDishImage
 
 describe('complete template photo delivery', () => {
   it('provides a real image for every dish, category and combo in every bundled template', () => {
-    expect(PREBUILT_MENU_TEMPLATES).toHaveLength(30);
+    expect(PREBUILT_MENU_TEMPLATES).toHaveLength(31);
     let dishes = 0, categories = 0, combos = 0;
     for (const template of PREBUILT_MENU_TEMPLATES) {
       for (const category of template.categories) {
@@ -28,7 +28,7 @@ describe('complete template photo delivery', () => {
         expect(fs.existsSync(path.join('packages', combo.imageUrl!.replace('/assets/', 'assets/')))).toBe(true);
       }
     }
-    expect({ dishes, categories, combos }).toEqual({ dishes: 652, categories: 199, combos: 27 });
+    expect({ dishes, categories, combos }).toEqual({ dishes: 818, categories: 219, combos: 27 });
   }, 20_000); // Hundreds of real file checks; not an application response-time assertion.
   it('uses template identity for category covers and preserves restaurant category uploads', () => {
     expect(TEMPLATE_CATEGORY_PHOTOS).toHaveLength(199);
@@ -46,13 +46,18 @@ describe('complete template photo delivery', () => {
     expect(manifest.photos).toHaveLength(679);
     expect(new Set(manifest.photos.map((photo: { sha256: string }) => photo.sha256)).size).toBe(679);
     expect(TEMPLATE_DISH_PHOTOS).toHaveLength(480);
-    for (const photo of manifest.photos) {
-      const data = fs.readFileSync(`packages/assets/menu/template-photos-v1/${photo.file}`);
-      expect(crypto.createHash('sha256').update(data).digest('hex')).toBe(photo.sha256);
-      expect(data.subarray(8, 12).toString()).toBe('WEBP');
-      for (const app of ['apps/kiosk-system/kiosk-user', 'apps/restaurant-system/pos', 'apps/restaurant-system/pos-admin', 'apps/restaurant-system/captain', 'apps/restaurant-system/kds', 'cloud/super-admin-web']) {
-        const delivered = fs.readFileSync(`${app}/public/assets/menu/template-photos-v1/${photo.file}`);
-        expect(crypto.createHash('sha256').update(delivered).digest('hex')).toBe(photo.sha256);
+    const shivshakti = JSON.parse(fs.readFileSync('packages/assets/menu/shivshakti/manifest.json', 'utf8'));
+    expect(shivshakti.photos).toHaveLength(186);
+    expect(new Set(shivshakti.photos.map((photo: { sha256: string }) => photo.sha256)).size).toBe(186);
+    for (const [library, catalog] of [['template-photos-v1', manifest], ['shivshakti', shivshakti]] as const) {
+      for (const photo of catalog.photos) {
+        const data = fs.readFileSync(`packages/assets/menu/${library}/${photo.file}`);
+        expect(crypto.createHash('sha256').update(data).digest('hex')).toBe(photo.sha256);
+        expect(data.subarray(8, 12).toString()).toBe('WEBP');
+        for (const app of ['apps/kiosk-system/kiosk-user', 'apps/restaurant-system/pos', 'apps/restaurant-system/pos-admin', 'apps/restaurant-system/captain', 'apps/restaurant-system/kds', 'cloud/super-admin-web']) {
+          const delivered = fs.readFileSync(`${app}/public/assets/menu/${library}/${photo.file}`);
+          expect(crypto.createHash('sha256').update(delivered).digest('hex')).toBe(photo.sha256);
+        }
       }
     }
   }, 60_000); // Hash every byte in all six deliveries, including slow Windows/OneDrive I/O.
@@ -64,14 +69,15 @@ describe('complete template photo delivery', () => {
         categories.push(category.imageUrl!);
         expect(category.imageUrl).toMatch(/\/category-[a-f0-9]+\.webp$/);
         for (const item of category.items) {
-          if (dishPhotos.has(item.name)) expect(item.imageUrl).toBe(dishPhotos.get(item.name));
-          dishPhotos.set(item.name, item.imageUrl!);
+          const key = template.id === 'tpl-shivshakti' ? item.sku : item.name;
+          if (dishPhotos.has(key)) expect(item.imageUrl).toBe(dishPhotos.get(key));
+          dishPhotos.set(key, item.imageUrl!);
         }
       }
       for (const combo of template.combos || []) combos.push(combo.imageUrl!);
     }
-    expect(dishPhotos.size).toBe(453);
-    expect(new Set([...dishPhotos.values(), ...categories, ...combos]).size).toBe(679);
+    expect(dishPhotos.size).toBe(619);
+    expect(new Set([...dishPhotos.values(), ...categories, ...combos]).size).toBe(865);
     expect(new Set(FOOD_IMAGE_LIBRARY.map(photo => photo.url)).size).toBe(FOOD_IMAGE_LIBRARY.length);
     expect(FOOD_IMAGE_LIBRARY.every(photo => !photo.url.endsWith('.svg'))).toBe(true);
   });

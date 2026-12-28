@@ -2,7 +2,7 @@ import { Body, ConflictException, Controller, ForbiddenException, Get, Param, Po
 import { Response } from 'express';
 import { PlatformUser } from '@prisma/client';
 import { BackupsService } from './backups.service';
-import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
+import { PlatformAuthGuard, RecentPlatformLogin } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
 import { permissionsForRole } from '../../common/rbac/access';
 
@@ -200,6 +200,7 @@ export class PlatformBackupsFleetController {
   }
 
   @Post('restore-jobs/:jobId/confirm')
+  @RecentPlatformLogin()
   confirmRestore(
     @Param('jobId') jobId: string,
     @Body('confirmed') confirmed: boolean,

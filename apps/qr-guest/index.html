@@ -16,7 +16,8 @@
       window.addEventListener('error', function (event) {
         if (event.target && event.target.tagName === 'SCRIPT' && event.target.id === 'qr-app-entry') {
           var root = document.getElementById('root');
-          if (root) root.innerHTML = '<main style="padding:24px;font-family:system-ui"><h1>Ordering could not load</h1><p>Please check your connection and try again, or ask a team member.</p><button onclick="location.reload()" style="padding:14px">Try again</button></main>';
+          if (root) root.innerHTML = '<main style="padding:24px;font-family:system-ui"><h1>Ordering could not load</h1><p>Please check your connection and try again, or ask a team member.</p><button id="retry-load" style="padding:14px">Try again</button></main>';
+          document.getElementById('retry-load')?.addEventListener('click', function () { location.reload(); });
         }
       }, true);
     </script>

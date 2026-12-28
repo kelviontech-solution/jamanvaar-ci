@@ -1,3 +1,4 @@
+import { decodeAttachment } from './attachment-content';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ActivationKeysService } from '../activation-keys/activation-keys.service';
 import { permissionsForRole, PlatformRoleName, ROLE_ACCESS } from '../../common/rbac/access';
@@ -5,7 +6,7 @@ import { Prisma, PlatformUser, TicketPriority, TicketStatus } from '@prisma/clie
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PlatformNotificationsService } from '../platform-notifications/platform-notifications.service';
-import { AttachmentDto, BulkAssignDto, CreateTicketDto, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MergeTicketDto, UpdateTicketDto } from './dto/ticket.dto';
+import { AttachmentDto, BulkAssignDto, CreateTicketDto, MAX_ATTACHMENTS_PER_TICKET, MergeTicketDto, UpdateTicketDto } from './dto/ticket.dto';
 
 export const SLA_HOURS: Record<TicketPriority, number> = {
   URGENT: 4,
@@ -491,11 +492,7 @@ export class SupportTicketsService {
 
   /** Shared by the platform team and restaurants; callers have already checked the caller may see this ticket. */
   async saveAttachment(ticketId: string, dto: AttachmentDto, by: TicketActor) {
-    const data = Buffer.from(dto.dataBase64, 'base64');
-    if (data.length === 0) throw new BadRequestException('The file is empty.');
-    if (data.length > MAX_ATTACHMENT_BYTES) {
-      throw new BadRequestException(`Files can be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`);
-    }
+    const data = decodeAttachment(dto);
     const count = await this.prisma.runAsPlatform((tx) => tx.ticketAttachment.count({ where: { ticketId } }));
     if (count >= MAX_ATTACHMENTS_PER_TICKET) {
       throw new BadRequestException(`A ticket can have at most ${MAX_ATTACHMENTS_PER_TICKET} attachments.`);

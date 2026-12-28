@@ -150,6 +150,10 @@ function isObviousPattern(pin: string): boolean {
   return ascending || descending; // 0123..6789, 9876..3210
 }
 
+export function weakStaffPin(pin: string): boolean {
+  return isObviousPattern(pin) || pin === '1212' || pin === '0001';
+}
+
 /**
  * A random 4-digit PIN whose fingerprint doesn't collide with `existingFingerprints`. Never
  * returns an all-same-digit or 4-in-a-row sequential PIN, or one of a short list of other
@@ -158,8 +162,7 @@ function isObviousPattern(pin: string): boolean {
  */
 export function generateUniquePin(restaurantId: string, existingFingerprints: Iterable<string>): string {
   const taken = new Set(existingFingerprints);
-  const extraWeak = new Set(['1212', '0001']); // not caught by isObviousPattern but still common guesses
-  const weak = (pin: string) => isObviousPattern(pin) || extraWeak.has(pin);
+  const weak = weakStaffPin;
   // Most restaurants occupy only a tiny fraction of the PIN space. Sampling
   // directly avoids 10,000 random draws and a full sort for every staff member.
   // Keep the exhaustive fallback for nearly-full spaces and unlucky draws.

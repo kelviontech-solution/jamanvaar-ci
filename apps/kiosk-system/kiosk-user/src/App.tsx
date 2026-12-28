@@ -1530,7 +1530,7 @@ export default function KioskUserApp() {
 
       // Remember this payment on the terminal until its token/KOT are confirmed, so a crash or reload
       // between "customer paid" and "token printed" is recovered on the next start.
-      savePendingPayment({ paymentId: result.paymentId, localOrderId: order.id, startedAt: Date.now() });
+      await savePendingPayment({ paymentId: result.paymentId, localOrderId: order.id, startedAt: Date.now() });
       await showPaymentQr(result.paymentId);
     } catch (err) {
       // A 403 here means this restaurant's Razorpay connection isn't ACTIVE

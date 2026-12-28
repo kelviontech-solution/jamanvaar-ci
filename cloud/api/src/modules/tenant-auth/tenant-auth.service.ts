@@ -431,6 +431,7 @@ export class TenantAuthService {
         details: { email: matchedUser.email, deviceId: activeDevice.id }
       });
 
+      if (isAdminConsoleDevice || opts.adminOnly) void this.email.notifySignIn(matchedUser.email, 'Restaurant Admin');
       return {
         status: 'LOGIN_SUCCESS',
         requiresActivation: false,
@@ -484,6 +485,7 @@ export class TenantAuthService {
       details: { email: matchedUser.email, isDirectApi: true }
     });
 
+    if (['OWNER', 'MANAGER', 'ACCOUNTANT'].includes(matchedUser.role)) void this.email.notifySignIn(matchedUser.email, 'Restaurant Admin');
     return {
       status: 'LOGIN_SUCCESS',
       requiresActivation: false,

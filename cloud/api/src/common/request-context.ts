@@ -15,3 +15,9 @@ export function redactUrl(url: string): string {
     .replace(/([?&]token=)[^&#]*/, '$1:token')
     .replace(/(\/api\/v1\/qr-guest\/orders\/)[^/?#]+/, '$1:orderRef');
 }
+
+/** Only pass Express's registered route template. Never fall back to a client URL. */
+export function requestLogPath(template: unknown): string {
+  return typeof template === 'string' && template.startsWith('/') && !/[\r\n]/.test(template)
+    ? template.split(/[?#]/)[0] : '[unmatched]';
+}

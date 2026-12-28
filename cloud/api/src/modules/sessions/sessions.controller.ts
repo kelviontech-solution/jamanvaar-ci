@@ -1,6 +1,6 @@
-import { Controller, Delete, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
 import { PlatformUser } from '@prisma/client';
-import { PlatformAuthGuard } from '../../common/guards/platform-auth.guard';
+import { PlatformAuthGuard, RecentPlatformLogin } from '../../common/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../../common/decorators/current-platform-user.decorator';
 import { CurrentPlatformSession } from '../../common/decorators/current-platform-session.decorator';
 import { describeDevice } from '../../common/security/user-agent';
@@ -38,6 +38,48 @@ export class SessionsController {
       location: r.location,
       current: r.sessionId === currentSessionId
     }));
+  }
+
+  private teamScope(actor: PlatformUser) {
+    if (actor.role !== 'PLATFORM_OWNER') throw new ForbiddenException('Platform Owner access required');
+    return {
+      platformUserId: { not: actor.id },
+      platformUser: { role: { not: 'PLATFORM_OWNER' as const } },
+      revokedAt: null, terminatedAt: null, expiresAt: { gt: new Date() }
+    };
+  }
+
+  @Get('team')
+  async team(@CurrentPlatformUser() actor: PlatformUser) {
+    const rows = await this.prisma.platformRefreshToken.findMany({
+      where: this.teamScope(actor),
+      select: {
+        sessionId: true, userAgent: true, lastUsedAt: true,
+        platformUser: { select: { fullName: true, role: true } }
+      },
+      orderBy: { lastUsedAt: 'desc' }
+    });
+    return rows.map(r => ({
+      id: r.sessionId, name: r.platformUser.fullName, role: r.platformUser.role,
+      device: describeDevice(r.userAgent), lastActiveAt: r.lastUsedAt
+    }));
+  }
+
+  @Delete('team/:id')
+  @RecentPlatformLogin()
+  async revokeTeam(@Param('id') id: string, @CurrentPlatformUser() actor: PlatformUser) {
+    const session = await this.prisma.platformRefreshToken.findFirst({
+      where: { ...this.teamScope(actor), sessionId: id },
+      select: { platformUserId: true, userAgent: true }
+    });
+    if (!session) throw new NotFoundException('Active team session not found');
+    await this.auth.terminateSessions({ sessionId: id, platformUserId: session.platformUserId });
+    await this.audit.log({
+      actorType: 'PLATFORM', actorId: actor.id, category: 'AUTH',
+      action: 'PLATFORM_TEAM_SESSION_REVOKED',
+      details: { targetUserId: session.platformUserId, device: describeDevice(session.userAgent) }
+    });
+    return { success: true };
   }
 
   @Post('revoke-others')

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 // Ship the same description-matched photos with every independently built frontend.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let count = 0;
-for (const library of ['description-matched-v1', 'template-photos-v1']) {
+for (const library of ['description-matched-v1', 'template-photos-v1', 'shivshakti']) {
 const source = path.join(root, 'packages/assets/menu', library);
 if (!fs.existsSync(path.join(source, 'manifest.json'))) {
   if (library === 'template-photos-v1' && JSON.parse(fs.readFileSync(path.join(root, 'packages/utils/src/template_photo_catalog.json'), 'utf8')).length === 0) continue;

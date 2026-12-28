@@ -1,3 +1,4 @@
+import { persistProof, restoreProof } from './staff_vault';
 /**
  * Proof of WHO is at this terminal. After a staff member signs in with their PIN, the server hands back a signed session (and, for a
  * manager override, a short approval). The terminal keeps them here and stamps them onto the orders it syncs, so the server can read
@@ -14,32 +15,33 @@ interface Held {
 
 type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
 
-/**
- * Kept with the terminal's other sign-in state, so it survives closing and reopening the app. It used to live in sessionStorage,
- * which a closed app loses: the staff member was still signed in on screen (SessionPersistence, 2-hour idle rule), but the server
- * had no proof of who they were, and a manager's cancel, refund, big discount or credit then failed to sync (STAFF_UNVERIFIED).
- * Logging out, the 2-hour idle lock and a failed sign-in all clear it.
- */
-function load(): Held {
-  try {
-    const raw = globalThis.localStorage?.getItem(KEY) ?? globalThis.sessionStorage?.getItem(KEY); // sessionStorage: held before this change
-    return JSON.parse(raw ?? '{}') as Held;
-  } catch {
-    return {};
+let held: Held = {};
+let scope = '';
+let terminal: 'pos' | 'captain' | undefined;
+const vaultScope = (app: string, restaurantId: string | null) =>
+  restaurantId ? 'jamanvaar:proof:' + app + ':' + restaurantId : '';
+
+function invalidateOtherTab(event: StorageEvent) {
+  if (event.key === null || (scope && event.key === scope)) {
+    epoch++;
+    held = {};
   }
 }
+let epoch = 0;
 
-function save(h: Held): void {
-  try {
-    if (globalThis.localStorage) {
-      globalThis.localStorage.setItem(KEY, JSON.stringify(h));
-      globalThis.sessionStorage?.removeItem(KEY);
-    } else {
-      globalThis.sessionStorage?.setItem(KEY, JSON.stringify(h)); // no durable storage here: this session only
-    }
-  } catch {
-    /* storage unavailable: the proof lives only until reload */
-  }
+function load(): Held {
+  if (held.approval && !alive(held.approval.expiresAt)) held.approval = undefined;
+  if (held.session && !alive(held.session.expiresAt)) { epoch++; save({}); }
+  return held;
+}
+
+function save(next: Held): Promise<void> {
+  const changed = held.session !== next.session || !next.session;
+  held = next;
+  if (!scope || !changed) return Promise.resolve();
+  return persistProof(scope, next.session && JSON.stringify(next.session)).catch(() => {
+    // Memory-only on insecure origins, private browsers or exhausted device storage.
+  });
 }
 
 /** Renew a session once it has less than this left (sessions last 12 hours), so a long shift never runs out. */
@@ -58,6 +60,37 @@ async function post(fetcher: Fetcher, path: string, pin: string, scope?: RefundA
 }
 
 export class StaffSession {
+  static async initialize(app: 'pos' | 'captain', restaurantId: string | null): Promise<void> {
+    const start = ++epoch;
+    held = {};
+    terminal = app;
+    scope = vaultScope(app, restaurantId);
+    if (typeof window !== 'undefined') window.addEventListener('storage', invalidateOtherTab);
+    try {
+      const previous = localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY);
+      localStorage.removeItem(KEY);
+      sessionStorage.removeItem(KEY);
+      if (!scope) return;
+      const restore = JSON.parse(localStorage.getItem('jamanvaar:session:' + app + ':v1') || 'null');
+      if (!restore || restore.restaurantId !== restaurantId || restore.appType !== app ||
+          !Number.isSafeInteger(restore.lastActiveAt) || restore.lastActiveAt > Date.now() || Date.now() - restore.lastActiveAt > 7200000) {
+        await save({});
+        return;
+      }
+      const raw = await restoreProof(scope).catch(() => undefined);
+      if (epoch !== start) return;
+      const record = raw ? JSON.parse(raw) : previous ? JSON.parse(previous)?.session : null;
+      if (!record || record.staffId !== restore.userId || typeof record.token !== 'string' || !alive(record.expiresAt)) {
+        await save({});
+        return;
+      }
+      const { token, staffId, staffName, roleId, expiresAt } = record;
+      held = { session: { token, staffId, staffName, roleId, expiresAt } };
+      if (!raw) await persistProof(scope, JSON.stringify(held.session));
+    } catch { /* Terminal billing remains usable without persistent storage. */ }
+  }
+
+
   /** The signed session of whoever is signed in, or undefined when none is held (or it has expired). */
   static sessionToken(): string | undefined {
     const s = load().session;
@@ -81,13 +114,21 @@ export class StaffSession {
 
   /** Called after the local PIN check succeeds. Asks the server to sign the person in; a manager session is also a standing approval. */
   static async signIn(pin: string, fetcher: Fetcher): Promise<boolean> {
+    const start = ++epoch;
+    void save({});
+    // The app can be activated after boot, while the sign-in screen is open.
+    if (terminal) {
+      try { scope = vaultScope(terminal, localStorage.getItem('jamanvaar_' + terminal + '_restaurant_id')); }
+      catch { scope = ''; }
+    }
     const r = await post(fetcher, '/api/v1/staff/sign-in', pin);
+    if (start !== epoch) return false;
     if (!r || typeof r.sessionToken !== 'string') {
       this.clear();
       return false;
     }
-    save({ session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: String(r.staffId), staffName: String(r.staffName), roleId: String(r.roleId) } });
-    return true;
+    await save({ session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: String(r.staffId), staffName: String(r.staffName), roleId: String(r.roleId) } });
+    return start === epoch;
   }
 
   /**
@@ -98,8 +139,9 @@ export class StaffSession {
    * REFUND, which already carries that detail in its own signed `scope`.
    */
   static async approve(pin: string, fetcher: Fetcher, scope?: RefundApprovalScope, auditContext?: Record<string, unknown>): Promise<boolean> {
+    const start = epoch;
     const r = await post(fetcher, '/api/v1/staff/verify-manager-pin', pin, scope, auditContext);
-    if (!r || typeof r.approvalToken !== 'string') return false;
+    if (start !== epoch || !r || typeof r.approvalToken !== 'string') return false;
     save({ ...load(), approval: { token: r.approvalToken, expiresAt: String(r.approvalExpiresAt), staffName: String(r.staffName ?? ''), scope } });
     return true;
   }
@@ -136,13 +178,13 @@ export class StaffSession {
       return; // offline: try again on the next heartbeat
     }
     if (res.status === 403) {
-      if (load().session?.token === s.token) save({ ...load(), session: undefined });
+      if (load().session?.token === s.token) this.clear();
       return;
     }
     if (!res.ok) return;
     const r = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!r || typeof r.sessionToken !== 'string' || load().session?.token !== s.token) return; // signed out or replaced meanwhile
-    save({ ...load(), session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: s.staffId, staffName: String(r.staffName ?? s.staffName), roleId: String(r.roleId ?? s.roleId) } });
+    await save({ ...load(), session: { token: r.sessionToken, expiresAt: String(r.expiresAt), staffId: s.staffId, staffName: String(r.staffName ?? s.staffName), roleId: String(r.roleId ?? s.roleId) } });
   }
 
   /**
@@ -165,6 +207,7 @@ export class StaffSession {
   }
 
   static clear(): void {
-    save({});
+    epoch++;
+    void save({});
   }
 }

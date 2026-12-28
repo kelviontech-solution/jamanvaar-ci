@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { Badge, Button, Card, ConfirmModal, EmptyState } from '../../components/ui';
 import '../../components/shared.css';
 
-export function ProfilePage() {
+export function ProfilePage({ sessionsOnly = false }: { sessionsOnly?: boolean } = {}) {
   const { user, logout } = useAuth();
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
@@ -93,14 +93,15 @@ export function ProfilePage() {
 
   return (
     <div>
-      <div className="page-header">
+      {!sessionsOnly && <div className="page-header">
         <div>
           <h1 className="page-title">My Profile</h1>
           <p className="page-subtitle">Your Super Admin account — separate from every restaurant's own staff accounts.</p>
         </div>
-      </div>
+      </div>}
 
       <div className="detail-grid">
+        {!sessionsOnly && <>
         <Card className="detail-card">
           <div className="detail-card-title">Account</div>
           <dl className="detail-list">
@@ -155,9 +156,10 @@ export function ProfilePage() {
           </form>
         </Card>
 
+        </>}
         <Card className="detail-card detail-card-full">
           <div className="detail-card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <span>Active sessions</span>
+            <span>My active sessions</span>
             {otherCount > 0 && (
               <Button variant="ghost" size="sm" onClick={() => setConfirmTarget('others')}>
                 Sign out all other sessions
@@ -170,7 +172,7 @@ export function ProfilePage() {
             </div>
           )}
           {sessionsError && <div className="form-error">{sessionsError}</div>}
-          {sessions === null ? (
+          {sessionsError ? <Button variant="ghost" onClick={loadSessions}>Retry</Button> : sessions === null ? (
             <p className="muted">Loading…</p>
           ) : sessions.length === 0 ? (
             <EmptyState title="No active sessions" description="Log in again to start a new one." />

@@ -44,6 +44,8 @@ describe('per-staff sign-in proof held by the terminal', () => {
     await StaffSession.signIn('1', ok({ sessionToken: 'sess', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'r' }));
     expect(await StaffSession.approve('9', ok({ approvalToken: 'appr', approvalExpiresAt: future(), staffName: 'M' }))).toBe(true);
     expect(StaffSession.approvalToken()).toBe('appr');
+    expect(local.getItem(KEY)).toBeNull();
+    expect(session.getItem(KEY)).toBeNull();
     expect(StaffSession.sessionToken()).toBe('sess');
   });
 });
@@ -52,17 +54,29 @@ describe('per-staff sign-in proof held by the terminal', () => {
 describe('the proof survives closing and reopening the app, and stays with the right person', () => {
   beforeEach(() => StaffSession.clear());
 
-  it('is kept in the device storage that survives a restart, not the per-window one', async () => {
+  it('keeps staff proof only in memory when durable secure storage is unavailable', async () => {
+    local.store.jamanvaar_pos_restaurant_id = 'fixture';
+    await StaffSession.initialize('pos', 'fixture');
     await StaffSession.signIn('1', ok({ sessionToken: 'kept', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'role-manager' }));
-    expect(JSON.parse(local.store[KEY]).session.token).toBe('kept');
+    expect(StaffSession.sessionToken()).toBe('kept');
+    expect(local.store[KEY]).toBeUndefined();
     expect(session.store[KEY]).toBeUndefined();
   });
 
-  it('a proof held before this change (in the per-window storage) is still read', () => {
-    delete local.store[KEY];
+  it('migrates legacy records only for the restored employee and clears plaintext', async () => {
+    local.store['jamanvaar:session:pos:v1'] = JSON.stringify({ userId: 'u1', restaurantId: 'fixture', appType: 'pos', lastActiveAt: Date.now() });
     session.store[KEY] = JSON.stringify({ session: { token: 'older', expiresAt: future(), staffId: 'u1', staffName: 'A', roleId: 'r' } });
+    await StaffSession.initialize('pos', 'fixture');
     expect(StaffSession.sessionToken()).toBe('older');
-    delete session.store[KEY];
+    expect(session.store[KEY]).toBeUndefined();
+    expect(local.store[KEY]).toBeUndefined();
+  });
+
+  it('discards a delayed staff sign-in after logout', async () => {
+    const request = StaffSession.signIn('1', ok({ sessionToken: 'late', expiresAt: future(), staffId: 'u1' }));
+    StaffSession.clear();
+    expect(await request).toBe(false);
+    expect(StaffSession.sessionToken()).toBeUndefined();
   });
 
   it('keepOnlyFor drops a proof that names someone other than the person restored on screen, or when nobody is', async () => {

@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { SetMetadata, CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PlatformUserStatus } from '@prisma/client';
@@ -10,6 +10,22 @@ import {
   PLATFORM_JWT_ISSUER,
   PlatformAccessTokenPayload
 } from '../../modules/platform-auth/platform-auth.service';
+
+const RECENT_LOGIN = Symbol('recent-platform-login');
+export const RecentPlatformLogin = () => SetMetadata(RECENT_LOGIN, true);
+
+export async function requireRecentLogin(prisma: PrismaService, userId: string, sid?: string) {
+  const now = new Date();
+  // Use the original login time, which stays fixed across silent renewals.
+  const recent = sid && await prisma.platformRefreshToken.findFirst({
+    where: {
+      platformUserId: userId, sessionId: sid, terminatedAt: null, revokedAt: null,
+      expiresAt: { gt: now }, sessionStartedAt: { gte: new Date(now.getTime() - 15 * 60_000), lte: now }
+    },
+    select: { id: true }
+  });
+  if (!recent) throw new ForbiddenException('This action requires a sign-in within the last 15 minutes. Sign out, sign in again and retry.');
+}
 
 /**
  * Rejects: no token, a malformed token, an expired token, and — critically —
@@ -71,8 +87,12 @@ export class PlatformAuthGuard implements CanActivate {
     // area and each role is granted only its areas (see common/rbac/access.ts).
     const area = areaForPath(request.originalUrl ?? request.url ?? '');
     if (!canAccess(user.role as PlatformRoleName, area, request.method)) {
-      this.logger.warn(`Denied ${request.method} ${request.originalUrl} for ${user.email} (${user.role}, area ${area ?? 'unmapped'})`);
+      this.logger.warn(`Denied ${request.method} (${user.role}, area ${area ?? 'unmapped'})`);
       throw new ForbiddenException('Your role does not have access to this area');
+    }
+
+    if (Reflect.getMetadata(RECENT_LOGIN, context.getHandler())) {
+      await requireRecentLogin(this.prisma, user.id, payload.sid);
     }
 
     (request as Request & { platformUser: typeof user; platformSessionId?: string }).platformUser = user;

@@ -2,7 +2,7 @@
  * JAMANVAAR Session Persistence Service
  * =======================================
  * Offline-first, multi-app session persistence.
- * Stores auth tokens in localStorage under namespaced keys.
+ * Stores terminal restore metadata in localStorage under namespaced keys.
  * NEVER stores plain-text passwords or PINs.
  *
  * Key schema: jamanvaar:session:<app>
@@ -19,8 +19,6 @@ export type AuthStatus =
   | 'AUTH_LOGGING_OUT'; // Logout in progress
 
 export interface PersistedSession {
-  /** Unique session token (non-sensitive) */
-  sessionToken: string;
   /** App namespace — prevents cross-app session bleed */
   appType: JamanAppType;
   /** User identity */
@@ -68,10 +66,15 @@ function storageKey(app: JamanAppType): string {
   return `jamanvaar:session:${app}:v${SESSION_VERSION}`;
 }
 
-/** Generate a non-cryptographic session token (sufficient for offline-first) */
-function generateToken(): string {
-  const rand = () => Math.random().toString(36).slice(2);
-  return `${rand()}${rand()}${Date.now().toString(36)}`;
+// Keep the disk format explicit even when a caller supplies extra runtime fields.
+function metadata(value: PersistedSession): PersistedSession {
+  const { appType, userId, fullName, roleId, restaurantId, expiresAt, lastActiveAt } = value;
+  const result: PersistedSession = { appType, userId, fullName, roleId, restaurantId, expiresAt, lastActiveAt };
+  for (const key of ['terminalId', 'stationId', 'stationName', 'businessDayId', 'activeTab'] as const) {
+    if (typeof value[key] === 'string') result[key] = value[key];
+  }
+  if (typeof value.locked === 'boolean') result.locked = value.locked;
+  return result;
 }
 
 export const SessionPersistence = {
@@ -79,14 +82,13 @@ export const SessionPersistence = {
    * Save a session after successful login.
    * Must NOT include passwords or PINs.
    */
-  save(app: JamanAppType, data: Omit<PersistedSession, 'sessionToken' | 'expiresAt' | 'lastActiveAt' | 'appType'>): PersistedSession {
-    const session: PersistedSession = {
+  save(app: JamanAppType, data: Omit<PersistedSession, 'expiresAt' | 'lastActiveAt' | 'appType'>): PersistedSession {
+    const session = metadata({
       ...data,
       appType: app,
-      sessionToken: generateToken(),
       expiresAt: Date.now() + SESSION_TTL_MS,
       lastActiveAt: Date.now()
-    };
+    });
     try {
       localStorage.setItem(storageKey(app), JSON.stringify(session));
     } catch {
@@ -100,9 +102,15 @@ export const SessionPersistence = {
     try {
       const raw = localStorage.getItem(storageKey(app));
       if (!raw) return null;
-      const session = JSON.parse(raw) as PersistedSession;
-      // Guard: must belong to this app
-      if (session.appType !== app) return null;
+      const parsed = JSON.parse(raw) as PersistedSession;
+      if (!parsed || parsed.appType !== app ||
+          ![parsed.userId, parsed.fullName, parsed.roleId, parsed.restaurantId].every(v => typeof v === 'string') ||
+          !Number.isSafeInteger(parsed.expiresAt) || !Number.isSafeInteger(parsed.lastActiveAt) ||
+          parsed.lastActiveAt > Date.now() || (parsed.locked !== undefined && typeof parsed.locked !== 'boolean')) {
+        SessionPersistence.clear(app);
+        return null;
+      }
+      const session = metadata(parsed);
       // Guard: must not be expired. Staff terminals have no fixed end: only the 2-hour idle rule below asks for the PIN
       // again, so a counter in constant use is not interrupted once a day (the owner's choice, 2026-12-25).
       if (!IDLE_LOCKED_APPS.has(app) && Date.now() > session.expiresAt) {
@@ -114,8 +122,11 @@ export const SessionPersistence = {
         SessionPersistence.clear(app);
         return null;
       }
+      const clean = JSON.stringify(session);
+      if (clean !== raw) localStorage.setItem(storageKey(app), clean);
       return session;
     } catch {
+      SessionPersistence.clear(app);
       return null;
     }
   },
@@ -123,9 +134,8 @@ export const SessionPersistence = {
   /** Touch last-active timestamp to extend inactivity window */
   touch(app: JamanAppType): void {
     try {
-      const raw = localStorage.getItem(storageKey(app));
-      if (!raw) return;
-      const session = JSON.parse(raw) as PersistedSession;
+      const session = SessionPersistence.load(app);
+      if (!session) return;
       session.lastActiveAt = Date.now();
       localStorage.setItem(storageKey(app), JSON.stringify(session));
     } catch {
@@ -134,11 +144,12 @@ export const SessionPersistence = {
   },
 
   /** Update a field inside the active session (e.g. activeTab) */
-  update(app: JamanAppType, patch: Partial<PersistedSession>): void {
+  update(app: JamanAppType, patch: Partial<Pick<PersistedSession, 'locked' | 'activeTab'>>): void {
     try {
-      const raw = localStorage.getItem(storageKey(app));
-      if (!raw) return;
-      const session = { ...JSON.parse(raw) as PersistedSession, ...patch };
+      const session = SessionPersistence.load(app);
+      if (!session) return;
+      if (typeof patch.locked === 'boolean') session.locked = patch.locked;
+      if (typeof patch.activeTab === 'string') session.activeTab = patch.activeTab;
       localStorage.setItem(storageKey(app), JSON.stringify(session));
     } catch {
       // silently ignore
@@ -172,25 +183,25 @@ export function startTerminalIdleLock(app: JamanAppType, onIdle: () => void, opt
   const activity = () => {
     const now = Date.now();
     if (now - lastTouch < 30_000) return; // at most one storage write every 30 s
+    if (check()) return;
     lastTouch = now;
     SessionPersistence.touch(app);
   };
   // A screen that reads its own session (KDS shows the chef's name) runs SessionPersistence.load(), which deletes a session
   // idle for too long: a session that was there and is now gone is the same as idle, or an open screen never locked.
   let seenSession = false;
+  let ended = false;
   const check = () => {
+    if (ended) return true;
     try {
-      const raw = localStorage.getItem(storageKey(app));
-      if (!raw) {
-        if (seenSession) onIdle();
-        return;
-      }
-      seenSession = true;
-      const session = JSON.parse(raw) as { lastActiveAt?: number };
-      if (idleFor(session, Date.now()) > idleMs) onIdle();
-    } catch {
-      // unreadable session: the next load() decides
-    }
+      if (localStorage.getItem(storageKey(app)) !== null) seenSession = true;
+    } catch { /* use last known session state */ }
+    if (!seenSession) return false;
+    const session = SessionPersistence.load(app);
+    if (session && idleFor(session, Date.now()) <= idleMs) return false;
+    ended = true;
+    onIdle();
+    return true;
   };
   const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
   events.forEach((e) => window.addEventListener(e, activity, { passive: true }));

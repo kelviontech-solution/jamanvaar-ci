@@ -55,6 +55,7 @@ const ROUTE_AREAS: Array<{ prefix: string; area: Area }> = [
   { prefix: '/reports', area: 'reports' },
   { prefix: '/margins', area: 'reports' },
   { prefix: '/restaurant-health', area: 'reports' },
+  { prefix: '/security', area: 'audit' },
   { prefix: '/audit-logs', area: 'audit' },
   { prefix: '/team', area: 'team' },
   { prefix: '/settings', area: 'settings' },

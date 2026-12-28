@@ -45,6 +45,14 @@ export const StaffModal: React.FC<StaffModalProps> = ({
   const [isActive, setIsActive] = useState(true);
   const [hourlyPay, setHourlyPay] = useState('');
   const [formError, setFormError] = useState('');
+  const [pinMode, setPinMode] = useState<'keep' | 'auto' | 'custom'>('auto');
+  const [customPin, setCustomPin] = useState('');
+  const [repeatPin, setRepeatPin] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [customSaved, setCustomSaved] = useState(false);
+  const apps = (['POS', 'Captain', 'KDS'] as const).filter(name =>
+    StaffRepository.canUseTerminal(roleId, name === 'Captain' ? 'CAPTAIN' : name));
+  const access = [...apps, ...(['role-super-admin', 'role-manager'].includes(roleId) ? ['Kiosk Staff Mode'] : [])].join(', ');
   const [issuedPin, setIssuedPin] = useState<string | null>(null);
   const [pinCopied, setPinCopied] = useState(false);
   const [pinSyncStatus, setPinSyncStatus] = useState<'syncing' | 'synced' | 'pending'>('syncing');
@@ -65,6 +73,11 @@ export const StaffModal: React.FC<StaffModalProps> = ({
   };
 
   useEffect(() => {
+    setPinMode(staffToEdit ? 'keep' : 'auto');
+    setCustomPin('');
+    setRepeatPin('');
+    setCustomSaved(false);
+    setFormError('');
     setIssuedPin(null);
     setPinCopied(false);
     if (staffToEdit) {
@@ -94,14 +107,14 @@ export const StaffModal: React.FC<StaffModalProps> = ({
     }
   };
 
-  const handleResetPin = async () => {
-    if (!staffToEdit) return;
-    const result = await StaffRepository.resetPin(staffToEdit.id);
-    if (result) {
-      setIssuedPin(result.issuedPin);
-      setPinCopied(false);
-      void syncIssuedPin();
-    }
+  const handleResetPin = async (id: string) => {
+    const result = await StaffRepository.resetPin(id, pinMode === 'custom' ? customPin : undefined);
+    if (!result) throw new Error('Employee no longer available. Reopen Team and permissions.');
+    if (pinMode === 'custom') setCustomSaved(true);
+    else setIssuedPin(result.issuedPin);
+    setPinCopied(false);
+    StaffRepository.updateUser(id, { fullName, username, email, phone, roleId, isActive });
+    void syncIssuedPin();
   };
 
   const handleCopyPin = async () => {
@@ -115,7 +128,8 @@ export const StaffModal: React.FC<StaffModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    if (!fullName || !username) {
+    if (saving) return;
+    if (!fullName.trim() || !username.trim()) {
       setFormError('Full name and username are required.');
       return;
     }
@@ -124,46 +138,48 @@ export const StaffModal: React.FC<StaffModalProps> = ({
       return;
     }
 
-    if (staffToEdit) {
-      StaffRepository.updateUser(staffToEdit.id, {
-        fullName,
-        username,
-        email,
-        phone,
-        roleId,
-        isActive
-      });
-      StaffScheduleRepository.setPayRate(staffToEdit.id, Number(hourlyPay));
-      onSaved();
-      onClose();
-    } else {
-      const created = await StaffRepository.createUser({
-        fullName,
-        username,
-        email,
-        phone,
-        roleId,
-        isActive
-      });
-      // Show the new PIN once instead of closing immediately — this is the only moment it
-      // is ever available in plaintext, so the admin needs a chance to note it down.
-      StaffScheduleRepository.setPayRate(created.id, Number(hourlyPay));
-      setIssuedPin(created.issuedPin ?? null);
-      onSaved();
-      if (created.issuedPin) void syncIssuedPin();
+    if (pinMode === 'custom' && (!/^[0-9]{4}$/.test(customPin) || customPin !== repeatPin)) {
+      setFormError('Enter the same four digits in both PIN fields.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const fields = { fullName, username, email, phone, roleId, isActive };
+      if (staffToEdit) {
+        if (pinMode === 'keep') StaffRepository.updateUser(staffToEdit.id, fields);
+        else await handleResetPin(staffToEdit.id);
+        StaffScheduleRepository.setPayRate(staffToEdit.id, Number(hourlyPay));
+        onSaved();
+        if (pinMode === 'keep') onClose();
+      } else {
+        const created = await StaffRepository.createUser(fields, pinMode === 'custom' ? customPin : undefined);
+        StaffScheduleRepository.setPayRate(created.id, Number(hourlyPay));
+        if (pinMode === 'custom') setCustomSaved(true);
+        else setIssuedPin(created.issuedPin ?? null);
+        onSaved();
+        if (created.issuedPin) void syncIssuedPin();
+      }
+      setCustomPin('');
+      setRepeatPin('');
+    } catch (error) {
+      setFormError(error instanceof Error && /^(Choose |The staff list|Employee no longer)/.test(error.message)
+        ? error.message : 'Could not save this employee. Check the staff list and retry.');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!saving) onClose(); }}
       title={staffToEdit ? `Edit Employee: ${staffToEdit.fullName}` : 'Add New Staff Member'}
       maxWidth="md"
     >
-      {issuedPin ? (
+      {issuedPin || customSaved ? (
         <div className="space-y-4 py-1">
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-center space-y-2">
+            {customSaved ? <p className="text-sm font-bold">Custom PIN saved for {fullName}.</p> : <>
             <p className="text-xs font-bold text-emerald-800">
               {staffToEdit ? 'New PIN issued.' : 'Staff member created.'} This PIN is shown only once — note it down now.
             </p>
@@ -176,24 +192,27 @@ export const StaffModal: React.FC<StaffModalProps> = ({
               {pinCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {pinCopied ? 'Copied' : 'Copy PIN'}
             </button>
+            </>}
             <p className="text-[11px] text-emerald-700">
-              This PIN logs {fullName || 'this staff member'} into POS, Captain, KDS and Kiosk. It can be reset any time from here.
+              {isActive ? 'Allowed apps: ' + access : 'Inactive employee. Sign-in is disabled.'}
             </p>
             {pinSyncStatus === 'syncing' && (
-              <p className="text-[11px] font-bold text-amber-700">Syncing to POS, Captain, KDS and Kiosk… don't hand it out yet.</p>
+              <p className="text-[11px] font-bold text-amber-700">Syncing staff changes...</p>
             )}
             {pinSyncStatus === 'synced' && (
-              <p className="text-[11px] font-bold text-emerald-800">Synced — ready to use on POS, Captain, KDS and Kiosk now.</p>
+              <p className="text-xs font-bold">Saved to cloud. Connected terminals apply it on their next sync.</p>
             )}
             {pinSyncStatus === 'pending' && (
-              <p className="text-[11px] font-bold text-amber-700">Saved here, but not synced yet — keep this admin online; the PIN will work on other devices once it catches up.</p>
+              <div className="text-xs text-amber-800" role="status">
+                Saved here. Other devices need to sync before the new PIN works.
+                <button type="button" className="font-bold underline ml-2" onClick={syncIssuedPin}>Retry sync</button>
+              </div>
             )}
           </div>
           <div className="flex justify-end pt-2 border-t border-slate-200">
             <Button
               variant="primary"
               onClick={() => {
-                onSaved();
                 onClose();
               }}
             >
@@ -291,18 +310,35 @@ export const StaffModal: React.FC<StaffModalProps> = ({
             />
             <span>Active Employee (Permitted to log in and operate)</span>
           </label>
-          {staffToEdit && (
-            <button
-              type="button"
-              onClick={handleResetPin}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:text-[#EA580C] cursor-pointer shrink-0"
-              title="Issue a new PIN for this staff member"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Reset PIN
-            </button>
-          )}
         </div>
+        <fieldset disabled={saving} className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs">
+          <legend className="font-bold px-1"><KeyRound className="inline w-4 h-4 mr-1" />Staff sign-in PIN</legend>
+          <div className="flex flex-wrap gap-3">
+            {(['keep', 'auto', 'custom'] as const).map(mode => mode === 'keep' && !staffToEdit ? null : (
+              <label key={mode} className="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="staffPinMode" checked={pinMode === mode} onChange={() => {
+                  setPinMode(mode); setCustomPin(''); setRepeatPin(''); setFormError('');
+                }} />
+                {mode === 'keep' ? 'Keep current PIN' : mode === 'auto' ? 'Generate a PIN' : 'Set my own PIN'}
+              </label>
+            ))}
+          </div>
+          {pinMode === 'custom' && <>
+            <div className="grid grid-cols-2 gap-2">
+              {(['New PIN', 'Confirm PIN'] as const).map((label, i) => (
+                <label className="font-semibold" key={label}>{label}
+                  <input className="block w-full mt-1 rounded-lg border border-slate-300 p-2 text-base tracking-widest"
+                    type="password" inputMode="numeric" autoComplete="new-password" required maxLength={4}
+                    value={i ? repeatPin : customPin}
+                    onChange={e => (i ? setRepeatPin : setCustomPin)(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
+                </label>
+              ))}
+            </div>
+            <p>Choose a four-digit PIN for this employee only. Avoid simple sequences and repeated patterns.</p>
+          </>}
+          {staffToEdit && pinMode !== 'keep' && <p className="text-amber-800">Saving replaces the old PIN. Offline terminals update when they sync.</p>}
+          <p className="text-slate-600">{isActive ? 'Works after sync on: ' + access : 'Sign-in disabled until this employee is active.'}</p>
+        </fieldset>
 
         {formError && (
           <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
@@ -311,14 +347,15 @@ export const StaffModal: React.FC<StaffModalProps> = ({
         )}
 
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
           <button
+            disabled={saving}
             type="submit"
             className="min-h-11 px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-sm rounded-xl shadow-xs transition-all active:scale-95"
           >
-            {staffToEdit ? 'Save Changes' : 'Create Staff Member & Issue PIN'}
+            {saving ? 'Saving...' : staffToEdit ? pinMode === 'keep' ? 'Save Changes' : 'Save & Reset PIN' : 'Create Staff Member & Issue PIN'}
           </button>
         </div>
       </form>
