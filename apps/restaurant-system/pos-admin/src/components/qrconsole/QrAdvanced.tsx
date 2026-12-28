@@ -597,7 +597,23 @@ export function QrOrderingRules({
                   !settings.data
                 }
                 checked={settings.data?.[key] ?? false}
-                onChange={(e) => void saveSwitch(key, e.target.checked)}
+                onChange={async (e) => {
+                  // Owner audit (Group F · Ordering Rules): automatic kitchen dispatch sat beside
+                  // lower-risk switches with the same look and no confirmation, even though
+                  // turning it on means new orders reach the kitchen with no human review.
+                  if (
+                    key === 'autoAccept' &&
+                    e.target.checked &&
+                    !(await confirm({
+                      title: 'Send every accepted order straight to the kitchen?',
+                      message: 'No one reviews a new QR order before the kitchen sees it. Turn this off if you want to manually accept each order first.',
+                      confirmLabel: 'Turn on automatic dispatch',
+                      tone: 'danger'
+                    }))
+                  )
+                    return;
+                  void saveSwitch(key, e.target.checked);
+                }}
               />
             </label>
 

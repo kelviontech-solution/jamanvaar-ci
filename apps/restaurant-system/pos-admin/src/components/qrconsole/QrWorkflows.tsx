@@ -231,6 +231,13 @@ export function QrReconciliation() {
         Money collected or refunded during these restaurant calendar dates, regardless of when the order was placed. All totals include every ledger entry in
         the period; the detailed list pages separately. Legacy bills without ledger entries require ledger review first.
       </p>
+      {/* Owner audit (Group E · Collection Reconciliation): "separate page and tab for the same
+          workflow" — this is the day-level total; per-order search/refund lives in a different
+          sub-tab. Point to it instead of merging two genuinely different tools under time pressure. */}
+      <p className="text-xs text-slate-500">
+        This is the day-level total across every order. Looking for one specific guest's order
+        instead? Use Customer experience → Collections to search and record against a single order.
+      </p>
       <div className="flex flex-wrap gap-3">
         <label>
           From (restaurant date)

@@ -363,6 +363,36 @@ this session:
     already implement step-by-step guided flows for their respective areas; not unified into one
     combined 8-step QR+Kiosk wizard exactly as the prompt's mockup shows, but the substance (guided
     setup, not a blank form) already exists for both.
+## QR workspace Groups D, E, F — second pass
+
+- [x] Group D · Alerts — "Turn on Operational alerts under Feature controls" was instruction text
+      with no actual link. Added an "Open Feature controls" button that jumps straight to the
+      Settings sub-tab (`QrCapabilities.tsx`).
+- [x] Group D · License — a flat grid mostly saying "Included" buried the handful of actually
+      blocked capabilities. Sorted blocked capabilities first and added a "N capabilities
+      blocked" summary line (`QrCapabilities.tsx`).
+- [x] Group E · Collection Reconciliation — confirmed this is a genuinely different tool from the
+      ADVANCED tab's per-order "Collections" (day-level totals vs. single-order search/refund),
+      not a true duplicate as the audit's quick read suggested. Added a one-line cross-reference
+      pointing each to the other instead of merging two different tools under time pressure
+      (`QrWorkflows.tsx`).
+- [x] Group F · Ordering Rules — "Accept QR orders", automatic kitchen dispatch and "Allow menu/
+      counter codes" were identical-looking toggles with no confirmation on the highest-risk one.
+      Added a confirmation dialog specifically when turning on automatic dispatch, explaining that
+      new orders then reach the kitchen with no human review (`QrAdvanced.tsx`).
+- Checked and found already reasonably addressed: QR Settings (device display preferences already
+  collapse separately from payment/ordering via an existing `<details>`); QR Help & Support
+  (already the same shared ticket inbox as the main app, not a duplicate system — only "QR context
+  tagging" on new tickets is still missing, a smaller gap than the audit's framing suggested).
+- Not reached: Feedback/Promotions/Translations sub-tab polish beyond what was already compliant;
+  Group F's QR Help & Support context-tagging; the Menu & Availability "one status line" ask
+  (the page already uses an explicit editor/availability tab switch, confirmed by
+  `tests/qr_console_menu_availability_separation.test.ts`, but doesn't yet consolidate the status
+  text into one line).
+
+Full targeted test run (QR nav/menu/unlicensed-settings/kiosk-order-lifecycle, 18 tests) and
+`tsc --noEmit` both clean after this round.
+
 - Still genuinely not reached: a dedicated design-token file / shared page-layout component
   matching the master prompt's section 4/7 templates exactly (the existing, already-tested design
   system — CSS variables, one card standard, KPI standard, form primitives, single-primary-colour

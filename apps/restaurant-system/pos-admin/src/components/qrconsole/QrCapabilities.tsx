@@ -881,7 +881,16 @@ export function QrCapabilities({
               )}
             </>
           ) : (
-            <p className="mt-3">Turn on Operational alerts under Feature controls to start receiving updates.</p>
+            <div className="mt-3">
+              <p>Operational alerts are off. Turn them on under Feature controls to start receiving updates here.</p>
+              {/* Owner audit (QR workspace Group D · Alerts): this used to be instruction text
+                  only, with no direct link to the exact switch. */}
+              {onOpenTool && (
+                <button type="button" className={button + ' mt-2'} onClick={() => onOpenTool('Settings')}>
+                  Open Feature controls
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1092,8 +1101,15 @@ export function QrCapabilities({
       {section === "License" && (
         <div className="rounded-2xl border bg-white p-5">
           <h3 className="font-bold">Licensed capabilities and limits</h3>
+          {/* Owner audit (QR workspace Group D · License): a flat grid mostly saying "Included"
+              buried the handful of actually-blocked capabilities. Blocked ones now lead. */}
+          {data.capabilities.some((c) => !c.enabled) && (
+            <p className="mt-1 text-sm font-bold text-amber-800">
+              {data.capabilities.filter((c) => !c.enabled).length} capabilit{data.capabilities.filter((c) => !c.enabled).length === 1 ? 'y' : 'ies'} blocked — see below for who can resolve it.
+            </p>
+          )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {data.capabilities.map((c) => (
+            {[...data.capabilities].sort((a, b) => Number(a.enabled) - Number(b.enabled)).map((c) => (
               <div key={c.code} className="rounded-xl border p-3 text-sm">
                 <b>
                   {labels[c.code] ??
