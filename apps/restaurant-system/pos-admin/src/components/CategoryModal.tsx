@@ -220,7 +220,7 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
           <label className="text-xs font-bold text-slate-600">Picture (optional)
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) pickImage(f); }} className="block mt-1 text-xs" />
           </label>
-          {imageUrl && <button type="button" onClick={() => setImageUrl('')} className="text-xs font-bold text-rose-600">Remove</button>}
+          {imageUrl && <button type="button" onClick={() => setImageUrl('')} className="min-h-11 text-xs font-bold text-rose-600">Remove</button>}
         </div>
         <p className="text-xs text-slate-500">Automatic icons match the category name. Without a custom picture, the menu uses a matching template cover or a dish from this category.</p>
 
