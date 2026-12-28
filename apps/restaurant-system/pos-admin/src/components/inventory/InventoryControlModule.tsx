@@ -219,6 +219,9 @@ function PurchaseOrders({ showToast }: Props) {
   }
 
   function cancel(id: string) {
+    // Owner audit (shared defect #4, confirmation consistency): this used to cancel the order
+    // on a single click with no confirmation, unlike every other destructive action in this app.
+    if (!window.confirm('Cancel this purchase order? This cannot be undone.')) return;
     try {
       InventoryControl.cancelPurchaseOrder(id, getCurrentAdminName());
       showToast('Purchase order cancelled');
@@ -296,7 +299,7 @@ function PurchaseOrders({ showToast }: Props) {
                         : 'bg-blue-50 text-blue-700 border border-blue-200'
                     }`}>{o.status.replace('_', ' ')}</span>
                     {(o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED') && (
-                      <button type="button" onClick={() => cancel(o.id)} className="text-slate-500 hover:text-rose-600" title="Cancel order"><X className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => cancel(o.id)} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500 hover:text-rose-600" title="Cancel order"><X className="w-4 h-4" /></button>
                     )}
                   </div>
                 </div>
