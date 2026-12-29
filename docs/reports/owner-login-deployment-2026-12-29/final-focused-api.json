@@ -1,0 +1,471 @@
+{
+  "status": "PASS",
+  "passed": 105,
+  "failed": 0,
+  "total": 105,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "admin-product-access.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "checks resource permission on each cached verdict, not just the first request",
+          "status": "passed"
+        },
+        {
+          "name": "rejects POS-only mutations without persisting data",
+          "status": "passed"
+        },
+        {
+          "name": "retains valid Restaurant Admin reads and shared receipt configuration",
+          "status": "passed"
+        },
+        {
+          "name": "allows more than 20 legitimate session restorations behind one IP without weakening owner password login throttling",
+          "status": "passed"
+        },
+        {
+          "name": "keeps kiosk-only fleet and commands tenant-bound even though its physical device is POS_ADMIN",
+          "status": "passed"
+        },
+        {
+          "name": "marks a kiosk-only shared console enabled in the offline Branch Core roster",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "branch-core-uplink.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a fresh core authorizes nobody until it has downloaded the roster; then devices work",
+          "status": "passed"
+        },
+        {
+          "name": "INTERNET DOWN: the branch keeps taking orders, cash bills and KDS updates, all queued for the cloud",
+          "status": "passed"
+        },
+        {
+          "name": "INTERNET RESTORED: everything uploads automatically, exactly once, and the cloud fleet sees the devices",
+          "status": "passed"
+        },
+        {
+          "name": "syncing again, or replaying an upload whose acknowledgement was lost, creates no duplicates",
+          "status": "passed"
+        },
+        {
+          "name": "a connection that drops part-way loses nothing: the rest is kept and finishes on the next try",
+          "status": "passed"
+        },
+        {
+          "name": "changes made elsewhere reach the branch, and the core's own uploads are not echoed back as new changes",
+          "status": "passed"
+        },
+        {
+          "name": "another branch's orders never enter this branch's core",
+          "status": "passed"
+        },
+        {
+          "name": "menu edits made offline at the branch reach the cloud, and cloud edits reach the branch",
+          "status": "passed"
+        },
+        {
+          "name": "a device revoked in the cloud is refused by the core after the next roster refresh",
+          "status": "passed"
+        },
+        {
+          "name": "an existing registered core, started as a service, syncs by itself: local order in, cloud order out, no button pressed",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "menu-versioning.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a restaurant starts with no published version",
+          "status": "passed"
+        },
+        {
+          "name": "Restaurant Admin publishes numbered versions; the watermark moves forward",
+          "status": "passed"
+        },
+        {
+          "name": "authenticated shared owner consoles can publish, terminals cannot, and versions are per restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a device reports the version it applied, and the fleet shows who is behind",
+          "status": "passed"
+        },
+        {
+          "name": "publishing is audited",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "merged-admin-access.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "'kiosk-only': activation is followed by working heartbeat and console APIs",
+          "status": "passed"
+        },
+        {
+          "name": "'restaurant-only': activation is followed by working heartbeat and console APIs",
+          "status": "passed"
+        },
+        {
+          "name": "'both families': activation is followed by working heartbeat and console APIs",
+          "status": "passed"
+        },
+        {
+          "name": "requires acknowledgement before disabling the last kiosk-console entitlement, then locks and restores access",
+          "status": "passed"
+        },
+        {
+          "name": "personal Admin browsers share one grant without consuming additional terminal quota",
+          "status": "passed"
+        },
+        {
+          "name": "denies activation when neither admin entitlement is enabled",
+          "status": "passed"
+        },
+        {
+          "name": "does not let a disabled POS terminal inherit the merged console entitlement",
+          "status": "passed"
+        },
+        {
+          "name": "still denies an expired subscription after valid kiosk-console activation",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "multi-branch-dashboard.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "five branches have distinct activated setups and independently registered device identities",
+          "status": "passed"
+        },
+        {
+          "name": "a smaller newer product plan cannot override the restaurant branch allowance",
+          "status": "passed"
+        },
+        {
+          "name": "branch-manager credentials cannot read consolidated payouts, while the owner can",
+          "status": "passed"
+        },
+        {
+          "name": "only inventory-capable terminals can access branch stock",
+          "status": "passed"
+        },
+        {
+          "name": "low-stock alerts use the branch movement ledger rather than a stale master status",
+          "status": "passed"
+        },
+        {
+          "name": "Branch 1 receives only its own table despite every branch using table number T1",
+          "status": "passed"
+        },
+        {
+          "name": "Branch 2 receives only its own table despite every branch using table number T1",
+          "status": "passed"
+        },
+        {
+          "name": "Branch 3 receives only its own table despite every branch using table number T1",
+          "status": "passed"
+        },
+        {
+          "name": "Branch 4 receives only its own table despite every branch using table number T1",
+          "status": "passed"
+        },
+        {
+          "name": "Branch 5 receives only its own table despite every branch using table number T1",
+          "status": "passed"
+        },
+        {
+          "name": "SHIFT records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "CASH_MOVEMENT records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "RESERVATION records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "SERVICE_MESSAGE records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "PAYMENT_TRANSACTION records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "INVENTORY_ITEM records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "RECIPE records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "CUSTOMER_FEEDBACK records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "KIOSK_CONFIGURATION records cannot be read, edited or deleted by a different branch",
+          "status": "passed"
+        },
+        {
+          "name": "a scope header alone, a different-device proof and a branch-manager spoof cannot change scope",
+          "status": "passed"
+        },
+        {
+          "name": "a branch manager sees only their branch in the directory and dashboard, even without a branch parameter",
+          "status": "passed"
+        },
+        {
+          "name": "POS and Captain share orders with every KDS and POS in the same branch, and no other branch",
+          "status": "passed"
+        },
+        {
+          "name": "branch devices cannot mutate another branch order, reference its inventory order or assign its station",
+          "status": "passed"
+        },
+        {
+          "name": "QR branch settings, codes and tables reject a cross-branch ID or requested branch",
+          "status": "passed"
+        },
+        {
+          "name": "legacy unassigned records stay visible in consolidated totals without leaking into multiple branches",
+          "status": "passed"
+        },
+        {
+          "name": "dashboard sums exactly once, separates unpaid orders, excludes cancellations and uses consistent chart dates",
+          "status": "passed"
+        },
+        {
+          "name": "unconfirmed drafts never become collectible dashboard debt",
+          "status": "passed"
+        },
+        {
+          "name": "order activity reads one canonical branch record and rejects foreign branches and customer kiosks",
+          "status": "passed"
+        },
+        {
+          "name": "QR calendar analytics uses local midnight and separately converts daylight-saving boundaries",
+          "status": "passed"
+        },
+        {
+          "name": "device health uses heartbeats rather than registration status and shows pending sync alerts",
+          "status": "passed"
+        },
+        {
+          "name": "parallel kiosk checkout creates one branch-owned order and payment; another kiosk cannot adopt or inspect it",
+          "status": "passed"
+        },
+        {
+          "name": "a payment reference cannot declare a second order paid or cross branch boundaries",
+          "status": "passed"
+        },
+        {
+          "name": "business-day periods use restaurant timezone and reject impossible or oversized custom ranges",
+          "status": "passed"
+        },
+        {
+          "name": "POS, Captain, Kiosk and a real QR checkout converge in one branch and KDS completion returns to every origin",
+          "status": "passed"
+        },
+        {
+          "name": "10,000 sales and a fleet larger than the response cap retain exact aggregate totals",
+          "status": "passed"
+        },
+        {
+          "name": "partial refunds retain their exact amount and null payment states still count as unpaid",
+          "status": "passed"
+        },
+        {
+          "name": "new branch staff are assigned to the selected workspace and omission cannot remove that membership",
+          "status": "passed"
+        },
+        {
+          "name": "QR paginated filters find older unpaid bills and return the actual remaining collection",
+          "status": "passed"
+        },
+        {
+          "name": "QR CRM shares POS entities, audits points and rejects retries, stale writers and unauthorized users safely",
+          "status": "passed"
+        },
+        {
+          "name": "QR workflow reconciliation uses collection dates, verified acceptance and canonical branch scope",
+          "status": "passed"
+        },
+        {
+          "name": "QR CRM consent exports and follow-ups retain permissions and retry safety",
+          "status": "passed"
+        },
+        {
+          "name": "live attention ignores historical sales filters and never shows another branch?s restricted dishes or orders",
+          "status": "passed"
+        },
+        {
+          "name": "launch evidence requires a paid completed order in the authorized branch and is rechecked after refunds",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "owner-first-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "first entry through POS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KDS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through CAPTAIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KIOSK changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through POS_ADMIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "the temporary phone password cannot mint a direct API session",
+          "status": "passed"
+        },
+        {
+          "name": "a key alone cannot bypass first-time owner credential verification",
+          "status": "passed"
+        },
+        {
+          "name": "a different restaurant owner proof cannot authorize the password change",
+          "status": "passed"
+        },
+        {
+          "name": "weak passwords do not consume the setup or activation key",
+          "status": "passed"
+        },
+        {
+          "name": "parallel password submissions have exactly one winner",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the key invalidates an outstanding first-password challenge",
+          "status": "passed"
+        },
+        {
+          "name": "Restaurant Admin activation is shared across new browsers, but credentials are not shared",
+          "status": "passed"
+        },
+        {
+          "name": "a personal Admin device token alone cannot access device APIs",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes this Admin browser immediately while another browser remains signed in",
+          "status": "passed"
+        },
+        {
+          "name": "background refresh cannot extend the seven-day inactivity deadline",
+          "status": "passed"
+        },
+        {
+          "name": "active Admin refresh renews inactivity and does not apply the terminal 12-hour cap",
+          "status": "passed"
+        },
+        {
+          "name": "an expired personal Admin session cannot be revived by background refresh",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the restaurant management grant also revokes personal Admin browsers",
+          "status": "passed"
+        },
+        {
+          "name": "a POS key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "a ANY key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "Admin keys do not expire, but terminal keys retain their expiry",
+          "status": "passed"
+        },
+        {
+          "name": "a replaced or expired setup challenge cannot change the password",
+          "status": "passed"
+        },
+        {
+          "name": "one Admin browser cannot pair its device token with another browser session",
+          "status": "passed"
+        },
+        {
+          "name": "a STAFF account cannot use the Admin account activation grant",
+          "status": "passed"
+        },
+        {
+          "name": "expiring one inactive Admin browser does not sign out an active browser",
+          "status": "passed"
+        },
+        {
+          "name": "an audited Admin-key reactivation restores sign-in without reviving old sessions or exposing the key in audits",
+          "status": "passed"
+        },
+        {
+          "name": "Admin and terminal owner sessions keep separate cookies in the same browser",
+          "status": "passed"
+        },
+        {
+          "name": "a default-password sign-in proof cannot mint an owner session after that password is changed",
+          "status": "passed"
+        },
+        {
+          "name": "a management key cannot mint an indefinitely authorized Admin device on the public key-only route",
+          "status": "passed"
+        },
+        {
+          "name": "an ambiguous registered email requires Jaman ID and cannot select an arbitrary restaurant",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-session-enforcement.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "an owner session on an activated Restaurant Admin device works",
+          "status": "passed"
+        },
+        {
+          "name": "suspending the restaurant stops the existing session and its refresh, and reactivating restores them",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the Restaurant Admin device ends the session and its refresh token",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}
