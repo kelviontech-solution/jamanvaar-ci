@@ -1,0 +1,12 @@
+.security-panels, .security-summary { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.security-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); }
+.security-center .detail-card { min-width: 0; overflow-x: auto; overflow-wrap: anywhere; }
+.security-center h2 { font-size: 16px; margin: 0 0 10px; }
+.security-summary strong { font-size: 22px; }
+.security-center .detail-card-title, .security-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.security-filters button { border-radius: 18px; border: 1px solid #cbd5df; background: transparent; color: inherit; font: inherit; padding: 7px 12px; cursor: pointer; }
+.security-filters button[aria-pressed=true] { background: #112c42; color: white; }
+.security-events { padding: 0; max-height: 330px; overflow-y: auto; }
+.security-events li { display: grid; gap: 8px; grid-template-columns: 1fr 1fr auto; padding: 12px 0; border-bottom: 1px solid #8795a433; }
+.security-warning { color: #9c3500; background: #fff1e6; padding: 2px 6px; border-radius: 5px; justify-self: start; }
+@media (max-width: 780px) { .security-events li { grid-template-columns: 1fr; gap: 4px; } }

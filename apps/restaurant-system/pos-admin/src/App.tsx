@@ -121,7 +121,7 @@ import { CustomerModal } from './components/CustomerModal';
 import { InventoryModal } from './components/InventoryModal';
 import { RecipeModal } from './components/RecipeModal';
 import { PrinterModal } from './components/PrinterModal';
-import { PrebuiltMenuModal } from './components/PrebuiltMenuModal';
+import { PrebuiltMenuModal, onboardingTemplates } from './components/PrebuiltMenuModal';
 import { StockAdjustModal } from './components/StockAdjustModal';
 import { WastageLogModal } from './components/inventory/WastageLogModal';
 import { CashDropModal } from './components/CashDropModal';
@@ -151,6 +151,8 @@ export default function PosAdminApp() {
   const [newCouponUsageLimit, setNewCouponUsageLimit] = useState('');
   const [newCouponType, setNewCouponType] = useState<'FLAT' | 'PERCENTAGE'>('FLAT');
   const [newCouponPhone, setNewCouponPhone] = useState('');
+  // Owner audit: validity had no field at all here and was hardcoded to a 2027 placeholder.
+  const [newCouponValidUntil, setNewCouponValidUntil] = useState(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   // Whether QR Ordering is in this restaurant's plan, as the server says (cached for a week offline).
   const qr = useQrEntitlement();
   const qrKnown = qr.state.status === 'ready';
@@ -435,6 +437,7 @@ export default function PosAdminApp() {
   const [printerToEdit, setPrinterToEdit] = useState<PrinterDevice | null>(null);
 
   const [isPrebuiltMenuModalOpen, setIsPrebuiltMenuModalOpen] = useState(false);
+  const [prebuiltTemplateId, setPrebuiltTemplateId] = useState('tpl-pizza');
 
   const [isStockAdjustModalOpen, setIsStockAdjustModalOpen] = useState(false);
   const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
@@ -561,19 +564,24 @@ export default function PosAdminApp() {
       return;
     }
     const forGuest = forPhone ? CustomerRepository.getByPhone(forPhone) : undefined;
+    const validUntilDate = new Date(`${newCouponValidUntil}T23:59:59`);
+    if (!newCouponValidUntil || Number.isNaN(validUntilDate.getTime()) || validUntilDate.getTime() <= Date.now()) {
+      showToast('Choose a valid-until date in the future.');
+      return;
+    }
 
     const usageLimit = newCouponUsageLimit.trim() ? Number(newCouponUsageLimit) : undefined;
     const off = newCouponType === 'PERCENTAGE' ? `${newCouponValue}% off` : `₹${newCouponValue} off`;
     const cpn: Coupon = {
       id: `cpn-${Date.now()}`,
       code: newCouponCode.toUpperCase(),
-      description: `${off} on orders above ₹${newCouponMin}${forPhone ? ` · only for ${forGuest?.name || forPhone}` : ''}`,
+      description: `${off} on orders above ₹${newCouponMin}${forPhone ? ` · only for ${forGuest?.name || forPhone}` : ''} · valid until ${validUntilDate.toLocaleDateString('en-IN')}`,
       discountType: newCouponType,
       discountValue: Number(newCouponValue),
       minOrderValue: Number(newCouponMin),
       ...(forPhone ? { customerPhone: forPhone } : {}),
       validFrom: new Date().toISOString(),
-      validUntil: '2027-12-31T23:59:59Z',
+      validUntil: validUntilDate.toISOString(),
       usageCount: 0,
       usageLimit,
       isActive: true
@@ -596,6 +604,7 @@ export default function PosAdminApp() {
     setNewCouponUsageLimit('');
     setNewCouponType('FLAT');
     setNewCouponPhone('');
+    setNewCouponValidUntil(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   };
 
   // Synchronized Data Sources
@@ -880,13 +889,15 @@ export default function PosAdminApp() {
             <ScreenErrorBoundary resetKey={activeTab}>
             {/* TAB 1: DASHBOARD */}
             {activeTab === 'OPERATIONS_HUB' && branchScopeReady && <OperationsConsole branchId={activeAdminBranch}/>}
-            {/* U04: shown above the dashboard in both apps now — Restaurant Admin used to render
-                this below the (empty, pre-launch) dashboard while Kiosk Admin showed it first. */}
-            {activeTab === 'DASHBOARD' && branchScopeReady && activeAdminBranch && activeAdminBranch !== 'all' && <LaunchCenter branchId={activeAdminBranch} onNavigate={setActiveTab}/>}
+            {/* Owner audit (page 01 · Today): a working restaurant with orders waiting had to
+                scroll past onboarding/setup to reach "Today at your restaurant". Live service
+                now leads; LaunchCenter (which collapses to a one-line "Finish setup · N/M" or
+                "launched" bar on its own, see LaunchCenter.tsx) follows it. */}
             {activeTab === 'DASHBOARD' && branchScopeReady && <><BranchBusinessDashboard onTask={task=>void openAttentionTask(task)} branchId={activeAdminBranch ?? 'all'} taskPages={isKioskAdmin ? ['SYNC','MENU'] : undefined} onNavigate={(page,entry) => {if(activeAdminBranch === 'all'){showToast('Choose the branch you want to manage in the Workspace selector.');return;}setDashboardBillingEntry(entry);setActiveTab(page);}}/></>}
+            {activeTab === 'DASHBOARD' && branchScopeReady && activeAdminBranch && activeAdminBranch !== 'all' && <LaunchCenter branchId={activeAdminBranch} onNavigate={setActiveTab}/>}
 
             {/* TAB 2: DIGITAL ORDERING & QR SUITE */}
-            {activeTab === 'QR_ORDERING' && <div className="qr-admin-app qr-admin-app--integrated h-full min-h-0 min-w-0"><QrConsole layout="integrated" onBack={() => setActiveTab('DASHBOARD')} onViewPlan={() => setActiveTab('LICENSE')} showToast={showToast} onManageServiceControls={() => { const url = new URL(location.href); url.searchParams.set('opsTask', 'service'); history.replaceState(null, '', url); setActiveTab('OPERATIONS_HUB'); window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'service' })); }} /></div>}
+            {activeTab === 'QR_ORDERING' && <div className="qr-admin-app qr-admin-app--integrated h-full min-h-0 min-w-0"><QrConsole layout="integrated" onBack={() => setActiveTab('DASHBOARD')} onViewPlan={() => setActiveTab('LICENSE')} showToast={showToast} enabledApps={enabledApps} kioskCount={kiosks.length} onManageServiceControls={() => { const url = new URL(location.href); url.searchParams.set('opsTask', 'service'); history.replaceState(null, '', url); setActiveTab('OPERATIONS_HUB'); window.dispatchEvent(new CustomEvent('jamanvaar-ops-open-task', { detail: 'service' })); }} /></div>}
 
             {/* TAB 3: BILLING / INVOICES */}
             {activeTab === 'BILLING_SALES' && (
@@ -1050,11 +1061,36 @@ export default function PosAdminApp() {
             {activeTab === 'KIOSK_PAYMENTS' && <div className="space-y-4"><SettingsPageHeader title="Kiosk payment settings" /><KioskPaymentSettingsPanel /></div>}
             {activeTab === 'FEEDBACK' && <FeedbackPanel orders={orders} />}
             {activeTab === 'TEMPLATES' && (
-              <SettingsPageHeader
-                title="Menu Templates"
-                description="Choose a starter menu for your restaurant type. Your current menu is retained."
-                actions={<Button variant="accent" size="sm" onClick={() => setIsPrebuiltMenuModalOpen(true)}>Load Restaurant Menu Template</Button>}
-              />
+              <div className="space-y-4">
+                <SettingsPageHeader
+                  title="Menu Templates"
+                  description="Choose a starter menu for your restaurant type. Your current menu is retained — the next screen lets you pick exactly which dishes to add, and skip or update ones you already have."
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {onboardingTemplates.map((tpl) => (
+                    <div key={tpl.id} className="bg-white rounded-2xl border border-jaman-border shadow-2xs p-4 flex flex-col gap-2">
+                      <div>
+                        <h3 className="font-bold text-sm text-jaman-navy">{tpl.name}</h3>
+                        <p className="text-xs text-slate-500">{tpl.cuisine}</p>
+                      </div>
+                      <p className="text-xs text-slate-600 line-clamp-2">{tpl.description}</p>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 font-semibold">
+                        <span>{tpl.approxItemCount}+ dishes</span>
+                        <span>·</span>
+                        <span>{tpl.categoryCount} categories</span>
+                      </div>
+                      <Button
+                        variant="accent"
+                        size="sm"
+                        className="mt-1"
+                        onClick={() => { setPrebuiltTemplateId(tpl.id); setIsPrebuiltMenuModalOpen(true); }}
+                      >
+                        Preview &amp; load this template
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
             {activeTab === 'KIOSK_EXPERIENCE' && hasApp('KIOSK_ADMIN') && <CustomerExperience branchId={activeAdminBranch || ''} kiosks={kiosks} showToast={showToast} onGoToSettings={()=>setActiveTab('SETTINGS')} />}
             {activeTab === 'KIOSK_DESIGN' && hasApp('KIOSK_ADMIN') && <KioskContentPanel showToast={showToast} />}
@@ -1132,9 +1168,13 @@ export default function PosAdminApp() {
                     <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Offers & Promo Coupons</h1>
                     <p className="text-sm text-[#4A5568] mt-1">Manage customer discounts and threshold promotions.</p>
                   </div>
-                  <Button variant="accent" size="sm" onClick={() => setIsAddCouponModalOpen(true)}>
-                    + Add Coupon Code
-                  </Button>
+                  {/* Owner audit (page 27): the empty state offered its own "Create coupon" button
+                      right below this one — two primary actions for the same single task. */}
+                  {coupons.length > 0 && (
+                    <Button variant="accent" size="sm" onClick={() => setIsAddCouponModalOpen(true)}>
+                      + Add Coupon Code
+                    </Button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1237,17 +1277,30 @@ export default function PosAdminApp() {
                   icon={<Settings className="w-6 h-6 text-slate-500" aria-hidden="true" />}
                 />
                 <section aria-label="Settings scope and shortcuts" title="Individual kiosk overrides are managed in Welcome Screen and Kiosk Settings." className="rounded-2xl border border-jaman-border bg-white p-4 space-y-3"><h2 className="text-sm font-bold text-jaman-navy">{db.restaurant.name} / {db.outlet.name}</h2><div className="flex flex-wrap gap-2">{([{tab:'GST_TAX',label:'GST & Tax'},{tab:'MENU_OPTIONS',label:'Customisations'},{tab:product === 'KIOSK_ADMIN' ? 'KIOSK_PAYMENTS' : 'PAYMENTS',label:'Payments'},{tab:'RECEIPTS',label:'Receipts'},{tab:'SYNC',label:'Devices & connections'},{tab:'LICENSE',label:'Licensed products'}] as const).filter(entry=>product && Object.hasOwn(PRODUCT_PAGES[product],entry.tab)).map(entry=><button type="button" key={entry.tab} className="min-h-11 rounded-xl border bg-white px-4 text-sm font-bold" onClick={()=>setActiveTab(entry.tab)}>{entry.label}</button>)}</div></section>
-                {/* The two compact device cards share a row on wide screens instead of leaving the right half empty. */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-                  {!isKioskAdmin && <TableServiceSettings showToast={showToast} />}
-                  <TerminalDisplaySettings showToast={showToast} />
-                  <DisplayPreferences showButtonSetting={false} />
+                {/* Owner audit (page 32): branch-wide rules and this-device-only display settings
+                    sat in the same unlabeled row with no indication which save affects everyone
+                    versus just this screen. Label the scopes; behavior and layout are unchanged. */}
+                {!isKioskAdmin && (
+                  <div className="space-y-2">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">Branch — applies to every device here</h2>
+                    <TableServiceSettings showToast={showToast} />
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">This device only</h2>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                    <TerminalDisplaySettings showToast={showToast} />
+                    <DisplayPreferences showButtonSetting={false} />
+                  </div>
                 </div>
                 {!isKioskAdmin && hasApp('WHATSAPP_ORDERING') && <WhatsAppChannelPanel showToast={showToast} />}
-                <ReportBrandingSettings
-                  showToast={showToast}
-                  onUpdated={() => setDbTick((t) => t + 1)}
-                />
+                <div className="space-y-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">Restaurant — applies everywhere</h2>
+                  <ReportBrandingSettings
+                    showToast={showToast}
+                    onUpdated={() => setDbTick((t) => t + 1)}
+                  />
+                </div>
                 {isKioskAdmin && <KioskDisplaySettingsPanel showToast={showToast} kiosks={kiosks.filter(kiosk => kiosk.branchId === activeAdminBranch)} />}
               </div>
             )}
@@ -1270,7 +1323,7 @@ export default function PosAdminApp() {
 
             {activeTab === 'INVENTORY_CONTROL' && planAllowsNavItem('INVENTORY_CONTROL', LicenseRepository.getLicense().entitlements) && <InventoryControlModule showToast={showToast} />}
 
-            {activeTab === 'SUPPORT' && <SupportTicketsModule showToast={showToast} />}
+            {activeTab === 'SUPPORT' && <SupportTicketsModule showToast={showToast} onNavigate={setActiveTab} />}
 
             {/* TAB 18: BACKUP & DATA RESTORE */}
             {activeTab === 'BACKUP' && (
@@ -1415,6 +1468,7 @@ export default function PosAdminApp() {
         <PrebuiltMenuModal
           isOpen={isPrebuiltMenuModalOpen}
           onClose={() => setIsPrebuiltMenuModalOpen(false)}
+          initialTemplateId={prebuiltTemplateId}
           onImported={(count) => showToast(count ? `Successfully imported ${count} dishes!` : 'No new dishes: the selected items are already on your menu.')}
         />
 
@@ -1510,6 +1564,25 @@ export default function PosAdminApp() {
                   className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
                 />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="coupon-valid-until" className="block text-xs font-bold text-slate-600 mb-1">Valid Until *</label>
+              <input
+                id="coupon-valid-until"
+                type="date"
+                required
+                min={new Date().toISOString().slice(0, 10)}
+                value={newCouponValidUntil}
+                onChange={(e) => setNewCouponValidUntil(e.target.value)}
+                className="w-full bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-jaman-navy"
+              />
+            </div>
+
+            <div className="text-xs text-slate-600 bg-jaman-ivory border border-jaman-border rounded-xl px-3.5 py-2.5">
+              {newCouponType === 'PERCENTAGE' ? `${newCouponValue || 0}% off` : `₹${newCouponValue || 0} off`} orders above ₹{newCouponMin || 0}
+              {newCouponUsageLimit.trim() ? `, usable ${newCouponUsageLimit} time${Number(newCouponUsageLimit) === 1 ? '' : 's'} total` : ', unlimited uses'}
+              {newCouponValidUntil ? `, until ${new Date(`${newCouponValidUntil}T00:00:00`).toLocaleDateString('en-IN')}` : ''}.
             </div>
 
             <div>
@@ -1636,12 +1709,15 @@ export default function PosAdminApp() {
         <NotificationToastContainer role="POS_ADMIN" />
         <UrgentGuestAlertModal role="POS_ADMIN" />
 
+        {/* Owner audit (shared defect #5): the header already shows an "Assistant" button at
+            sm+ widths (PosAdminHeader.tsx), so this floating one only needs to cover the narrow
+            screens where that header button is hidden — otherwise both appeared at once. */}
         {activeTab !== 'QR_ORDERING' && ai.showButton(db.restaurant?.showJamanAI !== false) && (
           <JamanAiFloatingButton
             onClick={handleOpenAssistant}
             isOpen={isAssistantOpen}
             position="bottom-right"
-            className="bottom-4! right-4! sm:bottom-6! sm:right-6!"
+            className="bottom-4! right-4! sm:hidden"
           />
         )}
 

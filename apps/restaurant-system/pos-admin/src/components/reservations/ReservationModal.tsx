@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { DiningTable } from '@jamanvaar/types';
+import { DiningTable, Reservation } from '@jamanvaar/types';
 import { Modal, Button, FormInput, FormSelect } from '@jamanvaar/ui';
 import { ReservationRepository, AuditRepository } from '@jamanvaar/database';
 import { getCurrentAdminName } from '../../currentAdminIdentity';
@@ -10,6 +10,7 @@ interface ReservationModalProps {
   tables: DiningTable[];
   defaultDate: string;
   onSaved: (customerName: string) => void;
+  reservations?: Reservation[];
 }
 
 export const ReservationModal: React.FC<ReservationModalProps> = ({
@@ -17,7 +18,8 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   onClose,
   tables,
   defaultDate,
-  onSaved
+  onSaved,
+  reservations = []
 }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -62,7 +64,30 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     }
 
     const reservationTime = new Date(`${date}T${time}:00`).toISOString();
+    if (new Date(reservationTime).getTime() <= Date.now()) {
+      setFormError('Reservation time must be in the future.');
+      return;
+    }
     const table = tables.find((t) => t.id === tableId);
+    if (table && guests > table.capacity) {
+      setFormError(`Table ${table.tableNumber} seats ${table.capacity} — choose a larger table or reduce the guest count.`);
+      return;
+    }
+    // A table seats one party at a time; guard the typical dining window either side of the slot.
+    const OVERLAP_WINDOW_MS = 90 * 60000;
+    if (table) {
+      const clash = reservations.find(
+        (r) =>
+          r.tableId === table.id &&
+          r.status !== 'CANCELLED' &&
+          r.status !== 'NO_SHOW' &&
+          Math.abs(new Date(r.reservationTime).getTime() - new Date(reservationTime).getTime()) < OVERLAP_WINDOW_MS
+      );
+      if (clash) {
+        setFormError(`Table ${table.tableNumber} already has a reservation for ${clash.customerName} at ${new Date(clash.reservationTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Choose a different table or time.`);
+        return;
+      }
+    }
 
     const created = ReservationRepository.create({
       customerName: customerName.trim(),
@@ -88,7 +113,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="New Table Reservation" maxWidth="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title="New Table Reservation" maxWidth="2xl">
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {formError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl px-3 py-2">

@@ -11,7 +11,7 @@ export const qrBundleSchema = z
             name: z.string().trim().min(1).max(80),
             description: z.string().trim().max(250),
             capabilities: z
-              .record(z.boolean())
+              .record(z.string(), z.boolean())
               .refine((v) => Object.keys(v).every((k) => Object.prototype.hasOwnProperty.call(QR_CAPABILITIES, k)), 'Unknown QR capability')
           })
           .strict()

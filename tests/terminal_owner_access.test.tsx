@@ -31,7 +31,7 @@ describe('owner sign-in answers from the cloud', () => {
 describe('2-hour idle lock for staff terminals', () => {
   beforeEach(() => { localStorage.clear(); });
   const saveWithIdle = (app: 'pos' | 'kds' | 'captain' | 'admin', idleMs: number) => {
-    SessionPersistence.save(app, { userId: 'u1', fullName: 'Ravi', role: 'role-cashier' } as never);
+    SessionPersistence.save(app, { userId: 'u1', fullName: 'Ravi', roleId: 'role-cashier', restaurantId: 'fixture' });
     const key = Object.keys(localStorage).find((k) => k.includes(`session:${app}:`))!;
     const s = JSON.parse(localStorage.getItem(key)!);
     s.lastActiveAt = Date.now() - idleMs;

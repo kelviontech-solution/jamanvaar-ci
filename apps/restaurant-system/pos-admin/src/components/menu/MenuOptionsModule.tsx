@@ -90,12 +90,16 @@ export const MenuPublishPanel: React.FC<{ showToast: (m: string) => void; change
           {status.warnings.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />{w}</li>)}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
-        <input className={`${input} flex-1 min-w-[12rem]`} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="What changed? (optional, for your records)" />
-        <button type="button" disabled={busy} onClick={publish} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand text-white text-sm font-bold disabled:opacity-60">
-          <Send className="w-4 h-4" /> {busy ? 'Publishing…' : 'Publish to guests'}
-        </button>
-      </div>
+      {/* Owner audit (page 26): the publish button and note field showed even when the menu was
+          already up to date, with nothing to publish. Only show them while there's a real change. */}
+      {dirty !== false && (
+        <div className="flex flex-wrap gap-2">
+          <input className={`${input} flex-1 min-w-[12rem]`} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="What changed? (optional, for your records)" />
+          <button type="button" disabled={busy} onClick={publish} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand text-white text-sm font-bold disabled:opacity-60">
+            <Send className="w-4 h-4" /> {busy ? 'Publishing…' : 'Publish to guests'}
+          </button>
+        </div>
+      )}
       <div>
         <button type="button" onClick={showPreview} className="text-xs font-bold text-brand">Preview what guests will see</button>
         {preview && (
@@ -137,9 +141,15 @@ export const GroupEditor: React.FC<{ group: ModifierGroup | null; onSaved: (g: M
     }
   };
 
+  const sharedWith = group ? ModifierAuthoring.usedBy(group.id) : [];
   return (
     <div className={`${card} space-y-3 border-brand`}>
       <h3 className="text-sm font-bold text-jaman-navy">{group ? `Edit "${group.name}"` : 'New customisation group'}</h3>
+      {sharedWith.length > 1 && (
+        <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+          This group is shared by {sharedWith.length} dishes ({sharedWith.slice(0, 3).join(', ')}{sharedWith.length > 3 ? '…' : ''}). Changing it here changes it for all of them.
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-xs font-bold text-slate-600">Name shown to guests<input className={input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Choose your cheese" /></label>
         <label className="text-xs font-bold text-slate-600">Short help text (optional)<input className={input} value={description} maxLength={120} onChange={(e) => setDescription(e.target.value)} /></label>
@@ -159,9 +169,9 @@ export const GroupEditor: React.FC<{ group: ModifierGroup | null; onSaved: (g: M
             <input type="number" min={0} step="0.5" className="w-24 bg-jaman-ivory border border-jaman-border rounded-xl px-2 py-2 text-sm" value={o.priceDelta} onChange={(e) => setOpt(i, { priceDelta: Number(e.target.value) })} />
             <label className="text-[11px] flex items-center gap-1"><input type="checkbox" checked={o.isDefault === true} onChange={(e) => setOpt(i, { isDefault: e.target.checked })} /> Pre-selected</label>
             <label className="text-[11px] flex items-center gap-1"><input type="checkbox" checked={o.isAvailable} onChange={(e) => setOpt(i, { isAvailable: e.target.checked })} /> Available</label>
-            <button type="button" aria-label="Move up" onClick={() => move(i, -1)} className="p-1 text-slate-500"><ArrowUp className="w-4 h-4" /></button>
-            <button type="button" aria-label="Move down" onClick={() => move(i, 1)} className="p-1 text-slate-500"><ArrowDown className="w-4 h-4" /></button>
-            <button type="button" aria-label="Remove option" onClick={() => setOptions((all) => all.filter((_, idx) => idx !== i))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+            <button type="button" aria-label="Move up" onClick={() => move(i, -1)} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"><ArrowUp className="w-4 h-4" /></button>
+            <button type="button" aria-label="Move down" onClick={() => move(i, 1)} className="min-w-11 min-h-11 flex items-center justify-center text-slate-500"><ArrowDown className="w-4 h-4" /></button>
+            <button type="button" aria-label="Remove option" onClick={() => setOptions((all) => all.filter((_, idx) => idx !== i))} className="min-w-11 min-h-11 flex items-center justify-center text-rose-500"><Trash2 className="w-4 h-4" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setOptions((o) => [...o, blankOption()])} className="text-xs font-bold text-brand inline-flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add option</button>
@@ -262,7 +272,11 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
   };
 
   return (
-    <div className="space-y-6">
+    // Owner audit (shared defect #1, width/rhythm): this page is a vertical list of cards, the
+    // same content shape as MenuCategoriesModule/StaffRolesModule (which both already use this
+    // width) -- it was the one list-style page with no width cap at all, so its cards stretched
+    // edge-to-edge on wide screens instead of staying a readable column like its siblings.
+    <div className="space-y-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">Customisations</h1>
         <p className="text-sm text-[#4A5568] mt-1">Choices guests can add to a dish, such as cheese, size or spice. Attach them to dishes in Menu &amp; Categories.</p>
@@ -289,11 +303,18 @@ export const MenuOptionsModule: React.FC<Props> = ({ showToast, onRequestConfirm
             <div className="min-w-0">
               <p className="font-bold text-jaman-navy text-sm">{g.name} {g.isRequired && <span className="ml-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200">Required</span>}</p>
               <p className="text-xs text-slate-500 mt-0.5">{g.options.map((o) => `${o.name}${o.priceDelta ? ` (+${inr(o.priceDelta)})` : ''}${o.isAvailable ? '' : ' [off]'}`).join(', ') || 'No options'}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Used on {ModifierAuthoring.usedBy(g.id).length} dish(es)</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {g.minSelections || g.maxSelections ? `Choose ${g.minSelections || 0}–${g.maxSelections || 'any'}` : 'No limit'} · {(() => {
+                  const used = ModifierAuthoring.usedBy(g.id);
+                  return used.length === 0 ? 'Not used on any dish' : `Used on ${used.slice(0, 3).join(', ')}${used.length > 3 ? ` +${used.length - 3} more` : ''}`;
+                })()}
+              </p>
             </div>
+            {/* Owner audit (shared defect #4, touch targets): these were below the 44px
+                minimum everywhere else in the app uses (e.g. StaffRolesModule.tsx). */}
             <div className="flex gap-2">
-              <button type="button" aria-label={`Edit ${g.name}`} onClick={() => setEditingGroup(g)} className="p-2 rounded-lg border border-jaman-border"><Pencil className="w-4 h-4" /></button>
-              <button type="button" aria-label={`Delete ${g.name}`} onClick={() => removeGroup(g)} className="p-2 rounded-lg border border-rose-200 text-rose-600"><Trash2 className="w-4 h-4" /></button>
+              <button type="button" aria-label={`Edit ${g.name}`} onClick={() => setEditingGroup(g)} className="min-w-11 min-h-11 flex items-center justify-center rounded-lg border border-jaman-border"><Pencil className="w-4 h-4" /></button>
+              <button type="button" aria-label={`Delete ${g.name}`} onClick={() => removeGroup(g)} className="min-w-11 min-h-11 flex items-center justify-center rounded-lg border border-rose-200 text-rose-600"><Trash2 className="w-4 h-4" /></button>
             </div>
           </div>
         ))}

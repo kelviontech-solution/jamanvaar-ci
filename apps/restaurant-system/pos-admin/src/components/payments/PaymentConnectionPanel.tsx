@@ -10,6 +10,23 @@ const emptyBank: SettlementBankDetails = {
   settlementAccountName: '', settlementBankName: '', settlementAccountNumber: '', settlementIfsc: '', settlementBankAccountType: 'CURRENT'
 };
 
+const CONNECTION_STATUS_LABEL: Record<string, string> = {
+  NOT_CONNECTED: 'Not turned on',
+  DISCONNECTED: 'Turned off',
+  PENDING_VERIFICATION: 'Waiting for Jamanvaar approval',
+  ACTIVE: 'On — kiosk guests can pay online',
+  SUSPENDED: 'Suspended by Jamanvaar'
+};
+const connectionStatusLabel = (status: string) => CONNECTION_STATUS_LABEL[status] ?? status.replaceAll('_', ' ');
+
+const BANK_STATUS_LABEL: Record<string, string> = {
+  NOT_ADDED: 'No bank account added yet',
+  PENDING: 'Submitted — waiting for Jamanvaar to verify it',
+  VERIFIED: 'Verified — ready to receive payouts',
+  REJECTED: 'Rejected — check the details and resubmit'
+};
+const bankStatusLabel = (status: string) => BANK_STATUS_LABEL[status] ?? status.replaceAll('_', ' ');
+
 export function PaymentConnectionPanel({ onStatusChange }: { onStatusChange?: (status: PaymentConnectionStatus) => void }) {
   const admin = SessionPersistence.load('admin');
   const canManage = admin?.roleId === 'role-admin' || admin?.roleId === 'role-manager';
@@ -75,7 +92,7 @@ export function PaymentConnectionPanel({ onStatusChange }: { onStatusChange?: (s
       {status && <>
         <p className="text-xs text-[#4A5568]">Kiosk QR payments collect into Jamanvaar's account. Your net payable is transferred manually after your bank details are verified.</p>
         <div className="text-xs bg-jaman-ivory rounded-xl p-3 space-y-1">
-          <p>Online payments: <strong>{status.status.replaceAll('_', ' ')}</strong></p>
+          <p>Online payments: <strong>{connectionStatusLabel(status.status)}</strong></p>
           <p>Jamanvaar Fee: <strong>{((status.effectiveCommissionBps ?? 300) / 100).toFixed(2)}%</strong> on kiosk QR payments only. Super Admin controls this rate.</p>
           <p>Current collection account: <strong>Jamanvaar</strong></p>
           <p>Current payout mode: <strong>Manual bank transfer</strong></p>
@@ -94,7 +111,7 @@ export function PaymentConnectionPanel({ onStatusChange }: { onStatusChange?: (s
         {status.directSettlementRequested && <p className="text-xs text-amber-700 font-bold">Direct settlement requested - awaiting Route activation and linked account verification.</p>}
         <div className="flex items-center justify-between border-t border-jaman-border pt-3">
           <div className="text-xs">
-            <strong>Payout bank: {status.bankVerificationStatus ?? 'NOT_ADDED'}</strong>
+            <strong>Payout bank: {bankStatusLabel(status.bankVerificationStatus ?? 'NOT_ADDED')}</strong>
             {status.settlementAccountNumberMasked && <p>{status.settlementAccountName} | {status.settlementBankName} | {status.settlementAccountNumberMasked} | {status.settlementIfsc}</p>}
             {status.settlementUpiVpa && <p>Existing payout destination: {status.settlementUpiVpa}</p>}
           </div>

@@ -1,0 +1,21 @@
+{
+  "status": "PASS_WITH_REMAINING_MODERATE_ADVISORIES",
+  "checkedAt": "2026-12-29T01:04:07.561Z",
+  "scope": "Locked production dependencies; development tools excluded",
+  "counts": {
+    "info": 0,
+    "low": 0,
+    "moderate": 5,
+    "high": 0,
+    "critical": 0,
+    "total": 5
+  },
+  "remaining": [
+    "archiver",
+    "archiver-utils",
+    "glob",
+    "minimatch",
+    "zip-stream"
+  ],
+  "note": "Remaining archive/glob transitive advisories are recorded, not claimed resolved; a separate major archive-library migration is not included in the authentication release."
+}

@@ -17,9 +17,19 @@ const PLATFORM_ICON: Record<string, React.ComponentType<{ className?: string }>>
  * version can have a different file per platform (Windows .exe vs Android .apk), so
  * each available platform gets its own download button.
  */
+// Owner audit (page 36): every platform's download button looked equally prominent, forcing the
+// owner to know which one matched their own device. Detect it and recommend that one first.
+function detectPlatform(): string {
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return 'android';
+  if (/windows/i.test(ua)) return 'electron';
+  return 'web';
+}
+
 export function AppDownloadsModule() {
   const [apps, setApps] = useState<CloudAppCatalogEntry[] | null>(null);
   const [error, setError] = useState('');
+  const devicePlatform = detectPlatform();
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +46,11 @@ export function AppDownloadsModule() {
   }, []);
 
   return (
-    <div className="space-y-6" data-testid="app-downloads-page">
+    // Owner audit (shared defect #1, width/rhythm): this page's grid caps at 3 columns
+    // (lg:grid-cols-3) with no wider breakpoint, so with no width cap the 3 cards just stretched
+    // very wide on large desktop monitors instead of staying a comfortable card width, like the
+    // app's other grid/list pages (MenuCategoriesModule, StaffRolesModule) already do.
+    <div className="space-y-6 max-w-7xl mx-auto" data-testid="app-downloads-page">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy">App Downloads</h1>
         <p className="text-slate-600 mt-1">
@@ -123,18 +137,20 @@ export function AppDownloadsModule() {
                   </div>
                 ) : hasRelease ? (
                   <div className="flex flex-col gap-2 mt-1">
-                    {downloads.map(([platform, url]) => {
+                    {[...downloads].sort(([a], [b]) => (a === devicePlatform ? -1 : b === devicePlatform ? 1 : 0)).map(([platform, url]) => {
                       const Icon = PLATFORM_ICON[platform] || Package;
+                      const recommended = platform === devicePlatform;
                       return (
                         <a
                           key={platform}
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-jaman-navy text-white font-bold text-sm py-2.5 hover:bg-jaman-navy/90 transition-colors"
+                          className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold text-sm py-2.5 transition-colors ${recommended ? 'bg-jaman-navy text-white hover:bg-jaman-navy/90' : 'bg-jaman-cream text-jaman-navy hover:bg-slate-100 border border-jaman-border'}`}
                         >
                           <Icon className="w-4 h-4" />
                           Download for {platform === 'electron' ? 'Windows' : platform[0].toUpperCase() + platform.slice(1)}
+                          {recommended && <span className="text-[10px] font-bold uppercase tracking-wide bg-white/20 rounded-full px-1.5 py-0.5">This device</span>}
                         </a>
                       );
                     })}

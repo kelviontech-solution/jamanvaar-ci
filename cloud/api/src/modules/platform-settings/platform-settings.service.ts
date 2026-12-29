@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PlatformUser } from '@prisma/client';
+import { PlatformUser, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BrandingService } from './branding.service';
@@ -84,7 +84,7 @@ export class PlatformSettingsService {
       const updated = await tx.platformSetting.update({
         where: { key },
         data: {
-          value,
+          value: value as Prisma.InputJsonValue,
           updatedBy: actor.id
         }
       });

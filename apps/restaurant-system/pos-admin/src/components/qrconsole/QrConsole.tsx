@@ -58,7 +58,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { copyText, generateQrDataUrl, formatRestaurantDate } from "@jamanvaar/utils";
-import { CloudApiError } from "../../cloud/cloudClient";
+import { CloudApiError, type AppCode } from "../../cloud/cloudClient";
 import {
   QrAdminApi,
   type QrBranch,
@@ -104,12 +104,21 @@ function QrConsoleContent({
   layout = "embedded",
   onBack,
   onManageServiceControls,
+  enabledApps,
+  kioskCount,
 }: {
   onViewPlan: () => void;
   showToast: (msg: string) => void;
   layout?: "embedded" | "workspace" | "integrated";
   onBack?: () => void;
   onManageServiceControls?: () => void;
+  /** Which admin products this restaurant actually has (POS_ADMIN/KIOSK_ADMIN/QR_ORDERING) --
+      feeds the Guided Menu Setup's end-of-flow unified onboarding checklist (PlanOnboarding),
+      so it covers every active product's own setup steps, not only QR's. */
+  enabledApps?: AppCode[];
+  /** This branch's connected kiosk count, already fetched by the caller — reused here instead
+      of a second fetch, for the same unified checklist's "connect this branch's kiosks" step. */
+  kioskCount?: number;
 }) {
   const { state, refresh } = useQrEntitlement();
   const {confirm:confirmNavigation,confirmDialog:navigationDialog} = useConfirm();
@@ -354,7 +363,17 @@ function QrConsoleContent({
                 : "Guests scan the code on their table, order from your menu, and the order reaches your counter and kitchen."}
             </p>
           </div>
-          <div className="qr-page-heading-actions"><QrAiAssistant />
+          <div className="qr-page-heading-actions">
+          {/* Owner audit (page 21 · QR Ordering): a clearly labeled Return button was only
+              reachable after opening the hamburger drawer. Placed beside the page title instead
+              of as a new grid row, since this heading-actions slot is already proven to render
+              correctly in every layout mode (embedded/workspace/integrated). */}
+          {workspace && onBack && (
+            <button type="button" className="qr-btn secondary" onClick={onBack}>
+              ← Return to restaurant
+            </button>
+          )}
+          <QrAiAssistant />
           <span className="qr-access-status inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
             <CheckCircle2 className="w-3.5 h-3.5" /> QR access granted{" "}
             {entitlement.source === "MANUAL_OVERRIDE"
@@ -440,7 +459,7 @@ function QrConsoleContent({
             hideNavigation={workspace}
           />
         )}
-        {tab === 'ONBOARDING' && <QrOnboarding onNavigate={page=>void navigate(page as Tab)}/>}
+        {tab === 'ONBOARDING' && <QrOnboarding onNavigate={page=>void navigate(page as Tab)} enabledApps={enabledApps} kioskCount={kioskCount}/>}
         {(tab === 'PAYMENTS' || tab === 'ACCEPTANCE' || tab === 'RECONCILIATION') && <QrPaymentsWorkspace initial={tab === 'ACCEPTANCE' ? 'test' : tab === 'RECONCILIATION' ? 'collections' : 'setup'} showToast={showToast} />}
         {tab === 'CALENDAR' && <QrPickupCalendar/>}
         {tab === 'RESERVATIONS' && <QrReservationsInbox/>}
@@ -807,6 +826,13 @@ function TablesAndQr({ showToast, onWebsite, onDesign }: { onWebsite: () => void
         </select>}
         <input type="search" className="rounded-xl border px-3 py-2" aria-label="Find a table" placeholder="Search table or area" value={search} onChange={e => { setSearch(e.target.value); setSelected(new Set()); }} />
         <label><input type="checkbox" checked={missingOnly} onChange={e => { setMissingOnly(e.target.checked); setSelected(new Set()); }} /> Needs a code</label>
+        {/* Owner audit (QR workspace Group C · Tables & QR): there was no one-click way to select
+            every table missing a code — only a generic "active tables" shortcut meant for printing. */}
+        {!!missing.length && (
+          <button className="underline" disabled={!!busy} onClick={() => setSelected(new Set(missing.map(r => r.tableId)))}>
+            Select all {missing.length} missing {missing.length === 1 ? 'code' : 'codes'}
+          </button>
+        )}
         <button className="underline" disabled={!visible.some(r => r.isActive) || !!busy} onClick={() => setSelected(new Set(visible.filter(r => r.isActive).map(r => r.tableId)))}>Select visible active tables</button>
         {!!selected.size && <button className="underline" onClick={() => setSelected(new Set())}>Clear selection ({selected.size})</button>}
       </div>}
@@ -1148,7 +1174,7 @@ function TablesAndQr({ showToast, onWebsite, onDesign }: { onWebsite: () => void
                             "Code revoked",
                           );
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
+                      className="min-h-11 inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold"
                       title="Revoke"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Revoke QR
@@ -1422,7 +1448,7 @@ function Settings({ showToast }: { showToast: (m: string) => void }) {
   if (error) return <div className="text-sm text-rose-700">{error}</div>;
   if (!data) return <div className="text-sm text-slate-500">Loading…</div>;
   return (
-    <div className="space-y-4 max-w-3xl">
+    <div className="space-y-4 w-full min-w-0">
     <p className="text-sm"><strong>{scope.name}</strong> &middot; Each switch saves immediately. Changing ordering affects guests using printed codes.</p>
     <details><summary className="cursor-pointer font-bold">Display preferences</summary><DisplayPreferences showButtonSetting={false} /></details>
     <div className="rounded-2xl border border-jaman-border bg-white divide-y overflow-hidden">

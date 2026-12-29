@@ -37,6 +37,7 @@ export class TransactionCipher implements StorageCipher {
 }
 
 export function storageEncryptionFormat(driver: SqlDriver): Record<string,unknown> | undefined {
+  if(driver.all("SELECT name FROM sqlite_master WHERE type='table' AND name='storage_protection'").length && driver.all('SELECT id FROM storage_protection WHERE id=1').length) throw new Error('LOCAL_STORAGE_LEGACY_FORMAT_REQUIRES_RECOVERY: Preserve the original key and database. Automatic format replacement was stopped.');
   const exists=driver.all("SELECT name FROM sqlite_master WHERE type='table' AND name='local_storage_format'").length;
   const format=exists?driver.all('SELECT version,key_id,scrubbed FROM local_storage_format WHERE id=1')[0]:undefined;
   if(!format){

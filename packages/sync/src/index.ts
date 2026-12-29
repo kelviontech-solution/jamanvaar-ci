@@ -38,3 +38,5 @@ export * from './first_login';
 export * from './automatic_backup';
 export * from './terminal_backup';
 export * from './hourly_recovery';
+
+export * from './kiosk_vault';

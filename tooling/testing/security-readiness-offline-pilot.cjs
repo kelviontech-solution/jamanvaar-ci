@@ -1,6 +1,7 @@
 // Actual browser cash checkout during a network outage, then one-time cloud sync.
 const q = require('../qa/browser-audit-lib.cjs');
 const { sql } = require('./backup-recovery-lib.cjs');
+const { login } = require('../qa/browser-audit-terminal-login.cjs');
 if (!/^jamanvaar_browser_test_\d+$/.test(q.state.databaseName)) throw Error('Expected disposable test database');
 async function localOrders(p) {
   return p.evaluate(async () => {
@@ -15,8 +16,14 @@ async function localOrders(p) {
 async function cloudOrders() { return (await q.mustApi('GET','/api/v1/orders/sync?afterSeq=0',undefined,q.state.posActivation.deviceToken)).orders; }
 async function main() {
   const p = await q.open('pos');
+  p.setDefaultTimeout(30000); // Cold Vite/lazy-module setup is not an application SLA assertion.
   let paidId;
   try {
+    if (!await q.test(p, 'Issued cashier PIN unlocks the existing test terminal after inactivity', async () => {
+      await login(p, 'pos', 'Cashier');
+      await q.expect(p.getByRole('button', { name: 'Billing', exact: true })).toBeVisible();
+      return { existingRegistrationPreserved: true, staffUnlockVerified: true };
+    })) throw Error('Cashier fixture did not unlock');
     await p.getByRole('button', { name: 'Billing', exact: true }).click();
     const restore = p.getByRole('button', { name: 'Restore Order', exact: true });
     if (await restore.isVisible().catch(()=>false)) await restore.click();
@@ -77,4 +84,4 @@ async function main() {
     });
   } finally { await p._audit.ctx.setOffline(false).catch(()=>{}); await q.close(); }
 }
-main().catch(async()=>{await q.close();console.error('FAIL: isolated offline billing pilot; inspect sanitized evidence');process.exitCode=1;});
+main().catch(async error=>{await q.close();console.error('FAIL: isolated offline billing pilot: '+q.scrub(error.message));process.exitCode=1;});

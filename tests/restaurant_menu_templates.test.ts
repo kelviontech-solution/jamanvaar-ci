@@ -155,3 +155,16 @@ describe('confirmed duplicate archiving', () => {
   });
   it('uses Unicode identity without merging Gujarati dishes or deleting menu on page opening', () => { expect(MenuRepository.normalizeDishName(' ખમણ ')).toBe(MenuRepository.normalizeDishName('ખમણ')); expect(MenuRepository.normalizeDishName('ખમણ')).not.toBe(MenuRepository.normalizeDishName('ઢોકળા')); });
 });
+
+it('loads Shivshakti with individual photos and the printed price options', () => {
+  const result = load('tpl-shivshakti');
+  expect(result.importedItemsCount).toBe(166);
+  expect(result.importedCategoriesCount).toBe(20);
+  expect(result.importedVariantsCount).toBe(134);
+  expect(new Set(db.menuItems.map(item => item.imageUrl)).size).toBe(166);
+  const family = db.menuItems.find(item => item.name === 'Vanilla Family Pack')!;
+  expect(family.price).toBe(200);
+  const group = db.modifierGroups.find(g => g.id === family.modifierGroupIds[0])!;
+  expect(group.options.map(o => [o.name, o.priceDelta])).toEqual([['500 ml', 0], ['1 L', 120]]);
+  expect(load('tpl-shivshakti').skippedItemsCount).toBe(166);
+});

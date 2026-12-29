@@ -1,3 +1,4 @@
+import { shivshakti } from './shivshakti';
 import '@jamanvaar/types';
 import { enrichRestaurantTemplates } from './restaurant_template_catalog';
 import { PREBUILT_MENU_TEMPLATES_ALL, MenuTemplate } from './menu_templates_data';
@@ -15,4 +16,4 @@ export interface MenuImportRecord {
   version: string;
 }
 
-export const PREBUILT_MENU_TEMPLATES: MenuTemplate[] = enrichRestaurantTemplates(PREBUILT_MENU_TEMPLATES_ALL);
+export const PREBUILT_MENU_TEMPLATES: MenuTemplate[] = [...enrichRestaurantTemplates(PREBUILT_MENU_TEMPLATES_ALL), shivshakti];

@@ -53,6 +53,35 @@ export class EmailService {
     return this.transporter;
   }
 
+  async notifySignIn(to: string, app: 'Super Admin' | 'Restaurant Admin') {
+    try {
+      await this.send(to, 'JAMANVAAR - New sign-in to ' + app,
+        '<div style="font-family:Arial,sans-serif;color:#0b253a;max-width:520px">' +
+        '<h2>New sign-in to ' + app + '</h2><p>Time: ' + new Date().toUTCString() +
+        '</p><p>If this was you, no action is needed.</p>' +
+        '<p>If you do not recognize this sign-in, open JAMANVAAR directly, change your password and contact your administrator. Never share a PIN or login code.</p></div>');
+    } catch {
+      this.logger.warn('Sign-in notification could not be delivered.');
+    }
+  }
+
+  async notifyPlatformChange(to: string, event: 'role' | 'password' | 'disabled' | 'enabled'): Promise<void> {
+    const [title, detail] = {
+      role: ['Your platform role changed', 'All previous sessions have ended. Sign in again to use your updated permissions.'],
+      password: ['Your platform password changed', 'Other active sessions have been signed out.'],
+      disabled: ['Your platform account was disabled', 'Your platform sessions have ended.'],
+      enabled: ['Your platform account was enabled', 'You can sign in again.']
+    }[event];
+    try {
+      await this.send(to, 'JAMANVAAR security update - ' + title,
+        '<div style="font-family:Arial,sans-serif;color:#0b253a;max-width:520px">' +
+        '<h2>' + title + '</h2><p>' + detail + '</p><p>Recorded at ' + new Date().toUTCString() +
+        '.</p><p>If you did not expect this change, contact your platform owner immediately through a trusted channel. Never share your password or sign-in code.</p></div>');
+    } catch {
+      this.logger.warn('Platform security notification could not be delivered.');
+    }
+  }
+
   /** Returns whether a message actually left the server — never a silent guess. */
   async send(
     to: string,
@@ -60,8 +89,11 @@ export class EmailService {
     html: string,
     attachments?: Array<{ filename: string; content: Buffer; contentType: string }>
   ): Promise<boolean> {
+    // Reserved fixture addresses cannot receive Internet mail. Never submit them
+    // to a real provider during a scoped deployment acceptance check.
+    if (this.config.get<string>('NODE_ENV') === 'production' && /@[^@]+\.invalid$/i.test(to.trim())) return false;
     if (!this.configured) {
-      this.logger.warn(`Email not sent (SMTP not configured on this server): "${subject}" to ${to}`);
+      this.logger.warn('Email not sent. SMTP is not configured.');
       return false;
     }
     const fromName = this.config.get<string>('SMTP_FROM_NAME') ?? 'JAMANVAAR';

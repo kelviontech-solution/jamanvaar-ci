@@ -114,7 +114,7 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
       </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Today's Bookings</span>
           <div className="text-2xl font-bold text-jaman-navy tabular-nums">{todayCount}</div>
@@ -136,12 +136,28 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
             <CalendarClock className="w-4 h-4 text-slate-500" />
             <span className="font-bold text-sm text-jaman-navy">Bookings for</span>
           </div>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="bg-white border border-jaman-border rounded-xl px-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand"
-          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayKey)}
+              className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-bold border ${selectedDate === todayKey ? 'bg-brand/[0.09] text-brand ring-1 ring-inset ring-brand/40' : 'bg-white border-jaman-border text-slate-600 hover:bg-jaman-cream'}`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().slice(0, 10))}
+              className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-bold border ${selectedDate === new Date(Date.now() + 86400000).toISOString().slice(0, 10) ? 'bg-brand/[0.09] text-brand ring-1 ring-inset ring-brand/40' : 'bg-white border-jaman-border text-slate-600 hover:bg-jaman-cream'}`}
+            >
+              Tomorrow
+            </button>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="bg-white border border-jaman-border rounded-xl px-3 py-1.5 text-xs font-bold text-jaman-navy focus:outline-none focus:border-brand"
+            />
+          </div>
         </div>
 
         {dayReservations.length === 0 ? (
@@ -192,21 +208,23 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
                       <button
                         onClick={() => setStatus(res, 'SEATED')}
                         title="Mark Seated"
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="min-h-11 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" /> Seat
                       </button>
                       <button
                         onClick={() => setStatus(res, 'NO_SHOW')}
                         title="Mark No-Show"
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="min-h-11 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <UserX className="w-3.5 h-3.5" /> No-Show
                       </button>
+                      {/* Owner audit (shared defect #4, touch targets): these three row actions
+                          were below the 44px minimum used elsewhere in the app. */}
                       <button
                         onClick={() => handleCancel(res)}
                         title="Cancel"
-                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                        className="min-w-11 min-h-11 flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                       </button>
@@ -224,6 +242,7 @@ export const ReservationsModule: React.FC<ReservationsModuleProps> = ({
         onClose={() => setIsModalOpen(false)}
         tables={tables}
         defaultDate={selectedDate}
+        reservations={reservations}
         onSaved={(name) => showToast(`Reservation created for ${name}`)}
       />
     </div>

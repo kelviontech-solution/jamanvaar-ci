@@ -246,7 +246,8 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
   useEffect(() => {
     void load();
   }, [mode]);
-  useQrUnsavedChanges(!!data && JSON.stringify(draft) !== JSON.stringify(data.settings));
+  const dirty = !!data && JSON.stringify(draft) !== JSON.stringify(data.settings);
+  useQrUnsavedChanges(dirty);
   const licensed = data?.capabilities.capabilities.some(
     (c: any) =>
       c.code ===
@@ -340,8 +341,14 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
           />
         </div>
       )}
+      {/* Owner audit (Group A · Service Requests, Group F · Pickup Scheduling): cooldown/expiry/
+          escalation fields (service) and numeric slots/hours (pickup) showed immediately, even
+          with the feature off and the queue empty. Collapse them behind a disclosure, open by
+          default only once the feature is enabled or there's an unsaved edit in progress. */}
       {licensed && (
-      <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
+      <details open={!!draft[mode === 'service' ? 'serviceEnabled' : 'pickupEnabled'] || dirty}>
+        <summary className="cursor-pointer font-bold">{mode === 'service' ? 'Manage requests' : 'Advanced settings'}</summary>
+      <fieldset disabled={busy} className="space-y-4 disabled:opacity-60 mt-3">
         {mode === "service" ? (
           <>
             <label className="flex items-center gap-2">
@@ -603,6 +610,7 @@ function OperationsSettings({ mode }: { mode: "service" | "pickup" }) {
           {busy ? "Saving…" : "Save settings"}
         </button>
       </fieldset>
+      </details>
       )}
       {error && (
         <p role="alert" className="text-rose-700">
@@ -654,6 +662,9 @@ function FunnelChart({ funnel }: { funnel: Record<string, number> }) {
           );
         })}
       </div>
+      {top < 5 && (
+        <p className="mt-3 text-xs text-amber-700">Too few sessions in this range to draw a reliable trend from these percentages.</p>
+      )}
     </div>
   );
 }
@@ -808,8 +819,10 @@ function TopDishes({ items }: { items: Array<{ id: string; name: string; netColl
 }
 
 export function QrMenuPerformance() {
+  // Owner audit (QR workspace Group B): this page defaulted to today-only, a different default
+  // range than Analytics' 7-day window right next to it, for no apparent reason — matched here.
   const today = formatRestaurantDate(new Date(),'ISO_DATE'),
-    [from, setFrom] = useState(today), [to, setTo] = useState(today),
+    [from, setFrom] = useState(formatRestaurantDate(new Date(Date.now() - 6 * 86400000), 'ISO_DATE')), [to, setTo] = useState(today),
     [data, setData] = useState<any>(null), [error, setError] = useState(''),
     [locked,setLocked]=useState(false),[busy,setBusy]=useState(false),[access,setAccess]=useState<{planName?:string|null;reason?:string;entitlementKey?:string}|null>(null);
   const load = async () => {
@@ -1186,7 +1199,7 @@ export function QrBrandStudio() {
               Optional advanced branding
             </legend>
             {capabilityCheckFailed ? (
-              <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
                 Couldn't check your license for this feature.{" "}
                 <button type="button" className="font-bold underline" onClick={() => void loadCapability()}>
                   Retry

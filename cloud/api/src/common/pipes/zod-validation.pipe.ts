@@ -13,9 +13,11 @@ import { ZodSchema } from 'zod';
  * against the body schema and reject the request with unrelated "field is
  * Required" errors.
  */
-export class ZodValidationPipe implements PipeTransform {
-  constructor(private readonly schema: ZodSchema) {}
+export class ZodValidationPipe<T> implements PipeTransform {
+  constructor(private readonly schema: ZodSchema<T>) {}
 
+  transform(value: unknown, metadata: ArgumentMetadata & { type: 'body' }): T;
+  transform(value: unknown, metadata: ArgumentMetadata): unknown;
   transform(value: unknown, metadata: ArgumentMetadata) {
     if (metadata.type !== 'body') {
       return value;

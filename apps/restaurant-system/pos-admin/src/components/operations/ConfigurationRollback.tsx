@@ -22,7 +22,7 @@ export function ConfigurationRollback({ branch }: { branch: string }) {
   const load = () =>
     ops<Versions>(branch, 'rollback/versions')
       .then(setVersions)
-      .catch((e) => setMessage(e.message));
+      .catch((e) => setMessage(e?.message || 'Could not load saved versions.'));
   useEffect(() => {
     void load();
   }, [branch]);
@@ -37,11 +37,15 @@ export function ConfigurationRollback({ branch }: { branch: string }) {
       setBusy(false);
     }
   }
+  const noVersions = versions && !(kind === 'MENU' ? versions.menus : versions.appearances).length;
   return (
     <section className="ops-card">
       <h3>Review & restore configuration</h3>
       <p>Restore selected prices, availability, photos or appearance fields from a saved version. Past orders and payments keep their original records.</p>
       {message && <p role="status">{message}</p>}
+      {!versions && (message
+        ? <button type="button" onClick={() => { setMessage(''); void load(); }}>Retry loading versions</button>
+        : <p role="status">Loading saved versions...</p>)}
       {versions && (
         <form
           key={kind}
@@ -68,7 +72,7 @@ export function ConfigurationRollback({ branch }: { branch: string }) {
             </label>
             <label>
               Previous version
-              <select aria-label="Previous version" name="version" required>
+              <select aria-label="Previous version" name="version" disabled={noVersions} required>
                 <option value="">Choose version</option>
                 {kind === 'MENU'
                   ? versions.menus.map((v) => (
@@ -106,7 +110,8 @@ export function ConfigurationRollback({ branch }: { branch: string }) {
             {kind === 'APPEARANCE' && !versions.appearances.length && (
               <p>Appearance history starts with the next saved change. Earlier versions cannot be reconstructed.</p>
             )}
-            <button type="submit" className="ops-primary">Preview selected restoration</button>
+            {kind === 'MENU' && noVersions && <p>No saved menu versions yet.</p>}
+            <button type="submit" disabled={noVersions} className="ops-primary">Preview selected restoration</button>
           </fieldset>
         </form>
       )}

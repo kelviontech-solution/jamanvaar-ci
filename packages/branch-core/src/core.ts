@@ -91,7 +91,7 @@ const orderEventSchema = z.object({
   notes: z.string().optional(),
   paymentStatus: z.string().transform(s => s.toUpperCase()).pipe(z.enum(PAYMENT_STATUSES)).optional(),
   paymentMethod: z.string().max(32).optional(),
-  meta: z.record(z.unknown()).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
   updatedAt: z.string().min(1)
 });
 type OrderEvent = z.infer<typeof orderEventSchema>;

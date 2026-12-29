@@ -398,9 +398,23 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={itemToEdit ? `Edit Dish: ${itemToEdit.name}` : 'Add New Dish to Catalog'}
-      maxWidth="lg"
+      maxWidth="2xl"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <button
+            type="submit"
+            form="item-modal-form"
+            className="min-h-11 px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-sm rounded-xl shadow-xs transition-all active:scale-95"
+          >
+            {itemToEdit ? 'Save Changes' : 'Create Dish'}
+          </button>
+        </div>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4 py-1">
+      <form id="item-modal-form" onSubmit={handleSubmit} className="space-y-4 py-1">
         {/* Name & Price */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -685,7 +699,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       />
                       <span className="text-xs font-semibold text-slate-500">{ing.unit}</span>
                     </div>
-                    <button type="button" onClick={() => handleRemoveIngredient(idx)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg">
+                    <button type="button" onClick={() => handleRemoveIngredient(idx)} aria-label="Remove ingredient" className="min-w-11 min-h-11 flex items-center justify-center text-rose-500 hover:bg-rose-50 rounded-lg">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -852,19 +866,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             {formError}
           </p>
         )}
-
-        {/* Actions */}
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <button
-            type="submit"
-            className="min-h-11 px-4 py-2 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-sm rounded-xl shadow-xs transition-all active:scale-95"
-          >
-            {itemToEdit ? 'Save Changes' : 'Create Dish'}
-          </button>
-        </div>
       </form>
 
       {/* Phonetic virtual keyboard for the translation fields above — bound to whichever

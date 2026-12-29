@@ -14,6 +14,7 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['./test/setup.ts'],
     testTimeout: 20000,
+    hookTimeout: 60000,
     fileParallelism: false,
     // The default reporter collapses a passing test's own console.log output, which has
     // silently hidden real load-test numbers before (see docs/reports/robustness-scalability-

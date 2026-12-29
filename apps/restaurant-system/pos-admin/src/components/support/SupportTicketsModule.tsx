@@ -2,7 +2,8 @@ import { db, getTerminalId } from '@jamanvaar/database';
 import { collectDiagnostics } from '@jamanvaar/sync';
 import { activeAdminBranch } from '../../adminBranchScope';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LifeBuoy, Paperclip, Plus, ArrowLeft, Send } from 'lucide-react';
+import { LifeBuoy, Paperclip, Plus, ArrowLeft, Send, Wifi, Printer, CreditCard, ClipboardList } from 'lucide-react';
+import type { PosAdminTab } from '../../navigation/adminTabs';
 import {
   attachToSupportTicket,
   createSupportTicket,
@@ -68,10 +69,19 @@ interface Props {
   showToast: (msg: string) => void;
   /** Inside the QR workspace, whose page heading already names the page. */
   embedded?: boolean;
+  /** When given, shows quick links to the self-service pages that fix most common issues before raising a ticket. */
+  onNavigate?: (page: PosAdminTab) => void;
 }
 
+const COMMON_FIXES: Array<{ label: string; icon: React.ComponentType<{ className?: string }>; page: PosAdminTab }> = [
+  { label: 'Sync or data not updating', icon: Wifi, page: 'SYNC' },
+  { label: 'Printer not printing', icon: Printer, page: 'HARDWARE' },
+  { label: 'Payment or payout question', icon: CreditCard, page: 'PAYMENTS' },
+  { label: 'Order or billing issue', icon: ClipboardList, page: 'ORDERS' }
+];
+
 /** Raise a problem to the JAMANVAAR support team and follow the answer: this restaurant's own tickets only. */
-export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = false }) => {
+export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = false, onNavigate }) => {
   const cloudReady = isCloudConnected() && isCloudLoggedIn();
   const [tickets, setTickets] = useState<SupportTicketRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,7 +110,7 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
 
   if (!cloudReady) {
     return (
-      <div className="max-w-3xl space-y-3">
+      <div className="w-full min-w-0 space-y-3">
         <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy tracking-tight">Help & Support</h1>
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
           Support tickets go to the JAMANVAAR team over the internet. {cloudSetupHint()}
@@ -112,6 +122,7 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
   if (creating) {
     return (
       <NewTicket
+        embedded={embedded}
         onCancel={() => setCreating(false)}
         onCreated={async (ticket) => {
           setCreating(false);
@@ -138,7 +149,7 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
   }
 
   return (
-    <div className={`${embedded ? "" : "max-w-4xl "}space-y-5`}>
+    <div className={`${embedded ? "" : "max-w-7xl mx-auto "}space-y-5`}>
       <div className={`flex items-start gap-3 flex-wrap ${embedded ? "justify-end" : "justify-between"}`}>
         <div className={embedded ? "sr-only" : undefined}>
           <h1 className="text-2xl sm:text-3xl font-bold text-jaman-navy tracking-tight">Help & Support</h1>
@@ -150,6 +161,22 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
       </div>
 
       {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{loadError}</div>}
+
+      {onNavigate && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {COMMON_FIXES.map((fix) => (
+            <button
+              key={fix.page}
+              type="button"
+              onClick={() => onNavigate(fix.page)}
+              className="flex items-center gap-2 rounded-xl border border-jaman-border bg-white px-3 py-2.5 text-left text-xs font-bold text-jaman-navy hover:bg-jaman-cream"
+            >
+              <fix.icon className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>{fix.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-jaman-border bg-white shadow-2xs overflow-hidden">
         {tickets === null && !loadError ? (
@@ -180,13 +207,14 @@ export const SupportTicketsModule: React.FC<Props> = ({ showToast, embedded = fa
   );
 };
 
-function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (t: SupportTicketRow) => void | Promise<void> }) {
+function NewTicket({ onCancel, onCreated, embedded = false }: { onCancel: () => void; onCreated: (t: SupportTicketRow) => void | Promise<void>; embedded?: boolean }) {
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<SupportTicketCategory>('HARDWARE');
   const [priority, setPriority] = useState<SupportTicketPriority>('MEDIUM');
   const [branchId, setBranchId] = useState(activeAdminBranch && activeAdminBranch !== 'all' ? activeAdminBranch : '');
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
+  // Owner audit: let the sender choose what gets shared, rather than opting them in by default.
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [branches, setBranches] = useState<CloudBranch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -202,7 +230,7 @@ function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (
     setError(null);
     setSaving(true);
     try {
-      await onCreated(await createSupportTicket({ subject: subject.trim(), description: description.trim() + (includeDiagnostics ? (() => {const d = collectDiagnostics(typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'unknown');return `\n\nDevice context\nBranch: ${branches.find(b=>b.id===branchId)?.name || 'Restaurant overview'}\nDevice: ${getTerminalId('POS_ADMIN')}\nApp version: ${d.appVersion}\nConnection: ${d.mode}\nQueued changes: ${d.pending}\nFailed changes: ${d.failed + d.deadLetter}\nStorage: ${d.storage.ok ? 'Ready' : 'Needs attention'}`;})() : ''), category, priority, branchId: branchId || undefined }));
+      await onCreated(await createSupportTicket({ subject: (embedded ? '[QR Ordering] ' : '') + subject.trim(), description: description.trim() + (includeDiagnostics ? (() => {const d = collectDiagnostics(typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'unknown');return `\n\nDevice context\nBranch: ${branches.find(b=>b.id===branchId)?.name || 'Restaurant overview'}\nDevice: ${getTerminalId('POS_ADMIN')}\nApp version: ${d.appVersion}\nConnection: ${d.mode}\nQueued changes: ${d.pending}\nFailed changes: ${d.failed + d.deadLetter}\nStorage: ${d.storage.ok ? 'Ready' : 'Needs attention'}`;})() : '') + (embedded ? '\n\nRaised from: QR Ordering workspace.' : ''), category, priority, branchId: branchId || undefined }));
     } catch (err) {
       setError(errorText(err, 'Could not send the ticket. Check your connection and try again.'));
       setSaving(false);
@@ -216,6 +244,11 @@ function NewTicket({ onCancel, onCreated }: { onCancel: () => void; onCreated: (
         <ArrowLeft className="w-3.5 h-3.5" /> Back to tickets
       </button>
       <h1 className="text-2xl font-bold text-jaman-navy tracking-tight">New support ticket</h1>
+      {/* Owner audit (QR Help & Support): tickets raised from here used to be indistinguishable
+          from the main app's support tickets once filed, so support staff had no way to tell a
+          QR-specific issue apart. Tagging the subject (and a one-line note in the description)
+          lets support route it faster without a duplicate ticketing system. */}
+      {embedded && <p className="text-xs font-bold text-brand bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">This ticket is tagged "QR Ordering" so support can route it to the right team.</p>}
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
 
       <label className="block text-xs font-bold text-slate-700">
@@ -318,7 +351,7 @@ export function TicketView({ ticket, onBack, onChanged, showToast, backLabel = '
   const closed = ticket.status === 'CLOSED';
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="w-full min-w-0 space-y-4">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-xs font-bold text-slate-600">
         <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
       </button>

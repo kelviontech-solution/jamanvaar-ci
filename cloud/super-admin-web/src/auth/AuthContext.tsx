@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, setAccessToken, onSessionEnded } from '../api/client';
 import { hasAccess, type AccessLevel, type Area, type Permissions } from './access';
 
@@ -51,16 +51,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PlatformUser | null>(null);
   const [status, setStatus] = useState<AuthContextValue['status']>('loading');
 
+  const generation = useRef(0);
+  const endSession = useCallback(() => {
+    generation.current++;
+    setAccessToken(null);
+    setUser(null);
+    setStatus('unauthenticated');
+  }, []);
+
   // On load, there's no access token in memory yet — try the refresh cookie
   // (set httpOnly by the API) to silently resume a session across a page reload.
   useEffect(() => {
+    const epoch = generation.current;
     (async () => {
       try {
         const me = await api.get<PlatformUser>('/api/v1/platform/me');
+        if (epoch !== generation.current) return;
         setUser(me);
         setStatus('authenticated');
       } catch {
-        setStatus('unauthenticated');
+        if (epoch === generation.current) setStatus('unauthenticated');
       }
     })();
   }, []);
@@ -70,10 +80,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const verifyOtp = useCallback(async (otpToken: string, otp: string, rememberMe = true) => {
+    const epoch = generation.current;
     const result = await api.post<{ accessToken: string; user: PlatformUser }>(
       '/api/v1/platform-auth/verify-otp',
       { otpToken, otp, rememberMe }
     );
+    if (epoch !== generation.current) return;
+    generation.current++;
     setAccessToken(result.accessToken);
     setUser(result.user);
     setStatus('authenticated');
@@ -85,13 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // A revoked or expired session must land on the login screen, not leave a page full of errors.
   useEffect(() => {
-    onSessionEnded(() => {
-      setAccessToken(null);
-      setUser(null);
-      setStatus('unauthenticated');
-    });
-    return () => onSessionEnded(null);
-  }, []);
+    onSessionEnded(endSession);
+    const receive = (event: StorageEvent) => {
+      if (event.key === 'jamanvaar:platform:logout' && event.newValue) endSession();
+    };
+    window.addEventListener('storage', receive);
+    return () => {
+      window.removeEventListener('storage', receive);
+      onSessionEnded(null);
+    };
+  }, [endSession]);
 
   // B2-052 item 4: a role change made by the owner didn't reach an already-open session —
   // the menu and permissions only updated on a manual reload, so a just-demoted user kept a
@@ -101,12 +117,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // already covers) reaches this session within a minute instead of never.
   useEffect(() => {
     if (status !== 'authenticated') return;
+    const current = generation.current;
     let cancelled = false;
     const revalidate = () => {
       api
         .get<PlatformUser>('/api/v1/platform/me')
         .then((me) => {
-          if (!cancelled) setUser(me);
+          if (!cancelled && current === generation.current) setUser(me);
         })
         .catch(() => {
           // A failure here (network blip, mid-flight 401) is handled by onSessionEnded or
@@ -133,11 +150,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // The session may already be gone (revoked); signing out locally is what matters.
     } finally {
-      setAccessToken(null);
-      setUser(null);
-      setStatus('unauthenticated');
+      endSession();
+      try {
+        localStorage.setItem('jamanvaar:platform:logout', String(Date.now()));
+      } catch { /* storage unavailable, this tab has still signed out */ }
     }
-  }, []);
+  }, [endSession]);
 
   // security-audit: the only thing that ever ended a quiet session before was the refresh
   // token's own absolute cap (7 days for Owner/Super Admin, 30 for everyone else) -- and that

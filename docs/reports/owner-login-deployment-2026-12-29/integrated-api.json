@@ -1,0 +1,1151 @@
+{
+  "status": "PASS",
+  "passed": 251,
+  "failed": 0,
+  "total": 251,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "privacy-controls.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "masks synthetic sensitive fields and excludes structured objects",
+          "status": "passed"
+        },
+        {
+          "name": "checks attachment metadata, size, base64 and content together",
+          "status": "passed"
+        },
+        {
+          "name": "formats platform and owner alerts without sending real email",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "privacy.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "logs registered patterns only",
+          "status": "passed"
+        },
+        {
+          "name": "defaults to no-store on successful and rejected requests",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "recent-login.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "requires a live session from a recent interactive sign-in",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "activation-redeem.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unknown code",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a mismatched restaurant or branch without consuming the kiosk key",
+          "status": "passed"
+        },
+        {
+          "name": "returns only the authenticated restaurant setup identity and persists a branch-scoped request",
+          "status": "passed"
+        },
+        {
+          "name": "redeems a valid ANY-type code and creates a real, queryable Device row",
+          "status": "passed"
+        },
+        {
+          "name": "rejects redeeming the same code twice",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a device type that does not match the key's allowed type",
+          "status": "passed"
+        },
+        {
+          "name": "allows redemption when the device type matches the key's specific allowed type",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an expired code",
+          "status": "passed"
+        },
+        {
+          "name": "refuses to generate a key that is already expired (B2-050)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a revoked code",
+          "status": "passed"
+        },
+        {
+          "name": "exactly one of many concurrent redemptions of the same code succeeds",
+          "status": "passed"
+        },
+        {
+          "name": "creates a SYSTEM audit record for a successful redemption",
+          "status": "passed"
+        },
+        {
+          "name": "sets an httpOnly device token cookie on successful redemption, matching the JSON body",
+          "status": "passed"
+        },
+        {
+          "name": "authenticates a device request via the cookie alone, with no Authorization header at all",
+          "status": "passed"
+        },
+        {
+          "name": "migrate-token-cookie sets the cookie from an existing Bearer token, for an already-activated client",
+          "status": "passed"
+        },
+        {
+          "name": "rejects migrate-token-cookie with no Authorization header",
+          "status": "passed"
+        },
+        {
+          "name": "rejects migrate-token-cookie with a bogus token, same as any other device call",
+          "status": "passed"
+        },
+        {
+          "name": "devices/me/token recovers the real token value via the cookie alone, for the client's own in-memory needs",
+          "status": "passed"
+        },
+        {
+          "name": "rejects devices/me/token with no credential at all",
+          "status": "passed"
+        },
+        {
+          "name": "scopes the cookie name by device type, so a POS and a KDS activation in the same cookie jar do not overwrite each other",
+          "status": "passed"
+        },
+        {
+          "name": "still accepts the legacy unscoped cookie name, for a device that activated before this change",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "backup-alerts-and-cleanup.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "sends one message about new unresolved backup problems, to owners only, with the text escaped",
+          "status": "passed"
+        },
+        {
+          "name": "never repeats an alert, and holds a new one until an hour has passed",
+          "status": "passed"
+        },
+        {
+          "name": "sends a critical failure on detection even during the warning cooldown",
+          "status": "passed"
+        },
+        {
+          "name": "tries again when the mail server was down",
+          "status": "passed"
+        },
+        {
+          "name": "removes only old export files",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "backups-local.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "creates a backup with no S3 configured, and says it is stored locally (BUG-071)",
+          "status": "passed"
+        },
+        {
+          "name": "reports fleet coverage and scopes menu previews to menu data",
+          "status": "passed"
+        },
+        {
+          "name": "encrypts what it stores (BUG-074): the file on disk is neither JSON nor gzip and holds no readable data",
+          "status": "passed"
+        },
+        {
+          "name": "decrypts for an authorised download, returning the original JSON",
+          "status": "passed"
+        },
+        {
+          "name": "a tampered file no longer verifies, and cannot be restored",
+          "status": "passed"
+        },
+        {
+          "name": "records a failed attempt with its reason instead of leaving no trace (BUG-074)",
+          "status": "passed"
+        },
+        {
+          "name": "deletes backups past their retention, file and row, and keeps recent ones (BUG-074)",
+          "status": "passed"
+        },
+        {
+          "name": "takes an independent daily cloud copy despite a recent device or manual backup",
+          "status": "passed"
+        },
+        {
+          "name": "takes a weekly-cadence snapshot independent of the daily sweep, with a longer retention, once per 7 days",
+          "status": "passed"
+        },
+        {
+          "name": "restores the data the cloud holds, after a real safety snapshot (BUG-073)",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore proves a healthy backup would apply, and changes nothing for real",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore reports a tampered backup as failing at the integrity stage, not a false pass",
+          "status": "passed"
+        },
+        {
+          "name": "preserves a newer live refund instead of overwriting it with an older snapshot",
+          "status": "passed"
+        },
+        {
+          "name": "refuses to recreate settled financial history from a legacy snapshot with no ledger evidence",
+          "status": "passed"
+        },
+        {
+          "name": "does not roll back customer, cash, staff or stock balances through operational entity restore",
+          "status": "passed"
+        },
+        {
+          "name": "does not trust invented financial entries in uploaded JSON even when storage encrypted the upload",
+          "status": "passed"
+        },
+        {
+          "name": "refuses to restore a backup that fails verification",
+          "status": "passed"
+        },
+        {
+          "name": "uses the stored menu scope even when confirmation requests full recovery",
+          "status": "passed"
+        },
+        {
+          "name": "honours overrides, keeps hourly and monthly periods independent and filters history",
+          "status": "passed"
+        },
+        {
+          "name": "verifies pre-change business snapshots without letting them replace the daily copy",
+          "status": "passed"
+        },
+        {
+          "name": "requires a verified final snapshot before deletion and records its expiry",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "backups.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "uploads an encrypted backup to S3-compatible storage and round-trips through authenticated download and SDK",
+          "status": "passed"
+        },
+        {
+          "name": "Super Admin can list and download the same restaurant backup",
+          "status": "passed"
+        },
+        {
+          "name": "a READ_ONLY platform role can list backups but cannot download one",
+          "status": "passed"
+        },
+        {
+          "name": "a KDS device (not revoked) is refused when it tries to push a backup",
+          "status": "passed"
+        },
+        {
+          "name": "a STAFF tenant login cannot create, list, or download this restaurant's cloud backups",
+          "status": "passed"
+        },
+        {
+          "name": "a device can authenticate and push its own automatic backup, and its lastBackupAt updates",
+          "status": "passed"
+        },
+        {
+          "name": "a revoked device can no longer push a backup",
+          "status": "passed"
+        },
+        {
+          "name": "a device heartbeat updates lastSyncAt, syncStatus, and lastSeenAt",
+          "status": "passed"
+        },
+        {
+          "name": "one restaurant cannot download another restaurant's backup",
+          "status": "passed"
+        },
+        {
+          "name": "a Super Admin snapshot is a real export of the restaurant, without secrets",
+          "status": "passed"
+        },
+        {
+          "name": "verify downloads the object and recomputes the checksum",
+          "status": "passed"
+        },
+        {
+          "name": "verify reports CORRUPT when the stored object is missing, instead of trusting the database row",
+          "status": "passed"
+        },
+        {
+          "name": "the restore preview reports what is actually inside the backup",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore reports a cloud-administered snapshot as restorable, without creating a restore job or safety snapshot",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore refuses a terminal-origin backup at the plan stage, the same reason preview-restore gives",
+          "status": "passed"
+        },
+        {
+          "name": "a backup uploaded from a terminal cannot be restored by the cloud, and says so instead of claiming success",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "catalog-endpoints-security.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "every catalog endpoint rejects unauthenticated requests with 401",
+          "status": "passed"
+        },
+        {
+          "name": "read-only style roles can read the catalog (the console pages depend on it)",
+          "status": "passed"
+        },
+        {
+          "name": "read-only style roles cannot modify the catalog (403, never reaching validation)",
+          "status": "passed"
+        },
+        {
+          "name": "a role with subscriptions:write can edit the catalog (reaches validation, not 403)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "order-sync-payment-confirmation-audit.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "writes a MANUAL_PAYMENT_CONFIRMED audit entry with who/when/why, not just the order field",
+          "status": "passed"
+        },
+        {
+          "name": "does not write a second audit entry when the same confirmation is pushed again (retry-safe)",
+          "status": "passed"
+        },
+        {
+          "name": "a genuinely new confirmation (different reference) on the same order is audited again",
+          "status": "passed"
+        },
+        {
+          "name": "a non-authoritative device type (e.g. KDS) cannot create a manual payment confirmation or its audit entry",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "owner-first-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "first entry through POS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KDS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through CAPTAIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KIOSK changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through POS_ADMIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "the temporary phone password cannot mint a direct API session",
+          "status": "passed"
+        },
+        {
+          "name": "a key alone cannot bypass first-time owner credential verification",
+          "status": "passed"
+        },
+        {
+          "name": "a different restaurant owner proof cannot authorize the password change",
+          "status": "passed"
+        },
+        {
+          "name": "weak passwords do not consume the setup or activation key",
+          "status": "passed"
+        },
+        {
+          "name": "parallel password submissions have exactly one winner",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the key invalidates an outstanding first-password challenge",
+          "status": "passed"
+        },
+        {
+          "name": "Restaurant Admin activation is shared across new browsers, but credentials are not shared",
+          "status": "passed"
+        },
+        {
+          "name": "a personal Admin device token alone cannot access device APIs",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes this Admin browser immediately while another browser remains signed in",
+          "status": "passed"
+        },
+        {
+          "name": "background refresh cannot extend the seven-day inactivity deadline",
+          "status": "passed"
+        },
+        {
+          "name": "active Admin refresh renews inactivity and does not apply the terminal 12-hour cap",
+          "status": "passed"
+        },
+        {
+          "name": "an expired personal Admin session cannot be revived by background refresh",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the restaurant management grant also revokes personal Admin browsers",
+          "status": "passed"
+        },
+        {
+          "name": "a POS key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "a ANY key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "Admin keys do not expire, but terminal keys retain their expiry",
+          "status": "passed"
+        },
+        {
+          "name": "a replaced or expired setup challenge cannot change the password",
+          "status": "passed"
+        },
+        {
+          "name": "one Admin browser cannot pair its device token with another browser session",
+          "status": "passed"
+        },
+        {
+          "name": "a STAFF account cannot use the Admin account activation grant",
+          "status": "passed"
+        },
+        {
+          "name": "expiring one inactive Admin browser does not sign out an active browser",
+          "status": "passed"
+        },
+        {
+          "name": "an audited Admin-key reactivation restores sign-in without reviving old sessions or exposing the key in audits",
+          "status": "passed"
+        },
+        {
+          "name": "Admin and terminal owner sessions keep separate cookies in the same browser",
+          "status": "passed"
+        },
+        {
+          "name": "a default-password sign-in proof cannot mint an owner session after that password is changed",
+          "status": "passed"
+        },
+        {
+          "name": "a management key cannot mint an indefinitely authorized Admin device on the public key-only route",
+          "status": "passed"
+        },
+        {
+          "name": "an ambiguous registered email requires Jaman ID and cannot select an arbitrary restaurant",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "payments-device-signature.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a key-registered kiosk is refused with no signature at all",
+          "status": "passed"
+        },
+        {
+          "name": "a correctly signed request from the registered key succeeds",
+          "status": "passed"
+        },
+        {
+          "name": "a signature computed over a different body than the one sent is refused (tamper after signing)",
+          "status": "passed"
+        },
+        {
+          "name": "a signature from a different key pair (a stolen token used on another machine) is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a stale timestamp is refused even with a correct signature",
+          "status": "passed"
+        },
+        {
+          "name": "the same signed request replayed a second time is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk with no registered key still works unsigned (not yet re-activated since this shipped)",
+          "status": "passed"
+        },
+        {
+          "name": "a key-registered POS must also sign payment requests (the guard is not Kiosk-only)",
+          "status": "passed"
+        },
+        {
+          "name": "a POS with no registered key still works unsigned",
+          "status": "passed"
+        },
+        {
+          "name": "a POS_ADMIN registered through the owner-login activate-device path must also sign payment requests",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "payments-kiosk-flow.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a kitchen ticket is claimed once: the first kiosk gets claimed, every later claim is refused",
+          "status": "passed"
+        },
+        {
+          "name": "five retries by the owning kiosk claim once; another kiosk cannot adopt its payment",
+          "status": "passed"
+        },
+        {
+          "name": "only a kiosk can claim a kitchen ticket, and an unpaid order cannot be claimed",
+          "status": "passed"
+        },
+        {
+          "name": "one kiosk can ask for at most 20 QRs a minute; the 21st is refused with 429, and another kiosk is not affected",
+          "status": "passed"
+        },
+        {
+          "name": "asking again for the QR of a pending payment returns the same QR and creates no second Razorpay QR",
+          "status": "passed"
+        },
+        {
+          "name": "a status check settles a payment whose money arrived on its own QR, and ignores other payments",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk gets a Razorpay UPI QR for its own pending payment, with a 3 minute expiry",
+          "status": "passed"
+        },
+        {
+          "name": "QR is refused for a POS device, another restaurant, an unknown payment, and a payment that is no longer pending",
+          "status": "passed"
+        },
+        {
+          "name": "QR is refused while the restaurant payment connection is suspended",
+          "status": "passed"
+        },
+        {
+          "name": "a Razorpay failure while creating the QR surfaces as 503 and leaves the payment untouched",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk can only mark a payment fulfilled once it has really succeeded, and doing it twice is harmless",
+          "status": "passed"
+        },
+        {
+          "name": "a POS (cashier) device cannot mark payments fulfilled",
+          "status": "passed"
+        },
+        {
+          "name": "Kiosk Admin sees recent payments and which paid ones need attention (paid > 3 min ago, never fulfilled)",
+          "status": "passed"
+        },
+        {
+          "name": "tenant-recent is closed to a plain kiosk and a cashier POS, and only shows the caller's own restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "staff can mark a stuck payment fulfilled from Kiosk Admin, which clears the attention flag",
+          "status": "passed"
+        },
+        {
+          "name": "a Kiosk Admin device can refund an online payment (POS and POS Admin already could)",
+          "status": "passed"
+        },
+        {
+          "name": "Super Admin sees payments needing attention across restaurants",
+          "status": "passed"
+        },
+        {
+          "name": "Super Admin refund requires the admin password, respects the refundable balance, and is audited",
+          "status": "passed"
+        },
+        {
+          "name": "a READ_ONLY platform user can neither see the write action nor use it",
+          "status": "passed"
+        },
+        {
+          "name": "the day statement holds refund exposure without inventing a fee reversal policy",
+          "status": "passed"
+        },
+        {
+          "name": "a statement for a day with nothing is all zeros, and a malformed date is rejected",
+          "status": "passed"
+        },
+        {
+          "name": "prices a kiosk cart from the merged Restaurant Admin menu without a separate snapshot upload",
+          "status": "passed"
+        },
+        {
+          "name": "starting a refund after batching holds the payout and audits the hold without rewriting its split",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "platform-auth.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unauthenticated request to a protected platform route",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login with a wrong password",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login for an email that does not exist (same response as wrong password)",
+          "status": "passed"
+        },
+        {
+          "name": "login with correct credentials sends an OTP and does not yet grant a session",
+          "status": "passed"
+        },
+        {
+          "name": "the emailed code completes sign-in: receives an access token, and can reach a protected route",
+          "status": "passed"
+        },
+        {
+          "name": "a wrong OTP is refused, and after five wrong guesses the code is dropped",
+          "status": "passed"
+        },
+        {
+          "name": "resend-otp does not send a second code within the cooldown, but does after it",
+          "status": "passed"
+        },
+        {
+          "name": "reports and audits an accepted email as sent",
+          "status": "passed"
+        },
+        {
+          "name": "says the code was not sent, and audits it that way, when no mail server is configured",
+          "status": "passed"
+        },
+        {
+          "name": "says the code was not sent, and audits it that way, when the mail server fails",
+          "status": "passed"
+        },
+        {
+          "name": "rememberMe=true decides whether the sign-in cookie outlives the browser, also after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "rememberMe=false decides whether the sign-in cookie outlives the browser, also after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a garbage/invalid bearer token",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a token signed for a different (future tenant) issuer/audience, even with the correct secret",
+          "status": "passed"
+        },
+        {
+          "name": "rotates refresh tokens and rejects a refresh token replayed after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes the refresh token",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-011: never accepts an arbitrary password outside production, and never rewrites a stored hash to match one",
+          "status": "passed"
+        },
+        {
+          "name": "creates an audit record for login and logout",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "platform-sessions.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "lists one row per login, marks the current one and describes the device",
+          "status": "passed"
+        },
+        {
+          "name": "a session that renews its login is still ONE row, with an unchanged start time",
+          "status": "passed"
+        },
+        {
+          "name": "revoking ANOTHER session cuts it off immediately, access token and renewal alike",
+          "status": "passed"
+        },
+        {
+          "name": "revoking your OWN session signs you out at once and says so",
+          "status": "passed"
+        },
+        {
+          "name": "\"sign out all other sessions\" keeps only this one",
+          "status": "passed"
+        },
+        {
+          "name": "logging out ends the session for its access token too",
+          "status": "passed"
+        },
+        {
+          "name": "cannot revoke someone else's session",
+          "status": "passed"
+        },
+        {
+          "name": "changing the password keeps the current session and ends the others",
+          "status": "passed"
+        },
+        {
+          "name": "shows an approximate location from the proxy headers, or \"Local network\" for a private address",
+          "status": "passed"
+        },
+        {
+          "name": "caps how many sessions one account can hold: signing in on a sixth device ends the oldest",
+          "status": "passed"
+        },
+        {
+          "name": "privileged roles get a shorter sign-in lifetime than everyone else",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "rbac.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unauthenticated call",
+          "status": "passed"
+        },
+        {
+          "name": "Finance Admin can use billing but cannot create restaurants, read devices, or change settings",
+          "status": "passed"
+        },
+        {
+          "name": "Read-Only can read but never write, and cannot read settings",
+          "status": "passed"
+        },
+        {
+          "name": "Support Admin can raise tickets but cannot see billing; Ops can read devices but not billing",
+          "status": "passed"
+        },
+        {
+          "name": "Super Admin can create a restaurant but only the Owner can change platform settings",
+          "status": "passed"
+        },
+        {
+          "name": "every role can read its own profile, and the response carries the role permissions",
+          "status": "passed"
+        },
+        {
+          "name": "a Super Admin cannot invite a Platform Owner, or change or disable an existing Owner",
+          "status": "passed"
+        },
+        {
+          "name": "the last active Platform Owner cannot be demoted or disabled",
+          "status": "passed"
+        },
+        {
+          "name": "B2-051/B2-053: an activation code and a device's credential hash are never leaked to a role that shouldn't see them, on either endpoint",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "security-audit-regressions.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "GET /support/search never returns passwordHash/activationTokenHash/passwordResetHash/deviceTokenHash, for any role",
+          "status": "passed"
+        },
+        {
+          "name": "GET /support/diagnostics/:id never returns credential hashes, for any role",
+          "status": "passed"
+        },
+        {
+          "name": "READ_ONLY sees only codeLast4 for an AVAILABLE key, everywhere it can read one",
+          "status": "passed"
+        },
+        {
+          "name": "POST /platform/telemetry/events rejects an anonymous request, and a real device credential can write an event tagged with its OWN restaurant",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "security-delivery.integration.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "sends the actual login notification through Nodemailer to an isolated SMTP sink",
+          "status": "passed"
+        },
+        {
+          "name": "uploads encrypted data through the S3 client and recovers it from another service instance",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "security-hardening.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a public kiosk cannot change prices, staff, customers or cash, and cannot read customers or staff PIN hashes",
+          "status": "passed"
+        },
+        {
+          "name": "the kiosk asks the SERVER whether a PIN is a manager PIN; wrong and non-manager PINs are refused and locked out",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk being hammered with wrong PINs cannot lock out a staff-operated POS terminal elsewhere in the restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a general (ANY) activation code cannot be redeemed as an admin console",
+          "status": "passed"
+        },
+        {
+          "name": "signs a cashier in with the PIN, refuses a wrong PIN, and refuses a role that may not use the counter",
+          "status": "passed"
+        },
+        {
+          "name": "a cashier session alone cannot cancel an order; with a manager approval it can, and the manager is recorded",
+          "status": "passed"
+        },
+        {
+          "name": "a forged or altered session cannot authorize a take-back, which remains pending for a manager",
+          "status": "passed"
+        },
+        {
+          "name": "a valid staff session is renewed without the PIN; a forged one, another terminal, or a deactivated person is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a manager who has since been deactivated no longer counts",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a bad context value and requires a device credential",
+          "status": "passed"
+        },
+        {
+          "name": "five reported local failures lock the terminal out, exactly like five wrong verify-manager-pin calls would",
+          "status": "passed"
+        },
+        {
+          "name": "a device wiped of its local lockout state is still locked out server-side",
+          "status": "passed"
+        },
+        {
+          "name": "records an audit entry for every reported local failure",
+          "status": "passed"
+        },
+        {
+          "name": "records what a high-discount override approved (who/when already existed; now also why/how much) in the same audit entry",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a bogus auditContext.kind before ever checking the PIN",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk's reported local failures still cannot lock out a staff-operated terminal elsewhere (same carve-out as verify-manager-pin)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "security-headers.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "refuses to be framed at all, by header and by CSP directive",
+          "status": "passed"
+        },
+        {
+          "name": "sends nosniff, a restrictive default CSP, and HSTS",
+          "status": "passed"
+        },
+        {
+          "name": "sends a Referrer-Policy",
+          "status": "passed"
+        },
+        {
+          "name": "the same headers are present on an authenticated-route 401, not only the public health check",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-auth.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unauthenticated request to a protected tenant route",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login before the owner has ever set a password (passwordHash is still null)",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a missing activation token",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a wrong/guessed activation token",
+          "status": "passed"
+        },
+        {
+          "name": "sets the initial password with the real activation token, then rejects doing so a second time",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: a consumed activation token can never be reused, even for a still-pending different flow",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login with the wrong password",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login against a restaurantId the email does not belong to (same response as wrong password)",
+          "status": "passed"
+        },
+        {
+          "name": "logs in with correct credentials, receives an access token, and can reach a protected route",
+          "status": "passed"
+        },
+        {
+          "name": "returnRefreshToken: true includes the refresh token directly in the response body",
+          "status": "passed"
+        },
+        {
+          "name": "without returnRefreshToken, the response body has no refreshToken field (regression guard)",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true rejects a STAFF login with 403",
+          "status": "passed"
+        },
+        {
+          "name": "a login with a real deviceId but no deviceToken does not bind the session to that device",
+          "status": "passed"
+        },
+        {
+          "name": "deviceType POS_ADMIN rejects a STAFF login even when the client sends no adminOnly flag at all",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true succeeds for OWNER and for MANAGER",
+          "status": "passed"
+        },
+        {
+          "name": "refresh accepts a body refreshToken when no cookie is present, and rotates it",
+          "status": "passed"
+        },
+        {
+          "name": "cookie-only refresh (no body refreshToken) omits refreshToken/refreshTokenExpiresAt from the response body",
+          "status": "passed"
+        },
+        {
+          "name": "refresh prefers the cookie over a body refreshToken when both are present",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes a refresh token supplied via body (no cookie), confirmed by a subsequent refresh failing",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a garbage/invalid bearer token",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a token signed for the platform issuer/audience, even with the correct secret",
+          "status": "passed"
+        },
+        {
+          "name": "rotates refresh tokens and rejects a refresh token replayed after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes the refresh token",
+          "status": "passed"
+        },
+        {
+          "name": "creates an audit record for login and logout",
+          "status": "passed"
+        },
+        {
+          "name": "returns a null shape when the restaurant has no active subscription yet",
+          "status": "passed"
+        },
+        {
+          "name": "returns the real plan entitlements once a subscription is assigned",
+          "status": "passed"
+        },
+        {
+          "name": "lists just the owner before any staff logins exist",
+          "status": "passed"
+        },
+        {
+          "name": "owner creates a staff/device login with an immediate password (no invite step)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a duplicate email within the same restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a non-owner (STAFF) cannot create another login",
+          "status": "passed"
+        },
+        {
+          "name": "owner disables a staff login, which immediately blocks further login",
+          "status": "passed"
+        },
+        {
+          "name": "the owner cannot change their own status through this endpoint",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with only KIOSK_ADMIN enabled (no POS_ADMIN) can still activate a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with neither POS_ADMIN nor KIOSK_ADMIN enabled is rejected from activating a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "keeps the original refresh token usable when issuing its replacement fails",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-isolation.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a tenant context for Restaurant A sees only its own branch, never Restaurant B's",
+          "status": "passed"
+        },
+        {
+          "name": "a tenant context for Restaurant A cannot fetch Restaurant B's branch by id",
+          "status": "passed"
+        },
+        {
+          "name": "a tenant context for Restaurant A cannot fetch Restaurant B's row itself",
+          "status": "passed"
+        },
+        {
+          "name": "a query run with NO context at all (missing tenant context) sees nothing, not everything",
+          "status": "passed"
+        },
+        {
+          "name": "platform context sees both restaurants' data — explicit cross-tenant access, not a leak",
+          "status": "passed"
+        },
+        {
+          "name": "SyncEventLog: a tenant context for Restaurant A never sees Restaurant B's sync events",
+          "status": "passed"
+        },
+        {
+          "name": "SyncConflict: a tenant context for Restaurant A never sees Restaurant B's conflicts",
+          "status": "passed"
+        },
+        {
+          "name": "TicketComment: a tenant context for Restaurant A cannot read a comment on Restaurant B's ticket (EXISTS-based policy)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "role-session.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "ends old sessions in the role update transaction, only when the role changes",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "team-sessions.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "requires the platform owner for both operations",
+          "status": "passed"
+        },
+        {
+          "name": "only requests live non-owner sessions and returns display fields",
+          "status": "passed"
+        },
+        {
+          "name": "limits sign-out to the selected member and session, then records an audit event",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

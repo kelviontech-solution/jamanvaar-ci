@@ -23,6 +23,7 @@ import { EntitlementsPage } from '../pages/Entitlements/EntitlementsPage';
 import { FeatureCatalogPage } from '../pages/FeatureCatalog/FeatureCatalogPage';
 import { ActivationKeysListPage } from '../pages/ActivationKeys/ActivationKeysListPage';
 import { DevicesListPage } from '../pages/Devices/DevicesListPage';
+import { SecurityCenter } from '../pages/SecurityCenter';
 import { AuditLogsPage } from '../pages/AuditLogs/AuditLogsPage';
 import { SystemHealthPage } from '../pages/SystemHealth/SystemHealthPage';
 import { ProfilePage } from '../pages/Profile/ProfilePage';
@@ -117,6 +118,7 @@ export function App() {
               <Route path="/support" element={page('Support', <SupportPage />)} />
               <Route path="/tickets" element={page('Tickets', <TicketsPage />)} />
               <Route path="/notifications" element={page('Notifications', <NotificationsPage />)} />
+              <Route path="/security" element={page('SecurityCenter', <SecurityCenter />)} />
               <Route path="/audit-logs" element={page('AuditLogs', <AuditLogsPage />)} />
               <Route path="/system-health" element={page('SystemHealth', <SystemHealthPage />)} />
               <Route path="/settings/platform" element={page('PlatformSettings', <PlatformSettingsPage />)} />

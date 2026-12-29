@@ -87,8 +87,8 @@ export async function createTestApp(
   // common/body-limits.ts and common/security-headers.ts) -- a header fix main.ts applies
   // but this helper doesn't is only ever proven by hand, never by the e2e suite.
   const app = moduleRef.createNestApplication({ bodyParser: false });
-  installBodyParsers(app);
   applySecurityHeaders(app);
+  installBodyParsers(app);
   app.use(cookieParser());
   await app.init();
 

@@ -26,7 +26,10 @@ function statusLabel(p: RecentPayment): { text: string; cls: string } {
   if (p.needsAttention) return { text: 'Paid — no token issued', cls: 'bg-rose-100 text-rose-700' };
   switch (p.status) {
     case 'SUCCESS':
-      return { text: 'Customer paid', cls: 'bg-green-100 text-green-700' };
+      // Owner audit (shared defect #6): matches the emerald "success" family this file's own
+      // other statuses already use (rose for attention, amber for pending), not a separate
+      // "green" that looks similar but isn't the same colour.
+      return { text: 'Customer paid', cls: 'bg-emerald-100 text-emerald-700' };
     case 'PARTIALLY_REFUNDED':
       return { text: 'Partly refunded', cls: 'bg-amber-100 text-amber-700' };
     case 'REFUND_PENDING':
@@ -45,7 +48,7 @@ function statusLabel(p: RecentPayment): { text: string; cls: string } {
 function payoutStatusLabel(status: RestaurantPayout['status']): { text: string; cls: string } {
   switch (status) {
     case 'PAID':
-      return { text: 'Paid', cls: 'bg-green-100 text-green-700' };
+      return { text: 'Paid', cls: 'bg-emerald-100 text-emerald-700' };
     case 'ON_HOLD':
       return { text: 'On hold', cls: 'bg-rose-100 text-rose-700' };
     case 'FAILED':
@@ -228,7 +231,7 @@ export function OnlinePaymentsPanel() {
           </div>
           <div className="flex items-center justify-between text-xs">
             <span className="text-[#64748B]">Already paid to your bank</span>
-            <span className="font-bold text-green-700">{rupees(payoutSummary.paidPayout)}</span>
+            <span className="font-bold text-emerald-700">{rupees(payoutSummary.paidPayout)}</span>
           </div>
           <div className="flex items-center justify-between text-xs">
             <span className="text-[#64748B]">Pending (not yet transferred)</span>
@@ -282,8 +285,14 @@ export function OnlinePaymentsPanel() {
         </div>
       )}
 
+      {/* Owner audit (shared defect #3): loading and empty used to be the same plain grey
+          sentence, distinguishable only by reading the exact words -- a brief loading flicker
+          could read as "confirmed empty". The loading row now carries its own spinner. */}
       {rows === null && !error ? (
-        <p className="text-xs text-[#64748B]">Loading…</p>
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#64748B]">
+          <span className="w-3 h-3 rounded-full border-2 border-[#EBE6DD] border-t-[#E66817] animate-spin" aria-hidden="true" />
+          Loading…
+        </p>
       ) : rows === null ? null : rows.length === 0 ? (
         <p className="text-xs text-[#64748B]">No online payments yet.</p>
       ) : (

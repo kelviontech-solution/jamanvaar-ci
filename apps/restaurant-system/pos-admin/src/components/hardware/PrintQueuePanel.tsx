@@ -3,7 +3,7 @@ import { db } from '@jamanvaar/database';
 import { PrinterService } from '@jamanvaar/api';
 import { formatTime } from '@jamanvaar/utils';
 import { groupPrintIncidents } from './printIncidents';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ListChecks } from 'lucide-react';
 
 function minutesSince(iso: string): number {
   return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -18,6 +18,20 @@ export const PrintQueuePanel: React.FC<{ showToast: (msg: string) => void }> = (
   const incidents = groupPrintIncidents(db.printJobs);
   return (
   <div className="space-y-4">
+  {/* Both sibling panels on this page (Printers & Devices, Kitchen Printer Routing) open with
+      an icon + title + description; this one used to jump straight into a table labeled
+      "Transactional Print Queue Spooler" with no heading at all -- the one section on the page
+      that didn't announce itself, and in print-shop jargon a restaurant owner has no reason to
+      know. */}
+  <div className="flex items-center gap-3">
+    <div className="w-12 h-12 rounded-2xl bg-jaman-ivory border border-jaman-border flex items-center justify-center text-brand">
+      <ListChecks className="w-6 h-6" />
+    </div>
+    <div>
+      <h3 className="text-lg font-bold text-jaman-navy">Print Job Queue</h3>
+      <p className="text-xs text-[#4A5568]">Every receipt and KOT sent to a printer, and whether it went through</p>
+    </div>
+  </div>
   {incidents.length > 0 && (
     <div className="space-y-2">
       {incidents.map((inc) => (
@@ -46,7 +60,7 @@ export const PrintQueuePanel: React.FC<{ showToast: (msg: string) => void }> = (
   )}
   <div className="bg-white rounded-2xl border border-jaman-border overflow-hidden shadow-sm">
     <div className="p-4 bg-jaman-ivory border-b border-jaman-border font-bold text-sm text-jaman-navy flex items-center justify-between">
-      <span>Transactional Print Queue Spooler</span>
+      <span>Recent jobs</span>
       <div className="flex items-center gap-2">
         <span className="text-xs bg-slate-100 px-2 py-0.5 rounded font-mono font-bold">
           {db.printJobs.length} Jobs Total

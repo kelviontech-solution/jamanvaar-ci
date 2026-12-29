@@ -264,7 +264,7 @@ export const ComplaintsModal: React.FC<ComplaintsModalProps> = ({ isOpen, onClos
                         Mark Resolved
                       </button>
                     )}
-                    <button onClick={() => handleDelete(c)} className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 ml-auto">
+                    <button onClick={() => handleDelete(c)} className="min-h-11 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 ml-auto">
                       Delete
                     </button>
                   </div>
@@ -276,7 +276,7 @@ export const ComplaintsModal: React.FC<ComplaintsModalProps> = ({ isOpen, onClos
                         Close
                       </button>
                     )}
-                    <button onClick={() => handleDelete(c)} className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 ml-auto">
+                    <button onClick={() => handleDelete(c)} className="min-h-11 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 ml-auto">
                       Delete
                     </button>
                   </div>

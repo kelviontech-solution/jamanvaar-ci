@@ -16,10 +16,13 @@ build/
 
 # VCS and editor noise
 .git/
+.git
 .vscode/
 .idea/
 .jamanvaar/
 **/.jamanvaar/
+build-results/
+rehearsal/
 
 # Local-only env files -- real secrets must never enter a Docker build context
 .env

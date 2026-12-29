@@ -29,7 +29,7 @@ export const qrAdvancedSchema = z
     multilingualEnabled: z.boolean(),
     defaultLanguage: language,
     languages: z.array(language).min(1).max(20),
-    translations: z.record(
+    translations: z.partialRecord(
       language,
       z
         .object({
@@ -284,7 +284,8 @@ export class QrAdvancedService {
         const updatedTranslations = { ...prior.translations };
         for (const [locale, texts] of Object.entries(
           changes.translations ?? {},
-        ))
+        )) {
+          if (!texts) continue;
           updatedTranslations[locale] = {
             ...updatedTranslations[locale],
             ...texts,
@@ -294,6 +295,7 @@ export class QrAdvancedService {
               ...texts.categories,
             },
           };
+        }
         const payload = {
           ...prior,
           ...changes,

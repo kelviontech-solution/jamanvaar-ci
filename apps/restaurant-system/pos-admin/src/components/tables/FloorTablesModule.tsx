@@ -150,6 +150,18 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
   const [tableZoneFilter, setTableZoneFilter] = useState<string>('ALL');
 
   const handleDeleteTable = (tbl: DiningTable) => {
+    const hasOpenBill = orders.some(
+      (o) =>
+        (o.tableId ? o.tableId === tbl.id : o.tableNumber === tbl.tableNumber) &&
+        o.orderStatus !== 'DRAFT' &&
+        o.orderStatus !== 'REFUNDED' &&
+        o.orderStatus !== 'COMPLETED' &&
+        o.orderStatus !== 'CANCELLED'
+    );
+    if (hasOpenBill) {
+      showToast(`Table ${tbl.tableNumber} has an open bill — settle or void it first, then delete the table.`);
+      return;
+    }
     if (onRequestConfirm) {
       onRequestConfirm({
         isOpen: true,
@@ -409,7 +421,10 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span>{activeOrder.items.length} items</span>
+                      <span>{activeOrder.items.length} items · seated {Math.max(0, Math.round((Date.now() - new Date(activeOrder.createdAt).getTime()) / 60000))}m ago</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="capitalize">{(activeOrder.orderStatus || '').toLowerCase().replace('_', ' ') || 'Active'}</span>
                       <button
                         type="button"
                         onClick={() => onSelectOrderDetail(activeOrder)}
@@ -439,14 +454,14 @@ export const FloorTablesModule: React.FC<FloorTablesModuleProps> = ({
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => onOpenTableModal(tbl)}
-                      className="p-1.5 hover:bg-jaman-cream rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-jaman-cream rounded-lg text-slate-500 hover:text-brand transition-colors cursor-pointer"
                       title="Edit Table Details"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteTable(tbl)}
-                      className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
                       title="Delete Table"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

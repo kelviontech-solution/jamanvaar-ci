@@ -36,7 +36,9 @@ describe('Restaurant Admin navigation contract', () => {
 
   it('renders a real page header for Menu templates and Kiosk payment settings', () => {
     const app = src('App.tsx');
-    expect(app).toMatch(/activeTab === 'TEMPLATES' && \(\s*<SettingsPageHeader\s*title="Menu Templates"/);
+    // Owner audit (page 25): Menu Templates now also renders a card grid of the available
+    // templates below its header, inside a wrapping <div> — the header itself is unchanged.
+    expect(app).toMatch(/activeTab === 'TEMPLATES' && \(\s*<div[^>]*>\s*<SettingsPageHeader\s*title="Menu Templates"/);
     expect(app).toMatch(/activeTab === 'KIOSK_PAYMENTS' && [^\n]*SettingsPageHeader title="Kiosk payment settings"/);
   });
 });

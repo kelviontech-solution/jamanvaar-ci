@@ -93,7 +93,7 @@ export const ScheduleShiftModal: React.FC<ScheduleShiftModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={shiftToEdit ? 'Edit Shift' : 'Schedule a Shift'} maxWidth="md">
+    <Modal isOpen={isOpen} onClose={onClose} title={shiftToEdit ? 'Edit Shift' : 'Schedule a Shift'} maxWidth="xl">
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {formError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl px-3 py-2">

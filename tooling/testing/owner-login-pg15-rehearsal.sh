@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 source=${1:?}; backup=${2:?}
-[[ "$source" == "$HOME"/kiosk-owner-login-* && "$backup" == "$HOME"/backups/owner-login-*/*/db-*.dump.enc ]] || exit 2
+[[ ( "$source" == "$HOME"/kiosk-owner-login-* || "$source" == "$HOME"/kiosk-integrated-* ) && "$backup" == "$HOME"/backups/owner-login-*/*/db-*.dump.enc ]] || exit 2
 work="$source/rehearsal";mkdir -p "$work"
 c=owner_login_pg15;api=owner_login_pilot;net=owner_login_isolated
 for x in "$c" "$api";do ! docker container inspect "$x" >/dev/null 2>&1 || exit 2;done
@@ -33,8 +33,10 @@ docker exec -i -e APP_DB_PASSWORD "$c" psql -v ON_ERROR_STOP=1 -U postgres -d ja
 \getenv app_password APP_DB_PASSWORD
 ALTER ROLE jamanvaar_app LOGIN PASSWORD :'app_password';
 SQL
-image=$(docker image inspect -f '{{.Id}}' "kiosk-owner-login-${source##*kiosk-owner-login-}-backend:latest" 2>/dev/null || true)
-if [ -z "$image" ];then image=$(docker image inspect -f '{{.Id}}' "kiosk-owner-login-$(basename "$source" | sed 's/kiosk-owner-login-//' | tr '[:upper:]' '[:lower:]')-backend:latest");fi
+if [ -f "$source/build-results/images.json" ];then
+ image=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["images"]["backend"]["id"])' "$source/build-results/images.json")
+elif [ -n "${REHEARSAL_IMAGE:-}" ];then image=$REHEARSAL_IMAGE
+else image=$(docker image inspect -f '{{.Id}}' "kiosk-owner-login-$(basename "$source" | sed 's/kiosk-owner-login-//' | tr '[:upper:]' '[:lower:]')-backend:latest");fi
 export DATABASE_URL="postgresql://jamanvaar_migrator:${MIGRATION_DB_PASSWORD}@owner-login-db:5432/jamanvaar?schema=public"
 docker run --rm --network "$net" --memory 512m -e DATABASE_URL -e NODE_ENV=production "$image" migrate > "$work/migrate.log" 2>&1
 stats > "$work/after";cmp -s "$work/before" "$work/after"

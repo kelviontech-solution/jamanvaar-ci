@@ -51,7 +51,7 @@ const propagationSchema = z
   .object({
     changes: qrAdvancedSchema,
     branchIds: z.array(z.string().uuid()).min(1).max(200),
-    versions: z.record(z.number().int().min(0)).optional(),
+    versions: z.record(z.string(), z.number().int().min(0)).optional(),
   })
   .strict();
 

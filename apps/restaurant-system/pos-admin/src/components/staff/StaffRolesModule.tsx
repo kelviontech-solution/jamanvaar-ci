@@ -97,7 +97,13 @@ export const StaffRolesModule: React.FC<StaffRolesModuleProps> = ({
     showToast(`${usr.fullName} marked ${status.replace('_', ' ').toLowerCase()}`);
   };
 
+  const isOwnerOrManager = (u: User) => u.roleId === 'role-super-admin' || u.roleId === 'role-manager';
+
   const handleDeleteStaff = (usr: User) => {
+    if (isOwnerOrManager(usr) && users.filter(isOwnerOrManager).length <= 1) {
+      showToast('Cannot remove the last owner/manager — add another manager first, so someone can always administer this restaurant.');
+      return;
+    }
     if (onRequestConfirm) {
       onRequestConfirm({
         isOpen: true,

@@ -68,7 +68,7 @@ export const MAX_ATTACHMENTS_PER_TICKET = 5;
 
 export const attachmentSchema = z.object({
   fileName: z.string().trim().min(1, 'File name is required').max(120).regex(/^[^\\/\0]+$/, 'File name cannot contain slashes'),
-  mimeType: z.enum(ATTACHMENT_MIME_TYPES, { errorMap: () => ({ message: 'Only images (PNG, JPEG, WebP, GIF), PDF and plain text files can be attached' }) }),
+  mimeType: z.enum(ATTACHMENT_MIME_TYPES, { error: 'Only images (PNG, JPEG, WebP, GIF), PDF and plain text files can be attached' }),
   dataBase64: z.string().min(1, 'The file is empty')
 });
 export type AttachmentDto = z.infer<typeof attachmentSchema>;

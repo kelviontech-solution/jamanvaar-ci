@@ -101,7 +101,15 @@ export class SqlKvEngine {
   private rowIndex = new Map<string, Map<string, RowInfo>>();
   private collections = new Set<string>();
 
-  constructor(private readonly driver: SqlDriver, private readonly cipher?: StorageCipher) {}
+  private readonly cipher?: StorageCipher;
+  private readonly legacyCipher?: import('./transaction_cipher').TransactionCipher;
+  constructor(private readonly driver: SqlDriver, cipher?: StorageCipher | import('./transaction_cipher').TransactionCipher) {
+    if (cipher && !('encode' in cipher)) {
+      this.legacyCipher = cipher;
+      const address = (context: string[]) => [context[0] === 'row' ? 'rows' : context[0] === 'command' ? 'commands' : context[0], ...context.slice(1)];
+      this.cipher = {keyId:'legacy-v1',encode:(text,context)=>cipher.seal(text,...address(context)),decode:(text,context)=>cipher.open(text,...address(context))};
+    } else this.cipher = cipher;
+  }
 
   private stored(text: string, context: string[]): string { return this.cipher ? this.cipher.encode(text, context) : text; }
   private opened(text: string, context: string[]): string { return this.cipher ? this.cipher.decode(text, context) : text; }
@@ -109,8 +117,15 @@ export class SqlKvEngine {
   init(): void {
     for (const sql of SCHEMA) this.driver.exec(sql);
     const format = this.driver.all('SELECT version,key_id FROM local_storage_format WHERE id=1')[0];
-    if (format && (!this.cipher || format.version !== 1 || format.key_id !== this.cipher.keyId)) throw new Error('LOCAL_STORAGE_KEY_MISMATCH: Matching device key and supported storage format are required. Existing data was preserved.');
-    if (!format && this.cipher) throw new Error('LOCAL_STORAGE_MIGRATION_REQUIRED: Verify a protected recovery snapshot before enabling encryption.');
+    if (this.legacyCipher) {
+      if (format) throw new Error('LOCAL_STORAGE_KEY_MISMATCH: Use the matching deployed device key. Existing data was preserved.');
+      this.legacyCipher.initialize(this.driver);
+    } else {
+      const legacy = this.driver.all("SELECT name FROM sqlite_master WHERE type='table' AND name='storage_protection'").length;
+      if (legacy && this.driver.all('SELECT id FROM storage_protection WHERE id=1').length) throw new Error('Protected storage requires its matching device key; existing data was preserved.');
+      if (format && (!this.cipher || format.version !== 1 || format.key_id !== this.cipher.keyId)) throw new Error('LOCAL_STORAGE_KEY_MISMATCH: Matching device key and supported storage format are required. Existing data was preserved.');
+      if (!format && this.cipher) throw new Error('LOCAL_STORAGE_MIGRATION_REQUIRED: Verify a protected recovery snapshot before enabling encryption.');
+    }
     for (const r of this.driver.all('SELECT key FROM colls')) this.collections.add(String(r.key));
     for (const r of this.driver.all('SELECT coll, id, ord, json FROM rows')) {
       const coll = String(r.coll);

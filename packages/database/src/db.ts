@@ -144,6 +144,18 @@ export interface DbStorage {
   subscribeRemote?: (listener: NonNullable<DbStorage['onRemoteChange']>) => () => void;
 }
 
+/** True for `localhost`, a loopback literal, or a private IPv4 range (10.x, 172.16-31.x, 192.168.x) --
+ *  the shapes a hostname takes only when this app is actually being served from a LAN-local address,
+ *  never a public domain. Used to decide whether guessing the LAN sync bridge's address from the
+ *  page's own hostname is meaningful at all (see getSyncServerUrl). */
+function isLanLocalHostname(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
+  const parts = hostname.split('.').map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b] = parts;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
 export class JamanvaarDatabase {
   private static instance: JamanvaarDatabase;
 
@@ -718,7 +730,14 @@ export class JamanvaarDatabase {
     if (customUrl && customUrl.trim().length > 0) {
       return customUrl.trim().replace(/\/+$/, '');
     }
-    if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    // Only ever guess the LAN bridge address from the page's own hostname when that hostname
+    // is itself a LAN-local address (a private IPv4 literal, or localhost): this app is also
+    // served from the public production domain, and guessing `http://<public-domain>:5178`
+    // there produces a URL that looks real but can never reach any device -- a bridge to
+    // another machine on the same local network is never reachable at the public domain. On
+    // the public domain, the safe, meaningful default is "this same machine" (localhost),
+    // exactly what the field's own tip text already tells the owner to leave it as.
+    if (typeof window !== 'undefined' && window.location && isLanLocalHostname(window.location.hostname)) {
       return `http://${window.location.hostname}:5178`;
     }
     return 'http://localhost:5178';

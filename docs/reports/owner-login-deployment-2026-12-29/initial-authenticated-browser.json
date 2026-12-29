@@ -1,0 +1,59 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-29T00:35:24.051Z",
+  "scope": "Only synthetic release fixture; no existing owner credentials used",
+  "checks": [
+    {
+      "name": "Live Admin accepts registered email and temporary phone password",
+      "status": "PASS"
+    },
+    {
+      "name": "Live key verification issues no normal credentials before password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "Live one-time password setup completes Admin activation",
+      "status": "PASS"
+    },
+    {
+      "name": "Live Admin reload retains session without password/key prompt",
+      "status": "PASS"
+    },
+    {
+      "name": "Live Admin refresh cookie is Secure, HttpOnly and SameSite Lax",
+      "status": "PASS"
+    },
+    {
+      "name": "New live personal browser accepts Jaman ID and changed password without activation",
+      "status": "PASS"
+    },
+    {
+      "name": "Password setup does not repeat in new Admin browser",
+      "status": "PASS"
+    },
+    {
+      "name": "POS: live module accepts shared password and activation without a second password reset",
+      "status": "PASS"
+    },
+    {
+      "name": "KDS: live module accepts shared password and activation without a second password reset",
+      "status": "PASS"
+    },
+    {
+      "name": "CAPTAIN: live module accepts shared password and activation without a second password reset",
+      "status": "PASS"
+    },
+    {
+      "name": "KIOSK: live module accepts shared password and activation without a second password reset",
+      "status": "PASS"
+    },
+    {
+      "name": "Temporary phone password is rejected after shared setup",
+      "status": "PASS"
+    },
+    {
+      "name": "Live Admin device credential alone cannot bypass user session",
+      "status": "PASS"
+    }
+  ]
+}

@@ -83,6 +83,23 @@ export function LaunchCenter({ branchId, onNavigate }: { branchId: string; onNav
       </section>
     );
   }
+  // Owner audit (page 01 · Today): onboarding steps, channel buttons and technical disclosures
+  // sat above "Today at your restaurant" for a working restaurant with orders waiting. Show a
+  // compact "Finish setup · N/M" action by default; only the full checklist needs an explicit
+  // open. This component itself is also rendered after the live dashboard now (see App.tsx).
+  if (!launched && !expanded && data && data.checks.length > 0) {
+    const done = data.checks.filter((c) => c.done).length;
+    return (
+      <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3" aria-label="Launch and handover">
+        <p className="text-sm font-bold text-amber-900">
+          Finish setup · {done}/{data.checks.length} checks verified for {data.branch.name}
+        </p>
+        <button className={button} onClick={() => setExpanded(true)}>
+          Continue setup
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="rounded-2xl border border-jaman-border bg-white p-4 sm:p-6 space-y-5 shadow-[0_1px_3px_rgba(11,37,58,0.04)]" aria-label="Launch and handover">
       <div className="flex flex-wrap items-start justify-between gap-3">

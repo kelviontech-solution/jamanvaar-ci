@@ -287,10 +287,10 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => startEditTier(tier)} className="p-1.5 hover:bg-white rounded-lg text-slate-500 hover:text-brand cursor-pointer">
+                      <button onClick={() => startEditTier(tier)} className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white rounded-lg text-slate-500 hover:text-brand cursor-pointer">
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => removeTier(tier)} className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 cursor-pointer">
+                      <button onClick={() => removeTier(tier)} className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -321,8 +321,8 @@ export const LoyaltyProgramModal: React.FC<LoyaltyProgramModalProps> = ({ isOpen
                   >
                     {reward.isActive ? 'Active' : 'Paused'}
                   </button>
-                  <button aria-label={`Edit reward ${reward.name}`} onClick={() => { setEditingRewardId(reward.id); setNewReward({ name: reward.name, description: reward.description, pointsCost: String(reward.pointsCost), discountKind: reward.discountKind ?? 'FIXED', discountAmount: String(reward.discountAmount ?? (reward.id === 'reward-100off' ? 100 : '')), categoryId: reward.categoryId ?? '' }); }} className="p-1.5 hover:bg-white rounded-lg text-slate-500"><Edit2 className="w-3.5 h-3.5" /></button>
-                  <button onClick={() => removeReward(reward)} className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 cursor-pointer">
+                  <button aria-label={`Edit reward ${reward.name}`} onClick={() => { setEditingRewardId(reward.id); setNewReward({ name: reward.name, description: reward.description, pointsCost: String(reward.pointsCost), discountKind: reward.discountKind ?? 'FIXED', discountAmount: String(reward.discountAmount ?? (reward.id === 'reward-100off' ? 100 : '')), categoryId: reward.categoryId ?? '' }); }} className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white rounded-lg text-slate-500"><Edit2 className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => removeReward(reward)} aria-label={`Remove reward ${reward.name}`} className="min-w-11 min-h-11 flex items-center justify-center hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>

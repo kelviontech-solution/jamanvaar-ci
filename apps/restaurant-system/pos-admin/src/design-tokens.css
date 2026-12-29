@@ -1,0 +1,65 @@
+/* ========================================================================= */
+/* JAMANVAAR Restaurant Admin — Design tokens                                */
+/*                                                                           */
+/* Owner audit (master redesign prompt, section 4): "a dedicated design-     */
+/* token file". These are not new values — every one already governed the   */
+/* live app before this file existed (as the `:root` block that used to sit */
+/* in index.css, and as the `brand`/`jaman` colours in tailwind.config.js).  */
+/* This file only gives them one documented, single-purpose home instead of */
+/* being buried mid-way through index.css among unrelated component rules.  */
+/* index.css still @imports this file, so nothing it already does changes.  */
+/* ========================================================================= */
+
+:root {
+  /* Motion — buttons, links and summaries ease colour/border/shadow on this timing (index.css). */
+  --jv-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --jv-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --jv-dur-fast: 120ms;
+  --jv-dur-base: 180ms;
+  --jv-dur-slow: 260ms;
+
+  /* Brand — the single primary-action colour (tests/restaurant_admin_enterprise_polish.test.ts
+     enforces that only bg-jaman-navy buttons/links/labels take this colour; nothing else does). */
+  --jv-brand: #BF540F;
+  --jv-brand-hover: #A9480C;
+  --jv-brand-press: #933E0A;
+  --jv-brand-tint: rgb(191 84 15 / 0.08);
+
+  /* Surfaces & structure */
+  --jv-surface: #FFFFFF;
+  --jv-cream: #FAF7F2;   /* app background (tailwind.config.js: jaman.cream) */
+  --jv-ivory: #FBF9F5;   /* KpiCard icon well (tailwind.config.js: jaman.ivory) */
+  --jv-border: #EBE6DD;  /* the one card-border colour (tailwind.config.js borderColor.DEFAULT) */
+  --jv-navy: #0B253A;    /* body text / primary headings (tailwind.config.js: jaman.navy) */
+  --jv-navy-deep: #0B2B39;
+  --jv-navy-dark-border: #1E3A4C; /* dark-surface border, e.g. KDS */
+
+  /* Secondary accents (tailwind.config.js: jaman.saffron/orange/teal/darkTeal) — used sparingly;
+     --jv-brand remains the one colour for primary actions. */
+  --jv-saffron: #E66817;
+  --jv-orange: #F97316;
+  --jv-teal: #00A99D;
+  --jv-dark-teal: #0D9488;
+
+  /* Focus ring — every interactive control's visible focus state. */
+  --jv-focus-ring: 0 0 0 2px #FAF8F5, 0 0 0 4px rgb(191 84 15 / 0.55);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Documented standards that aren't literal CSS variables (they're class      */
+/* patterns, enforced by tests/restaurant_admin_enterprise_polish.test.ts),  */
+/* written down here so they have one place to be found and kept in sync:   */
+/*                                                                           */
+/* Card standard   — rounded-2xl (1rem), 1px var(--jv-border), no shadow.    */
+/*                   `.card-luxury`, `.card-metric-premium` and `.jv-page`'s */
+/*                   own rounded-2xl/rounded-3xl bordered elements in       */
+/*                   index.css are the canonical instances.                 */
+/* KPI figure      — 24px / font-weight 700 / tabular-nums, 16px card        */
+/*                   padding. Canonical instance: packages/ui/src/KpiCard.tsx. */
+/* Form primitives — `.form-grid`, `.field`, `.form-error` (index.css).      */
+/* Banner colour   — amber = needs attention/pending, emerald = success/     */
+/*                   healthy, rose = destructive/blocked/error. Kept to one  */
+/*                   meaning per colour app-wide; never reused for identity  */
+/*                   (e.g. "this is branch 3") the way a category colour     */
+/*                   would be.                                               */
+/* ------------------------------------------------------------------------- */

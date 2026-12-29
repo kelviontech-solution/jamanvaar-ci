@@ -138,7 +138,9 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => onOpenRecipeModal(null)}
-            className="min-h-11 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
+            disabled={inventoryItems.length === 0}
+            title={inventoryItems.length === 0 ? 'Add at least one raw ingredient first — a recipe deducts from ingredients, so there is nothing to link yet' : undefined}
+            className="min-h-11 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border border-jaman-border text-jaman-navy font-bold text-xs flex items-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <Sliders className="w-4 h-4 text-slate-500" />
             <span>Create Recipe Formula</span>
@@ -176,6 +178,23 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
         </a>
       )}
 
+      {/* Zero ingredients, zero stock value, zero alerts and zero formulas read as "all clear"
+          rather than "not set up yet" — show one explicit banner instead of 4 zero-value tiles. */}
+      {inventoryItems.length === 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-amber-900">Stock tracking is not set up yet</p>
+            <p className="text-xs text-amber-800 mt-0.5">Add your raw ingredients below, enter opening stock, then link a dish's recipe so a sale automatically deducts from stock.</p>
+          </div>
+          <button
+            onClick={() => onOpenInventoryModal(null)}
+            className="min-h-11 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs shrink-0 cursor-pointer"
+          >
+            Add first ingredient
+          </button>
+        </div>
+      ) : (
+      <>
       {/* 4 Inventory KPI Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
@@ -217,6 +236,8 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
           <span className="text-[11px] text-blue-700 font-bold block">Auto-Deduct on Order Sale</span>
         </div>
       </div>
+      </>
+      )}
 
       {/* Raw Stock Items Section */}
       <div className="bg-white rounded-2xl border border-jaman-border overflow-hidden shadow-2xs space-y-0">
@@ -231,7 +252,7 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Search input */}
-            <div className="relative min-w-[200px]">
+            <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 type="text"
@@ -407,27 +428,27 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => onOpenStockAdjustModal(stock)}
-                          className="px-3 py-1.5 bg-brand/[0.07] hover:bg-[#FFE8D6] text-brand border border-brand/30 font-bold rounded-xl text-xs transition-all active:scale-95 shadow-2xs cursor-pointer"
+                          className="min-h-11 px-3 py-1.5 bg-brand/[0.07] hover:bg-[#FFE8D6] text-brand border border-brand/30 font-bold rounded-xl text-xs transition-all active:scale-95 shadow-2xs cursor-pointer"
                         >
                           Adjust Stock
                         </button>
                         <button
                           onClick={() => onOpenWastageModal(stock)}
                           title="Log Wastage"
-                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl transition-all active:scale-95 shadow-2xs cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl transition-all active:scale-95 shadow-2xs cursor-pointer"
                         >
                           <Trash className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onOpenInventoryModal(stock)}
-                          className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                           title="Edit Item"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteInventory(stock)}
-                          className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Item"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -500,14 +521,14 @@ export const InventoryRecipesModule: React.FC<InventoryRecipesModuleProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => onOpenRecipeModal(rec)}
-                          className="p-1.5 text-slate-500 hover:text-brand hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-slate-500 hover:text-brand hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                           title="Edit Recipe"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteRecipe(rec)}
-                          className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 flex items-center justify-center text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Recipe"
                         >
                           <Trash2 className="w-4 h-4" />

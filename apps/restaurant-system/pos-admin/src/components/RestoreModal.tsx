@@ -281,7 +281,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Restore Database from JSON Snapshot" maxWidth="lg">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Restore Database from JSON Snapshot" maxWidth="2xl">
       <div className="space-y-4 py-1">
         {/* Warning Banner */}
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3">

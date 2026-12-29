@@ -74,6 +74,7 @@ export const PaymentsSplitModule: React.FC<PaymentsSplitModuleProps> = ({
               : 0}
             % of Total Volume
           </span>
+          <span className="text-[10px] text-slate-500 font-semibold block">Physically received — in the drawer now</span>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
@@ -90,6 +91,7 @@ export const PaymentsSplitModule: React.FC<PaymentsSplitModuleProps> = ({
               : 0}
             % Digital QR Volume
           </span>
+          <span className="text-[10px] text-slate-500 font-semibold block">Not in drawer — settles to your bank later</span>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
@@ -101,6 +103,7 @@ export const PaymentsSplitModule: React.FC<PaymentsSplitModuleProps> = ({
             {formatINR(dashPeriodReport.summary.paymentBreakdown.card)}
           </div>
           <span className="text-[11px] text-purple-700 font-bold block">Bank EDC Settlements</span>
+          <span className="text-[10px] text-slate-500 font-semibold block">Not in drawer — settles to your bank later</span>
         </div>
       </div>
 

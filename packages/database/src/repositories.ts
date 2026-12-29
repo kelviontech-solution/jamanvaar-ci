@@ -23,7 +23,7 @@ import { canMoveTable } from './table_state';
 import { MenuItemSync, CategorySync, ComboSync, CouponSync, CustomerSync, LoyaltyTierSync, LoyaltyRewardSync } from './collection_sync';
 import { InventoryItemSync, RecipeSync, SupplierSync, GoodsReceiptSync, PurchaseOrderSync, StockCountSync, PurchaseReturnSync, SupplierPaymentSync } from './inventory_sync';
 import { DEFAULT_KIOSK_DISPLAY_SETTINGS, DEFAULT_WELCOME_SCREEN_SETTINGS, SEED_ROLES, SEED_RESTAURANT } from './seed';
-import { hashPin, verifyPinHash, generateUniquePin, pinFingerprint } from './pin';
+import { hashPin, verifyPinHash, weakStaffPin, generateUniquePin, pinFingerprint } from './pin';
 
 export class MenuRepository {
   /**
@@ -4877,20 +4877,45 @@ export class StaffRepository {
     return db.users.find((u) => u.id === id);
   }
 
-  /**
-   * Creates a staff member and issues them a real, working PIN (BUG-006: "assign PIN to
-   * staff from Restaurant Admin"). The PIN is generated here — never chosen by the caller —
-   * stored only as a hash (see pin.ts), and returned once on `issuedPin` so the screen that
-   * created the account can show/print it. It is not persisted anywhere in plaintext.
-   */
+  // A synced employee can have a salted hash but no local fingerprint. Check
+  // those records too, without changing staff sign-in lockout counters.
+  private static async preparePin(restaurantId: string, chosen?: string) {
+    if (chosen !== undefined && (!/^[0-9]{4}$/.test(chosen) || weakStaffPin(chosen))) {
+      throw new Error('Choose four digits without simple sequences or repeated patterns.');
+    }
+    const users = db.users.slice() as (User & { pinHash?: string; pinScope?: string; pinFingerprint?: string })[];
+    const taken = users.flatMap(u => u.pinFingerprint ? [u.pinFingerprint] : []);
+    for (;;) {
+      const pin = chosen ?? generateUniquePin(restaurantId, taken);
+      const fingerprint = pinFingerprint(pin, restaurantId);
+      let duplicate = taken.includes(fingerprint);
+      for (const user of users) {
+        if (duplicate) break;
+        if (!user.pinHash || user.pinFingerprint && !user.pinScope && user.restaurantId === restaurantId) continue;
+        duplicate = await verifyPinHash(pin, user.pinScope || user.restaurantId || restaurantId, user.pinHash);
+      }
+      if (!duplicate) {
+        const pinHash = await hashPin(pin, restaurantId);
+        return { pin, pinHash, fingerprint, users };
+      }
+      if (chosen !== undefined) throw new Error('Choose a different PIN. Each employee needs a unique PIN.');
+      taken.push(fingerprint);
+    }
+  }
+
+  private static checkRoster(users: User[]) {
+    if (users.length !== db.users.length || users.some((u, i) => db.users[i] !== u)) {
+      throw new Error('The staff list changed. Please retry.');
+    }
+  }
+
   public static async createUser(
-    userData: Partial<User> & { username: string; fullName: string; roleId: string; email?: string }
+    userData: Partial<User> & { username: string; fullName: string; roleId: string; email?: string },
+    chosenPin?: string
   ): Promise<User & { issuedPin?: string }> {
     const restaurantId = userData.restaurantId || db.restaurant.id;
-    const existingFingerprints = db.users
-      .map((u) => (u as User & { pinFingerprint?: string }).pinFingerprint)
-      .filter((f): f is string => !!f);
-    const pin = generateUniquePin(restaurantId, existingFingerprints);
+    const { pin, pinHash, fingerprint, users } = await StaffRepository.preparePin(restaurantId, chosenPin);
+    StaffRepository.checkRoster(users);
     const newUser: User & { pinHash: string; pinFingerprint: string } = {
       id: userData.id || `usr-${Date.now()}`,
       restaurantId,
@@ -4901,8 +4926,8 @@ export class StaffRepository {
       phone: userData.phone || '',
       roleId: userData.roleId,
       isActive: userData.isActive ?? true,
-      pinHash: await hashPin(pin, restaurantId),
-      pinFingerprint: pinFingerprint(pin, restaurantId),
+      pinHash,
+      pinFingerprint: fingerprint,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -4918,18 +4943,17 @@ export class StaffRepository {
   }
 
   /** Issues a fresh PIN for an existing staff member and invalidates the old one, once. */
-  public static async resetPin(id: string): Promise<(User & { issuedPin: string }) | null> {
+  public static async resetPin(id: string, chosenPin?: string): Promise<(User & { issuedPin: string }) | null> {
     const idx = db.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
     const restaurantId = db.users[idx].restaurantId || db.restaurant.id;
-    const existingFingerprints = db.users
-      .map((u) => (u as User & { pinFingerprint?: string }).pinFingerprint)
-      .filter((f): f is string => !!f);
-    const pin = generateUniquePin(restaurantId, existingFingerprints);
+    const { pin, pinHash, fingerprint, users } = await StaffRepository.preparePin(restaurantId, chosenPin);
+    StaffRepository.checkRoster(users);
     db.users[idx] = {
       ...db.users[idx],
-      pinHash: await hashPin(pin, restaurantId),
-      pinFingerprint: pinFingerprint(pin, restaurantId),
+      pinScope: restaurantId,
+      pinHash,
+      pinFingerprint: fingerprint,
       updatedAt: new Date().toISOString()
     } as User;
     AuditRepository.log({
@@ -5080,7 +5104,7 @@ export class StaffRepository {
     const { id, username, fullName, email, phone, roleId, isActive, createdAt, updatedAt } = user;
     // `pinScope` is the restaurant id this PIN was hashed under. A staff member created before this console was bound to its real
     // restaurant (under the placeholder id) would otherwise fail to verify on the POS, which hashes under its own id.
-    return { id, username, fullName, email, phone, roleId, isActive, createdAt, updatedAt, branchId: user.branchId, pinHash: (user as User & { pinHash?: string }).pinHash, pinScope: user.restaurantId };
+    return { id, username, fullName, email, phone, roleId, isActive, createdAt, updatedAt, branchId: user.branchId, pinHash: (user as User & { pinHash?: string }).pinHash, pinScope: (user as User & { pinScope?: string }).pinScope || user.restaurantId };
   }
 
   /** Applies one STAFF_USER record pulled from the cloud: creates it locally, or updates it in place by id. */
@@ -5112,7 +5136,7 @@ export class StaffRepository {
 
     const idx = db.users.findIndex((u) => u.id === id);
       if (idx >= 0 && Date.parse(db.users[idx].updatedAt) > Date.parse(incoming.updatedAt)) return;
-    if (idx >= 0) db.users[idx] = { ...db.users[idx], ...incoming };
+    if (idx >= 0) db.users[idx] = { ...db.users[idx], ...incoming, pinFingerprint: undefined } as User;
     else db.users.push(incoming);
     db.notify();
   }

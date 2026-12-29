@@ -77,7 +77,7 @@ export const restaurantPageSchema = z
       .object({ title: text(80), description: text(180), imageUrl: image })
       .strict()
       .default({ title: '', description: '', imageUrl: '' }),
-    translations: z.record(z.enum(['en', 'hi', 'gu', 'mr', 'ta', 'te', 'kn', 'bn']), translation).default({}),
+    translations: z.partialRecord(z.enum(['en', 'hi', 'gu', 'mr', 'ta', 'te', 'kn', 'bn']), translation).default({}),
     defaultLanguage: z.enum(['en', 'hi', 'gu', 'mr', 'ta', 'te', 'kn', 'bn']).default('en'),
     noticeStart: timestamp.default(''),
     noticeEnd: timestamp.default(''),

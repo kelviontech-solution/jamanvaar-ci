@@ -48,6 +48,10 @@ export function KioskSetupPanel({
     [confirmation, setConfirmation] = useState(''),
     [ticket, setTicket] = useState<SupportTicketDetail | null>(null);
   const [additionalRequest, setAdditionalRequest] = useState(false);
+  // Owner audit (page 15): the full 3-step activation guide (including device identifiers) stayed
+  // above the already-connected terminal list forever. Collapse it once at least one terminal
+  // exists; "Add another kiosk" re-opens it on request, same pattern as LaunchCenter's collapse.
+  const [showActivationSteps, setShowActivationSteps] = useState(terminalCount === 0);
   const requestForm = useRef<HTMLFormElement>(null),
     keyGuide = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -170,6 +174,11 @@ export function KioskSetupPanel({
           {confirmation}
         </p>
       )}
+      {!showActivationSteps ? (
+        <button type="button" className={button} onClick={() => setShowActivationSteps(true)}>
+          + Add another kiosk
+        </button>
+      ) : (
       <div className="grid gap-4 lg:grid-cols-3">
         <div className={card}>
           <h2 className="font-bold text-lg text-jaman-navy">1. Get a kiosk key</h2>
@@ -328,8 +337,9 @@ export function KioskSetupPanel({
           </p>
         </div>
       </div>
+      )}
       {requesting && (
-        <form ref={requestForm} aria-label="Request kiosk activation key" onSubmit={send} className={card + ' max-w-2xl'}>
+        <form ref={requestForm} aria-label="Request kiosk activation key" onSubmit={send} className={card + ' w-full max-w-2xl mx-auto'}>
           <h2 className="font-bold text-lg">Request one kiosk key</h2>
           {pending && (
             <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">

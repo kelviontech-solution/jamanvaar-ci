@@ -73,7 +73,7 @@ export class OperationsController {
             day,
             phase: z.enum(['OPEN', 'CLOSE']),
             expectedVersion: version,
-            checks: z.record(z.boolean()),
+            checks: z.record(z.string(), z.boolean()),
             notes: text,
           })
           .strict(),

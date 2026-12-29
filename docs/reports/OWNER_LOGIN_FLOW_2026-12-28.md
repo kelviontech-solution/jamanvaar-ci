@@ -1,5 +1,7 @@
 # Owner login change: local verification and release gate
 
+Update, 29 December: the initial production rollout passed. The original pre-deployment verification record below is superseded for current deployment status by [the production integration report](PRODUCTION_OWNER_LOGIN_DEPLOYMENT_2026-12-29.md).
+
 Date: 2026-12-28. Scope: new-kit owner setup and Restaurant Admin convenience, with regression checks across the project. **Production has not been changed by this work.** All new databases, owners, orders and browser profiles used for verification were disposable local fixtures.
 
 The new flow accepts registered email or Jaman ID. New issue kits use the registered phone number only as a temporary password. A valid module activation key is required before the one-time strong-password screen; no normal credentials are issued during pending setup. The chosen password applies across modules. Existing passwords and terminal registrations are preserved.

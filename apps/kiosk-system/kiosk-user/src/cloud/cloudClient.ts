@@ -1,4 +1,6 @@
 import { redeemWithFirstLogin } from '@jamanvaar/sync';
+import { KioskVault, checkKioskStorage } from '@jamanvaar/sync';
+
 import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/business';
 import { KioskConfigurationRepository } from '@jamanvaar/database';
 import { stopRealtime } from '@jamanvaar/sync';
@@ -46,21 +48,20 @@ async function parseJsonResponse(res: Response): Promise<any> {
   return data;
 }
 
-export function isKioskDeviceConnected(): boolean {
-  try {
-    return localStorage.getItem(DEVICE_TOKEN_KEY) !== null;
-  } catch {
-    return false;
+const deviceCredential = new KioskVault(DEVICE_TOKEN_KEY);
+const paymentRecovery = new KioskVault('jamanvaar.kiosk.pendingPayment');
+
+export async function openKioskStorage() {
+  const restaurant = getKioskRestaurantId();
+  const device = getKioskDeviceId();
+  if (restaurant && device) {
+    await deviceCredential.open(restaurant, device);
+    await paymentRecovery.open(restaurant, device);
   }
 }
 
-export function getKioskDeviceToken(): string | null {
-  try {
-    return localStorage.getItem(DEVICE_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
+export function isKioskDeviceConnected(): boolean { return !!deviceCredential.get(); }
+export function getKioskDeviceToken(): string | null { return deviceCredential.get(); }
 
 export function getKioskRestaurantId(): string | null {
   try {
@@ -89,7 +90,8 @@ export function resetTerminal(): void {
   try {
     localStorage.removeItem(RESTAURANT_ID_KEY);
     localStorage.removeItem(DEVICE_ID_KEY);
-    localStorage.removeItem(DEVICE_TOKEN_KEY);
+    deviceCredential.clear();
+    paymentRecovery.clear();
   } catch {
     // Storage unavailable - nothing to clear, but the gate reset below still lets a reload retry cleanly.
   }
@@ -135,6 +137,8 @@ export async function resolveRestaurantByCode(code: string): Promise<ResolvedRes
 export const TERMINAL_API_BASE = API_BASE;
 
 export async function activateKioskDevice(code: string, expectedRestaurantId?:string, expectedBranchId?:string): Promise<ActivationResult> {
+  try { await checkKioskStorage(); }
+  catch { throw new CloudApiError('Secure device storage is unavailable. Open the kiosk over HTTPS and allow site storage.', 503); }
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see deviceKeys.ts for why only the public half is ever sent.
   const publicKeyJwk = await getDevicePublicKeyJwk('KIOSK').catch(() => null);
@@ -152,15 +156,14 @@ export async function activateKioskDevice(code: string, expectedRestaurantId?:st
     KioskConfigurationRepository.bindBranch(data.device?.branchId);
     localStorage.setItem(RESTAURANT_ID_KEY, data.restaurantId);
     localStorage.setItem(DEVICE_ID_KEY, data.device.id);
-    localStorage.setItem(DEVICE_TOKEN_KEY, data.deviceToken);
+    await openKioskStorage();
+    await deviceCredential.set(data.deviceToken);
     DeviceGate.reportSuccess(); // a fresh activation starts unlocked
     MenuRepository.startFreshMenu(); // BUG-013: a real restaurant starts with no menu until one is uploaded
     RestaurantIdentityRepository.startFreshOperations(); // BUG-115: ...and no demo combos, coupons, offers or tables
     PrinterRepository.startFresh(); // BUG-025: ...and no printers until real ones are added
   } catch {
-    // Storage unavailable — activation succeeded server-side, but this
-    // terminal won't remember it across reloads. Caller sees no error since
-    // the current session is still usable via the in-memory result.
+    throw new CloudApiError('Activation was accepted but setup could not finish. Reopen the kiosk and check its activation before trying again.', 503);
   }
 
   // Real branding, so the welcome screen stops showing db.ts's local seed
@@ -190,7 +193,7 @@ export async function kioskOwnerLogin(
       restaurantCode,
       password,
       deviceId: localStorage.getItem(DEVICE_ID_KEY) || undefined,
-      deviceToken: localStorage.getItem(DEVICE_TOKEN_KEY) || undefined,
+      deviceToken: getKioskDeviceToken() || undefined,
       deviceType: 'KIOSK',
       adminOnly: true
     })
@@ -305,7 +308,7 @@ export async function pullEntitySync(entityType: string, since?: string): Promis
 }
 
 export async function reportHeartbeat(): Promise<void> {
-  const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
+  const deviceToken = getKioskDeviceToken();
   if (!deviceToken) return;
   void refreshAiConfigIfStale({ apiBase: API_BASE, deviceToken });
   // Real version (from package.json at build time), OS and sync backlog; also applies the answer: lock,
@@ -321,7 +324,7 @@ export async function reportHeartbeat(): Promise<void> {
 
 /** B2-054: picks up a restaurant-identity edit made on another device (or by Super Admin). */
 export async function syncRestaurantIdentity(): Promise<void> {
-  const deviceToken = localStorage.getItem(DEVICE_TOKEN_KEY);
+  const deviceToken = getKioskDeviceToken();
   const restaurantId = localStorage.getItem(RESTAURANT_ID_KEY);
   if (!deviceToken || !restaurantId) return;
   await pullRestaurantIdentity({ apiBase: API_BASE, deviceToken, restaurantId });
@@ -399,7 +402,7 @@ export async function markPaymentFulfilled(paymentId: string): Promise<void> {
 // A payment that has been started but whose token/KOT are not confirmed yet is remembered on this
 // terminal, so a crash, power cut or reload between "customer paid" and "token printed" is recovered
 // on the next start instead of leaving a paid order with no ticket.
-const PENDING_PAYMENT_KEY = 'jamanvaar.kiosk.pendingPayment';
+
 
 export interface PendingPayment {
   paymentId: string;
@@ -407,17 +410,13 @@ export interface PendingPayment {
   startedAt: number;
 }
 
-export function savePendingPayment(p: PendingPayment): void {
-  try {
-    localStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(p));
-  } catch {
-    // storage unavailable: the server-side "needs attention" list is the safety net
-  }
+export async function savePendingPayment(p: PendingPayment): Promise<void> {
+  await paymentRecovery.set(JSON.stringify(p));
 }
 
 export function loadPendingPayment(): PendingPayment | null {
   try {
-    const raw = localStorage.getItem(PENDING_PAYMENT_KEY);
+    const raw = paymentRecovery.get();
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return typeof parsed?.paymentId === 'string' && typeof parsed?.localOrderId === 'string' ? parsed : null;
@@ -428,7 +427,7 @@ export function loadPendingPayment(): PendingPayment | null {
 
 export function clearPendingPayment(): void {
   try {
-    localStorage.removeItem(PENDING_PAYMENT_KEY);
+    paymentRecovery.clear();
   } catch {
     // ignore
   }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Order } from '@jamanvaar/types';
 import { FeedbackRepository } from '@jamanvaar/database';
-import { KpiCard } from '@jamanvaar/ui';
+import { KpiCard, EmptyState } from '@jamanvaar/ui';
 import { formatTime } from '@jamanvaar/utils';
 import { Star, Clock, MessageSquare } from 'lucide-react';
 
@@ -53,6 +53,13 @@ export const FeedbackPanel: React.FC<{ orders: Order[] }> = ({ orders }) => {
         />
       </div>
 
+      {feedbacks.length === 0 ? (
+        <EmptyState
+          icon={<MessageSquare className="w-8 h-8" />}
+          title="No feedback yet"
+          description="After an order is marked Served, the kiosk asks the guest to rate their visit and leave an optional comment. Reviews appear here as soon as a guest submits one — nothing to set up."
+        />
+      ) : (
       <div className="bg-white rounded-2xl p-6 border border-jaman-border shadow-sm divide-y divide-[#F3EFE6]">
         {feedbacks.map((fb) => (
           <div key={fb.id} className="py-4 space-y-2 first:pt-0 last:pb-0">
@@ -88,6 +95,7 @@ export const FeedbackPanel: React.FC<{ orders: Order[] }> = ({ orders }) => {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 };

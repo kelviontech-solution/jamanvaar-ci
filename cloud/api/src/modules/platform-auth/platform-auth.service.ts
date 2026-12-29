@@ -323,6 +323,7 @@ export class PlatformAuthService {
       details: { email: user.email }
     });
 
+    void this.email.notifySignIn(user.email, 'Super Admin');
     return {
       accessToken,
       refreshToken,
@@ -433,5 +434,6 @@ export class PlatformAuthService {
       action: 'PLATFORM_PASSWORD_CHANGED',
       category: 'AUTH'
     });
+    void this.email.notifyPlatformChange(user.email, 'password');
   }
 }

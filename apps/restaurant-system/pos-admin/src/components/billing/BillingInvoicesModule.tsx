@@ -98,6 +98,14 @@ export const BillingInvoicesModule: React.FC<BillingInvoicesModuleProps> = ({
 
   // 2. Summary Metrics for the Selected Date Range from CentralReportingService
   const sourceOrders = useMemo(() => dateFilteredOrders.filter(o => sourceFilter === 'ALL' || getOrderSource(o) === sourceFilter), [dateFilteredOrders, sourceFilter]);
+
+  // Unpaid orders nobody has explicitly asked a bill for yet (takeaway/delivery, or dine-in before
+  // the guest taps "bill") — "Bills waiting" above only covers billRequestedAt orders, so without
+  // this an unpaid order with no request sat invisible until someone opened the Pending filter below.
+  const unflaggedUnpaidOrders = useMemo(
+    () => dateFilteredOrders.filter((ord) => isUnpaidOpenOrder(ord) && !ord.billRequestedAt),
+    [dateFilteredOrders]
+  );
   const ledgerMetrics = useMemo(() => summarizeBillingLedger(sourceOrders), [sourceOrders]);
   const summaryMetrics = useMemo(() => {
     const summary = CentralReportingService.calculateFinancialSummary(sourceOrders, dateLabel);
@@ -375,6 +383,25 @@ export const BillingInvoicesModule: React.FC<BillingInvoicesModuleProps> = ({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {/* 0b. UNPAID, NOT YET FLAGGED: unpaid orders no one has asked a bill for — otherwise invisible until the Pending filter is opened below. */}
+      {unflaggedUnpaidOrders.length > 0 && (
+        <section aria-label="Other unpaid orders" className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-amber-900">
+              {unflaggedUnpaidOrders.length} more unpaid order{unflaggedUnpaidOrders.length === 1 ? '' : 's'} in {dateLabel.toLowerCase()}
+            </h2>
+            <p className="text-[11px] text-amber-800">No one has asked for these bills yet — takeaway, delivery, or a dine-in table before "bill" is tapped.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setCollectionFilter('PENDING'); setCurrentPage(1); }}
+            className="min-h-11 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs shrink-0"
+          >
+            Show them
+          </button>
         </section>
       )}
 

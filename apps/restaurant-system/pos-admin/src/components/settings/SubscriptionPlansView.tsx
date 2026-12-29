@@ -281,11 +281,11 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
       )}
 
       {licenseError && (
-        <div className="p-3.5 bg-red-50 border border-red-300 text-red-800 rounded-2xl text-xs font-bold flex items-center justify-between animate-fadeIn shadow-xs">
+        <div className="p-3.5 bg-rose-50 border border-rose-300 text-rose-800 rounded-2xl text-xs font-bold flex items-center justify-between animate-fadeIn shadow-xs">
           <span>{licenseError}</span>
           <button
             onClick={() => setLicenseError('')}
-            className="text-red-700 hover:text-red-900 font-bold text-xs cursor-pointer"
+            className="text-rose-700 hover:text-rose-900 font-bold text-xs cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -337,7 +337,6 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
 
       {activeSubTab === 'MY_PLAN' && (
       <>
-      {cloudConnected && cloudLoggedIn && <ChangeOwnerPasswordForm />}
       {/* CLOUD SUBSCRIPTION STATUS — additive, optional; everything below keeps working offline regardless */}
       <div className="bg-white rounded-2xl p-5 border border-jaman-border shadow-2xs space-y-3">
         {!cloudConnected ? (
@@ -472,6 +471,17 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
 
       {/* DEVICE & STAFF LOGINS — self-service credentials for Captain and other apps/terminals */}
       <CloudDeviceLoginsPanel />
+
+      {/* ACCOUNT SECURITY — kept last: plan, terminals and logins (what owners open this tab for) come first */}
+      {cloudConnected && cloudLoggedIn && (
+        <div className="pt-2 space-y-3">
+          <div className="flex items-center gap-2 px-1">
+            <KeyRound className="w-4 h-4 text-slate-500" />
+            <h3 className="text-sm font-bold text-jaman-navy">Account Security</h3>
+          </div>
+          <ChangeOwnerPasswordForm />
+        </div>
+      )}
       </>
       )}
 
@@ -931,7 +941,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                         billingSummary?.subscription?.status === 'ACTIVE'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : billingSummary?.subscription?.status === 'PAST_DUE'
-                          ? 'bg-red-50 text-red-700 border border-red-200'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}>
                         {billingSummary?.subscription?.status || 'ACTIVE'}
@@ -1046,7 +1056,7 @@ export const SubscriptionPlansView: React.FC<SubscriptionPlansViewProps> = ({
                                   isPaid
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                     : inv.status === 'PAST_DUE'
-                                    ? 'bg-red-50 text-red-700 border border-red-200'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}>
                                   {inv.status}

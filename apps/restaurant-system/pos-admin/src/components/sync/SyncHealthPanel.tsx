@@ -65,6 +65,8 @@ export function SyncHealthPanel({ showToast, initialDeviceId = '' }: { showToast
   }, [load]);
 
   const behind = devices.filter((d) => d.menuStatus === 'behind').length;
+  const failedDevices = devices.filter((d) => !!d.syncError);
+  const backlogDevices = devices.filter((d) => (d.pendingSyncCount ?? 0) > 0 && !d.syncError);
 
   async function publish() {
     setPublishing(true);
@@ -93,6 +95,25 @@ export function SyncHealthPanel({ showToast, initialDeviceId = '' }: { showToast
       </div>
 
       {loadError && <div role="alert" className="text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{loadError}</div>}
+
+      {/* Shown above connection/publishing setup noise — a failed send is the one thing on this page that needs attention now. */}
+      {failedDevices.length > 0 && (
+        <div role="alert" className="bg-rose-50 border border-rose-300 rounded-2xl p-4">
+          <p className="font-bold text-rose-800 text-sm">
+            {failedDevices.length} device{failedDevices.length === 1 ? '' : 's'} failed to send data
+          </p>
+          <ul className="mt-1.5 space-y-0.5 text-xs text-rose-700">
+            {failedDevices.map((d) => (
+              <li key={d.id}><span className="font-semibold">{d.name ?? d.type}:</span> {d.syncError}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {failedDevices.length === 0 && backlogDevices.length > 0 && (
+        <div role="status" className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-sm font-semibold text-amber-800">
+          {backlogDevices.length} device{backlogDevices.length === 1 ? '' : 's'} still have changes waiting to send — see the Pending column below.
+        </div>
+      )}
 
       <section className="bg-white rounded-2xl p-6 border border-jaman-border shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

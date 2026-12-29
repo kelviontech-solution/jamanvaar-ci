@@ -1,8 +1,9 @@
+import { PrivacyLogger } from './common/privacy-logger';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
-import { redactUrl, requestIdFrom } from './common/request-context';
+import { requestLogPath, requestIdFrom } from './common/request-context';
 import { installBodyParsers } from './common/body-limits';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
@@ -14,13 +15,14 @@ async function bootstrap() {
   // Default body size (~100kb) is too small for a full restaurant database
   // backup upload (see modules/backups) — bodyParser: false + manual json()
   // lets that one route accept up to 20MB while everything else is unaffected.
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create(AppModule, { bodyParser: false, logger: new PrivacyLogger() });
   // The Razorpay webhook needs the exact raw request bytes for HMAC signature
   // verification (see RazorpayGatewayService.verifyWebhookSignature) — this
   // path-scoped raw() must be registered before the blanket json() below.
   // body-parser's own "already parsed" check (req._body) then makes json()
   // skip this one path instead of double-consuming the request stream, so
   // every other route is unaffected.
+  applySecurityHeaders(app);
   installBodyParsers(app);
   // Behind a reverse proxy the connecting address is the proxy's: say how many proxies there are so per-address limits see the real caller.
   // Never `true`: that would let any caller choose their own address.
@@ -28,8 +30,6 @@ async function bootstrap() {
   if (trustProxy !== undefined && trustProxy !== '') app.getHttpAdapter().getInstance().set('trust proxy', Number(trustProxy));
   const config = app.get(ConfigService);
 
-  // HTTP Security Headers (SEC-012 fix) — see common/security-headers.ts.
-  applySecurityHeaders(app);
   app.use(cookieParser());
   // Response compression for everything except the SSE stream: compression buffers
   // output to build its encoded form, which would defeat that route's own
@@ -48,11 +48,11 @@ async function bootstrap() {
     (req as unknown as { requestId: string }).requestId = requestId;
     res.setHeader('X-Request-Id', requestId);
     res.on('finish', () => {
-      httpLogger.log(`${requestId} ${req.method} ${redactUrl(req.originalUrl)} ${res.statusCode} ${Date.now() - start}ms`);
+      httpLogger.log(`${requestId} ${req.method} ${requestLogPath(req.route?.path)} ${res.statusCode} ${Date.now() - start}ms`);
     });
     res.on('close', () => {
       if (res.writableFinished) return;
-      const message = `${requestId} ${req.method} ${redactUrl(req.originalUrl)} connection closed after ${Date.now() - start}ms`;
+      const message = `${requestId} ${req.method} ${requestLogPath(req.route?.path)} connection closed after ${Date.now() - start}ms`;
       if (req.headers.accept?.includes('text/event-stream')) httpLogger.debug(message);
       else httpLogger.warn(message);
     });

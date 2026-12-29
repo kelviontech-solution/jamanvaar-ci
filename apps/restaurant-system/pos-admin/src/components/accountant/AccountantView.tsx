@@ -50,7 +50,7 @@ export function AccountantView({ onLogout }: { onLogout: () => void }) {
         </button>
       </header>
 
-      <main className="max-w-5xl mx-auto p-4 space-y-5">
+      <main className="max-w-7xl mx-auto p-4 space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           {PRESETS.map((p) => (
             <button

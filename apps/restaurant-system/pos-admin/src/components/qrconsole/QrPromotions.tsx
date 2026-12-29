@@ -139,7 +139,7 @@ export function QrPromotions({
       {listError && <p role="alert" className="my-3 text-sm text-rose-700">Saved promotions could not be refreshed: {listError}. Use Refresh saved promotions to retry.</p>}
       {menuError && <p role="status" className="my-3 text-sm text-amber-800">Dish choices could not load: {menuError}. You can still create a promotion without restricting it to selected dishes.</p>}
       {error && (
-        <p className="my-3 text-sm text-red-700" role="alert">
+        <p className="my-3 text-sm text-rose-700" role="alert">
           {error}
         </p>
       )}

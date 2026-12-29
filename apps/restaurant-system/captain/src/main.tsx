@@ -6,7 +6,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { DeviceGateOverlay, PlatformNoticeBanner, CommandActivityToast } from '@jamanvaar/ui';
-import { DeviceGate } from '@jamanvaar/sync';
+import { DeviceGate, StaffSession } from '@jamanvaar/sync';
 import { resetTerminal } from './cloud/cloudClient';
 import './index.css';
 initializeDisplayPreferences({ application: 'captain', restaurantKey: 'jamanvaar_captain_restaurant_id', subscribe: listener => DeviceGate.subscribe(listener) });
@@ -22,7 +22,8 @@ DeviceGate.onIdentityInvalid(() => {
 
 
 // The local database moves from localStorage to SQLite before anything reads it. If the browser can't, the app carries on as before.
-void bootDurableStorage({ appId: 'captain', restaurantId: localStorage.getItem('jamanvaar_captain_restaurant_id') }).then(() => {
+void bootDurableStorage({ appId: 'captain', restaurantId: localStorage.getItem('jamanvaar_captain_restaurant_id') }).then(async () => {
+  await StaffSession.initialize('captain', localStorage.getItem('jamanvaar_captain_restaurant_id'));
   DeviceGate.reload();
   void verifyInstalledUpdate();
   window.addEventListener('focus', () => void verifyInstalledUpdate());

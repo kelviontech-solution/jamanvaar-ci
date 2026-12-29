@@ -43,7 +43,14 @@ const featureHelp: Record<typeof toggles[number][0],string> = {
   capacityEnabled:'Adjust waiting times or pause new orders when the kitchen gets busy.',
   promotionsEnabled:'Offer coupons and suggest extra dishes. Manage discount codes in Promotions.',
 };
-const languageNames:Record<string,string> = {en:'English',hi:'Hindi',gu:'Gujarati',mr:'Marathi',ta:'Tamil',te:'Telugu',bn:'Bengali',kn:'Kannada',ml:'Malayalam',pa:'Punjabi',ur:'Urdu'};
+const languageNames:Record<string,string> = {en:'English',hi:'Hindi',gu:'Gujarati',mr:'Marathi',ta:'Tamil',te:'Telugu',bn:'Bengali',kn:'Kannada',ml:'Malayalam',pa:'Punjabi',ur:'Urdu',
+  // Owner audit (QR Translations, Group D): "Another language" only accepted a raw ISO code
+  // (e.g. "fr"), which assumes an owner already knows one. This larger name catalog is what the
+  // searchable picker below resolves a typed language name against; a raw code still works too.
+  or:'Odia',as:'Assamese',sd:'Sindhi',ks:'Kashmiri',sa:'Sanskrit',ne:'Nepali',si:'Sinhala',
+  fr:'French',de:'German',es:'Spanish',it:'Italian',pt:'Portuguese',nl:'Dutch',ru:'Russian',
+  zh:'Chinese',ja:'Japanese',ko:'Korean',ar:'Arabic',th:'Thai',vi:'Vietnamese',id:'Indonesian',
+  ms:'Malay',tr:'Turkish',fa:'Persian',he:'Hebrew',pl:'Polish',sw:'Swahili'};
 const labels: Record<string, string> = {
   QR_RESTAURANT_PAGE: 'Restaurant website & mobile page builder',
   QR_GROUP_ORDERING: "Shared ordering",
@@ -308,7 +315,7 @@ export function QrCapabilities({
       {(error || reportError) && (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
         >
           {error || reportError}
         </p>
@@ -524,9 +531,25 @@ export function QrCapabilities({
                     })}
                   </div>
                   <details><summary>Another language</summary>
-                    <input className={input} value={languageCode} placeholder="Language code, e.g. fr" aria-label="Additional language code" onChange={e=>setLanguageCode(e.target.value.trim())}/>
-                    <button className="qr-btn secondary" disabled={!/^[a-z]{2}(-[A-Z]{2})?$/.test(languageCode) || settings.languages?.includes(languageCode) || (settings.languages?.length??0)>=20}
-                      onClick={()=>{setChanges({...changes,languages:[...(settings.languages??[]),languageCode]});setLanguageCode('');}}>Add language</button>
+                    {/* Searchable by language name (e.g. "French"), not just a raw ISO code --
+                        the datalist resolves a typed name to its code; a raw 2-letter code
+                        still works for a language not in this catalog. */}
+                    <input className={input} list="qr-language-search-options" value={languageCode}
+                      placeholder="Search a language, e.g. French" aria-label="Search for a language to add"
+                      onChange={e=>setLanguageCode(e.target.value.trim())}/>
+                    <datalist id="qr-language-search-options">
+                      {Object.entries(languageNames).filter(([code])=>!settings.languages?.includes(code)).map(([code,name])=>(
+                        <option key={code} value={name}/>
+                      ))}
+                    </datalist>
+                    {(() => {
+                      const typed = languageCode.toLowerCase();
+                      const matchedCode = Object.entries(languageNames).find(([,name])=>name.toLowerCase()===typed)?.[0];
+                      const resolvedCode = matchedCode || (/^[a-z]{2}(-[A-Z]{2})?$/.test(languageCode) ? languageCode : '');
+                      const canAdd = !!resolvedCode && !settings.languages?.includes(resolvedCode) && (settings.languages?.length??0)<20;
+                      return <button className="qr-btn secondary" disabled={!canAdd}
+                        onClick={()=>{setChanges({...changes,languages:[...(settings.languages??[]),resolvedCode]});setLanguageCode('');}}>Add language</button>;
+                    })()}
                   </details>
                 </fieldset>
                 <label className="text-sm">
@@ -847,8 +870,10 @@ export function QrCapabilities({
             </>
           ) : (
             <p className="mt-3 text-slate-500">
-              {reportLoading || busy ? 'Loading feedback…' : 'Choose a date range and click Filter feedback to see verified'}
-              responses.
+              {/* Owner audit (Feedback wording): the fallback text and "responses." used to be
+                  two separate JSX children on their own lines, so React rendered them with no
+                  space between -- "...to see verifiedresponses." One string fixes it. */}
+              {reportLoading || busy ? 'Loading feedback…' : 'Choose a date range and click Filter feedback to see verified responses.'}
             </p>
           )}
         </div>
@@ -881,7 +906,16 @@ export function QrCapabilities({
               )}
             </>
           ) : (
-            <p className="mt-3">Turn on Operational alerts under Feature controls to start receiving updates.</p>
+            <div className="mt-3">
+              <p>Operational alerts are off. Turn them on under Feature controls to start receiving updates here.</p>
+              {/* Owner audit (QR workspace Group D · Alerts): this used to be instruction text
+                  only, with no direct link to the exact switch. */}
+              {onOpenTool && (
+                <button type="button" className={button + ' mt-2'} onClick={() => onOpenTool('Settings')}>
+                  Open Feature controls
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -938,7 +972,7 @@ export function QrCapabilities({
               {ledger.netCollectedPaise > 0 &&
                 orders.find((o) => o.id === selected)?.paymentMethod ===
                   "CASH_AT_COUNTER" && (
-                  <fieldset className="my-4 rounded-xl border border-red-100 p-4">
+                  <fieldset className="my-4 rounded-xl border border-rose-100 p-4">
                     <legend className="text-sm font-bold">
                       Record cash returned to the customer
                     </legend>
@@ -1092,8 +1126,15 @@ export function QrCapabilities({
       {section === "License" && (
         <div className="rounded-2xl border bg-white p-5">
           <h3 className="font-bold">Licensed capabilities and limits</h3>
+          {/* Owner audit (QR workspace Group D · License): a flat grid mostly saying "Included"
+              buried the handful of actually-blocked capabilities. Blocked ones now lead. */}
+          {data.capabilities.some((c) => !c.enabled) && (
+            <p className="mt-1 text-sm font-bold text-amber-800">
+              {data.capabilities.filter((c) => !c.enabled).length} capabilit{data.capabilities.filter((c) => !c.enabled).length === 1 ? 'y' : 'ies'} blocked — see below for who can resolve it.
+            </p>
+          )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {data.capabilities.map((c) => (
+            {[...data.capabilities].sort((a, b) => Number(a.enabled) - Number(b.enabled)).map((c) => (
               <div key={c.code} className="rounded-xl border p-3 text-sm">
                 <b>
                   {labels[c.code] ??

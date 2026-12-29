@@ -330,11 +330,17 @@ export class ReportDataEngine {
 
     switch (preset) {
       case 'TODAY':
+        // The label must show the canonical business date (todayStart), not the wall-clock
+        // calendar date (now): near a cutoff-hour boundary the two disagree -- e.g. a 5am cutoff
+        // restaurant at 2am is still inside yesterday's business day, but the wall clock has
+        // already rolled to the new calendar date. Orders/Billing read the business date; this
+        // label used to read the wall clock instead, so the two screens showed different dates
+        // for what both called "Today" (the owner audit's confirmed finding).
         return {
           startDate: todayStart,
           endDate: todayEndLive,
           preset,
-          label: `Today (${formatDate(now)})`
+          label: `Today (${formatDate(todayStart)})`
         };
 
       case 'YESTERDAY': {
@@ -354,7 +360,7 @@ export class ReportDataEngine {
           startDate: s,
           endDate: todayEndLive,
           preset,
-          label: `Last 7 Days (${formatDate(s)} - ${formatDate(now)})`
+          label: `Last 7 Days (${formatDate(s)} - ${formatDate(todayStart)})`
         };
       }
 
@@ -364,7 +370,7 @@ export class ReportDataEngine {
           startDate: s,
           endDate: todayEndLive,
           preset,
-          label: `Last 30 Days (${formatDate(s)} - ${formatDate(now)})`
+          label: `Last 30 Days (${formatDate(s)} - ${formatDate(todayStart)})`
         };
       }
 

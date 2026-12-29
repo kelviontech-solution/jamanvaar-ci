@@ -1,0 +1,156 @@
+{
+  "status": "PASS",
+  "attempts": 32,
+  "checks": [
+    {
+      "app": "admin",
+      "name": "Final protocol: first entry through POS_ADMIN verifies the key, changes the account password and finishes activation",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Final protocol: first entry through POS verifies the key, changes the account password and finishes activation",
+      "status": "PASS"
+    },
+    {
+      "app": "kds",
+      "name": "Final protocol: first entry through KDS verifies the key, changes the account password and finishes activation",
+      "status": "PASS"
+    },
+    {
+      "app": "captain",
+      "name": "Final protocol: first entry through CAPTAIN verifies the key, changes the account password and finishes activation",
+      "status": "PASS"
+    },
+    {
+      "app": "kiosk",
+      "name": "Final protocol: first entry through KIOSK verifies the key, changes the account password and finishes activation",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Protected full local recovery export verifies before restart",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Same test device restarts with committed records and replay history intact",
+      "status": "PASS"
+    },
+    {
+      "app": "admin",
+      "name": "Protected full local recovery export verifies before restart",
+      "status": "PASS"
+    },
+    {
+      "app": "admin",
+      "name": "Same test device restarts with committed records and replay history intact",
+      "status": "PASS"
+    },
+    {
+      "app": "captain",
+      "name": "Protected full local recovery export verifies before restart",
+      "status": "PASS"
+    },
+    {
+      "app": "captain",
+      "name": "Same test device restarts with committed records and replay history intact",
+      "status": "PASS"
+    },
+    {
+      "app": "kds",
+      "name": "Protected full local recovery export verifies before restart",
+      "status": "PASS"
+    },
+    {
+      "app": "kds",
+      "name": "Same test device restarts with committed records and replay history intact",
+      "status": "PASS"
+    },
+    {
+      "app": "kiosk",
+      "name": "Protected full local recovery export verifies before restart",
+      "status": "PASS"
+    },
+    {
+      "app": "kiosk",
+      "name": "Same test device restarts with committed records and replay history intact",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Issued cashier PIN unlocks the existing test terminal after inactivity",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "POS completes a cash bill while the browser is offline and keeps it out of the cloud until reconnection",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Reconnection synchronizes exactly one order and one collection entry",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Restart after synchronization preserves the sale without duplicating orders or collection entries",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "SQLite files contain encrypted transaction bodies and matching pre-migration recovery files verify",
+      "status": "PASS"
+    },
+    {
+      "app": "admin",
+      "name": "SQLite files contain encrypted transaction bodies and matching pre-migration recovery files verify",
+      "status": "PASS"
+    },
+    {
+      "app": "captain",
+      "name": "SQLite files contain encrypted transaction bodies and matching pre-migration recovery files verify",
+      "status": "PASS"
+    },
+    {
+      "app": "kds",
+      "name": "SQLite files contain encrypted transaction bodies and matching pre-migration recovery files verify",
+      "status": "PASS"
+    },
+    {
+      "app": "kiosk",
+      "name": "SQLite files contain encrypted transaction bodies and matching pre-migration recovery files verify",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Missing-key test clone blocks startup and preserves its encrypted SQLite without generating a new key",
+      "status": "PASS"
+    },
+    {
+      "app": "pos",
+      "name": "Production CSP permits the built SQLite worker, WASM and encrypted storage startup",
+      "status": "PASS"
+    },
+    {
+      "app": "admin",
+      "name": "Production CSP permits the built SQLite worker, WASM and encrypted storage startup",
+      "status": "PASS"
+    },
+    {
+      "app": "captain",
+      "name": "Production CSP permits the built SQLite worker, WASM and encrypted storage startup",
+      "status": "PASS"
+    },
+    {
+      "app": "kds",
+      "name": "Production CSP permits the built SQLite worker, WASM and encrypted storage startup",
+      "status": "PASS"
+    },
+    {
+      "app": "kiosk",
+      "name": "Production CSP permits the built SQLite worker, WASM and encrypted storage startup",
+      "status": "PASS"
+    }
+  ]
+}

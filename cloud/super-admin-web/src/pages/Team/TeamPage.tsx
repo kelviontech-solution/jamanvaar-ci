@@ -475,6 +475,7 @@ export function TeamPage() {
           }
         >
           <form onSubmit={handleChangeRole} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p className="muted">Changing the role signs this team member out on all devices. They will need to sign in again.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {Object.entries(ROLE_META).map(([rKey, rVal]) => {
                 if (rKey === 'PLATFORM_OWNER' && currentUser?.role !== 'PLATFORM_OWNER') {

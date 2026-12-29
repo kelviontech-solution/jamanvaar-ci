@@ -14,7 +14,7 @@ const display = z.object({
   enabledLanguages: z.array(language).min(1).max(7), defaultLanguage: language,
   idleWarningAfterSeconds: z.number().int().min(5).max(3600), idleResetCountdownSeconds: z.number().int().min(3).max(120),
   logoUrl: image.optional(), accentColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
-  texts: z.record(language, z.record(z.string().max(100), text).refine(v => Object.keys(v).length <= 500)).optional()
+  texts: z.partialRecord(language, z.record(z.string().max(100), text).refine(v => Object.keys(v).length <= 500)).optional()
 }).strict().refine(v => v.enabledLanguages.includes(v.defaultLanguage), 'Default language must be enabled.');
 const welcomePresentation = z.object({
   languageBackgroundMode:z.enum(['DEFAULT','WELCOME','CUSTOM']).optional(),

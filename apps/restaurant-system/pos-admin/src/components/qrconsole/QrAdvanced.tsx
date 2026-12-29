@@ -530,7 +530,7 @@ export function QrOrderingRules({
       ];
   return (
     <>
-    <div className="max-w-3xl space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       <div className={box}>
         <BranchSelect
           value={branch}
@@ -597,7 +597,23 @@ export function QrOrderingRules({
                   !settings.data
                 }
                 checked={settings.data?.[key] ?? false}
-                onChange={(e) => void saveSwitch(key, e.target.checked)}
+                onChange={async (e) => {
+                  // Owner audit (Group F · Ordering Rules): automatic kitchen dispatch sat beside
+                  // lower-risk switches with the same look and no confirmation, even though
+                  // turning it on means new orders reach the kitchen with no human review.
+                  if (
+                    key === 'autoAccept' &&
+                    e.target.checked &&
+                    !(await confirm({
+                      title: 'Send every accepted order straight to the kitchen?',
+                      message: 'No one reviews a new QR order before the kitchen sees it. Turn this off if you want to manually accept each order first.',
+                      confirmLabel: 'Turn on automatic dispatch',
+                      tone: 'danger'
+                    }))
+                  )
+                    return;
+                  void saveSwitch(key, e.target.checked);
+                }}
               />
             </label>
 
@@ -1083,6 +1099,13 @@ function FunnelChart({
         Conversion (orders ÷ menu views):{" "}
         <b className="text-jaman-navy">{(100 * (metrics.conversion ?? 0)).toFixed(1)}%</b>
       </p>
+      {/* Owner audit (QR workspace Group B · Analytics): "Do not present one order as a meaningful
+          trend" — the funnel's percentages read the same whether built from 1 scan or 1,000. */}
+      {(metrics[FUNNEL_KEYS[0]] ?? 0) < 5 && (
+        <p className="text-xs text-amber-700 mt-1">
+          Too few sessions in this range to draw a reliable trend from these percentages.
+        </p>
+      )}
     </div>
   );
 }

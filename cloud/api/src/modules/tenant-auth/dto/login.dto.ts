@@ -11,12 +11,7 @@ import { strongPassword } from '../../../common/validation/password';
 const DEVICE_TYPE_VALUES = ['POS', 'CAPTAIN', 'KDS', 'KIOSK', 'POS_ADMIN'] as const;
 function deviceTypeEnum() {
   return z.enum(DEVICE_TYPE_VALUES, {
-    errorMap: (issue, ctx) => {
-      if (issue.code === 'invalid_enum_value' && issue.received === 'KIOSK_ADMIN') {
-        return { message: 'KIOSK_ADMIN is no longer a supported device type — use POS_ADMIN instead.' };
-      }
-      return { message: ctx.defaultError };
-    }
+    error: issue => issue.input === 'KIOSK_ADMIN' ? 'KIOSK_ADMIN is no longer a supported device type ? use POS_ADMIN instead.' : undefined
   });
 }
 

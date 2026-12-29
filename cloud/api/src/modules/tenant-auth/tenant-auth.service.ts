@@ -445,6 +445,7 @@ export class TenantAuthService {
         details: { email: matchedUser.email, deviceId: activeDevice.id }
       });
 
+      if (isAdminConsoleDevice || opts.adminOnly) void this.email.notifySignIn(matchedUser.email, 'Restaurant Admin');
       return {
         status: 'LOGIN_SUCCESS',
         requiresActivation: false,
@@ -500,6 +501,7 @@ export class TenantAuthService {
       details: { email: matchedUser.email, isDirectApi: true }
     });
 
+    if (['OWNER', 'MANAGER', 'ACCOUNTANT'].includes(matchedUser.role)) void this.email.notifySignIn(matchedUser.email, 'Restaurant Admin');
     return {
       status: 'LOGIN_SUCCESS',
       requiresActivation: false,
@@ -512,7 +514,7 @@ export class TenantAuthService {
   }
 
   private async loginActivatedAdmin(user: User & { restaurant: RestaurantAuthCheck }, connectedDevice: { id: string; branchId: string | null } | null, appVersion?: string, publicKeyJwk?: Record<string, unknown>): Promise<TenantLoginSuccess | null> {
-    return this.prisma.runAsTenant(user.restaurantId, async tx => {
+    const result = await this.prisma.runAsTenant<TenantLoginSuccess | null>(user.restaurantId, async tx => {
       const restaurant = await tx.restaurant.findUnique({ where: { id: user.restaurantId }, select: { adminActivatedAt: true, adminActivationKeyId: true } });
       if (!restaurant?.adminActivatedAt) return null;
       if (restaurant.adminActivationKeyId) {
@@ -535,6 +537,8 @@ export class TenantAuthService {
       await this.audit.log({ actorType: 'TENANT', actorId: user.id, restaurantId: user.restaurantId, action: 'TENANT_LOGIN', category: 'AUTH', details: { adminBrowser: true, deviceId: device.id } }, tx);
       return { status: 'LOGIN_SUCCESS', requiresActivation: false, accessToken, refreshToken: token, refreshTokenExpiresAt: expiresAt, user: publicUser(user), restaurant: restaurantProfile(user.restaurant), deviceId: device.id, ...(deviceToken ? { deviceToken } : {}), branchId };
     });
+    if (result) void this.email.notifySignIn(user.email, 'Restaurant Admin');
+    return result;
   }
 
   /**

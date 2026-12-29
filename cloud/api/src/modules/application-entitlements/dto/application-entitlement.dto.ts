@@ -9,7 +9,7 @@ export const updateApplicationEntitlementSchema = z.object({
   // null explicitly clears an override back to "inherit the plan's maxDevices";
   // omitted leaves the current value untouched.
   deviceQuota: z.number().int().positive().nullable().optional(),
-  config: z.record(z.unknown()).nullable().optional()
+  config: z.record(z.string(), z.unknown()).nullable().optional()
 });
 export type UpdateApplicationEntitlementDto = z.infer<typeof updateApplicationEntitlementSchema>;
 

@@ -56,7 +56,7 @@ function Point({ title, copy, next, due }: { title: string; copy?: Copy | null; 
                 ? 'Awaiting verification'
                 : 'Waiting for first copy'}
       </div>
-      {next && <div className="mt-2 text-xs text-slate-500">Next check {date(next)}</div>}
+      {next && <div className="mt-2 text-xs text-slate-500">Next backup due {date(next)}</div>}
     </div>
   );
 }
@@ -132,7 +132,7 @@ export function BackupProtection({ compact = false, admin = false }: { compact?:
       {phase !== 'inactive' && (
         <div className="rounded-xl border border-slate-200 p-3 text-xs space-y-2">
           <strong>Hourly recovery on this device</strong>
-          <p>{local.last ? 'Last saved ' + date(local.last) + ' / Next check ' + date(local.last + 3600000) : 'No recent local copy confirmed.'}</p>
+          <p>{local.last ? 'Last saved ' + date(local.last) + ' / Next backup upload ' + date(local.last + 3600000) : 'No recent local copy confirmed.'}</p>
           <p>
             {local.message ||
               'Hourly copies stay for 48 hours, closing copies for 7 days and pre-update copies for 30 days. Clearing device storage removes them.'}

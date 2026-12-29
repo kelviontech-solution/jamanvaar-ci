@@ -1,3 +1,4 @@
+@import './design-tokens.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -187,21 +188,8 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* ========================================================================= */
-/* DESIGN TOKENS — one place for motion, surfaces and focus; components below reuse them. */
-/* ========================================================================= */
-:root {
-  --jv-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --jv-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --jv-dur-fast: 120ms;
-  --jv-dur-base: 180ms;
-  --jv-dur-slow: 260ms;
-  --jv-brand: #BF540F;
-  --jv-brand-tint: rgb(191 84 15 / 0.08);
-  --jv-surface: #FFFFFF;
-  --jv-border: #EBE6DD;
-  --jv-focus-ring: 0 0 0 2px #FAF8F5, 0 0 0 4px rgb(191 84 15 / 0.55);
-}
+/* Design tokens (motion, colour, surfaces, focus ring) now live in design-tokens.css, imported
+   at the top of this file — same values, one documented home instead of being buried here. */
 
 /* Interactive controls ease their colour, border and shadow; press gives a small, layout-neutral response. */
 button, [role='button'], summary, a {
@@ -209,7 +197,7 @@ button, [role='button'], summary, a {
   transition-duration: var(--jv-dur-base);
   transition-timing-function: var(--jv-ease-out);
 }
-button:not(:disabled):active, [role='button']:active {
+button:not(:disabled, [aria-disabled='true']):active, [role='button']:not([aria-disabled='true']):active {
   scale: 0.985; /* the independent `scale` property, so it never clobbers a button's own translate/transform */
 }
 button:disabled { cursor: not-allowed; }
@@ -345,7 +333,7 @@ a.bg-jaman-navy.text-white:focus-visible { outline: 2px solid rgb(191 84 15 / 0.
 .jv-nav-reveal { animation: jv-fade-up var(--jv-dur-base) var(--jv-ease-out) backwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  button:not(:disabled):active, [role='button']:active { scale: none; }
+  button:not(:disabled, [aria-disabled='true']):active, [role='button']:not([aria-disabled='true']):active { scale: none; }
   details.jv-disclosure[open] > *:not(summary),
   .jv-nav-reveal { animation: none !important; }
   button, [role='button'], summary, a { transition-duration: 0.01ms !important; }
@@ -552,3 +540,49 @@ a.bg-jaman-navy.text-white:focus-visible { outline: 2px solid rgb(191 84 15 / 0.
 
 }
 
+
+/* Keep standalone admin panels aligned with the main module grid. */
+@media screen {
+  .jv-page > :where(div, section, article, form):not(:where(.fixed, .absolute, [class*="max-w-"])) {
+    max-width: 80rem;
+    min-width: 0;
+    margin-inline: auto;
+  }
+
+  :where(button, input, select, textarea):disabled,
+  :where(button, [role="button"])[aria-disabled="true"] {
+    opacity: .55;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  button:is([aria-label^="Delete" i], [aria-label^="Remove" i], [aria-label^="Edit" i],
+            [title^="Delete" i], [title^="Remove" i], [title^="Edit" i]) {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  .jv-dialog-body,
+  .jv-dialog-body :where(.grid, .flex) > :where(div, label, fieldset),
+  .jv-dialog-body :where(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .jv-dialog-body, .jv-dialog-footer { overflow-wrap: anywhere; }
+  :is(.jv-dialog-body, .jv-dialog-footer) .flex.justify-end { flex-wrap: wrap; }
+}
+
+@media screen and (max-width: 30rem) {
+  .jv-dialog-body form .grid.grid-cols-2:has(> :is(div, label) :is(input:not([type="radio"], [type="checkbox"]), select, textarea)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jv-dialog-body form .grid.grid-cols-2 > .col-span-2 { grid-column: 1 / -1; }
+  :is(.jv-dialog-body, .jv-dialog-footer) .flex.justify-end > button {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+}

@@ -145,7 +145,7 @@ export const ComboModal: React.FC<ComboModalProps> = ({ isOpen, onClose, comboTo
       isOpen={isOpen}
       onClose={onClose}
       title={comboToEdit ? `Edit Combo: ${comboToEdit.name}` : 'Create Combo / Meal Deal'}
-      maxWidth="lg"
+      maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         {formError && (

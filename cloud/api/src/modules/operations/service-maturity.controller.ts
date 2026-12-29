@@ -82,7 +82,7 @@ export class ServiceMaturityController {
           .array(z.enum(['CASH', 'UPI', 'CARD', 'WALLET', 'HOUSE_ACCOUNT']))
           .min(1)
           .max(5),
-        barcodeAliases: z.record(z.string().max(128)).refine((v) => Object.keys(v).length <= 500)
+        barcodeAliases: z.record(z.string(), z.string().max(128)).refine((v) => Object.keys(v).length <= 500)
       })
       .strict()
       .safeParse(body);

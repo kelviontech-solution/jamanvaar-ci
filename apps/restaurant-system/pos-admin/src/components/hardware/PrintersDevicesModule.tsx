@@ -108,13 +108,18 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
           <span className="text-[11px] text-slate-500 font-bold block">Auto-Open on Bill</span>
         </div>
 
+        {/* Was a static "Port 5178 Listening" regardless of whether this device was ever
+            actually paired -- a claim about a connection nothing here had checked. Now reflects
+            db.isLocalCorePaired(), the same real state the LAN Sync Bridge card below reads. */}
         <div className="bg-white p-4 rounded-2xl border border-jaman-border shadow-2xs space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">LAN Mesh Bridge</span>
-            <span className="w-2 h-2 rounded-full bg-indigo-500" />
+            <span className={`w-2 h-2 rounded-full ${db.isLocalCorePaired() ? 'bg-indigo-500' : 'bg-slate-300'}`} />
           </div>
           <div className="text-base font-bold text-jaman-navy">Multi-Device Sync</div>
-          <span className="text-[11px] text-indigo-600 font-bold block">Port 5178 Listening</span>
+          <span className={`text-[11px] font-bold block ${db.isLocalCorePaired() ? 'text-indigo-600' : 'text-slate-400'}`}>
+            {db.isLocalCorePaired() ? 'Paired & Active' : 'Not Paired Yet'}
+          </span>
         </div>
       </div>
 
@@ -159,18 +164,21 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
                 </span>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3">
+              {/* Owner audit (shared defect #4): these three row actions used to be plain inline
+                  text links/an under-height button with no 44px touch target, unlike the same
+                  edit/delete pattern elsewhere (e.g. StaffRolesModule.tsx's min-w-11 min-h-11
+                  buttons). Sized to match that standard without changing what each action does. */}
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1">
                   <button
                     onClick={() => onOpenPrinterModal(prn)}
-                    className="text-brand font-bold hover:underline cursor-pointer"
+                    className="min-h-11 px-3 text-brand font-bold hover:bg-brand/[0.07] rounded-lg cursor-pointer"
                   >
                     Edit Config
                   </button>
-                  <span className="text-slate-300">|</span>
                   <button
                     onClick={() => handleDeletePrinter(prn)}
-                    className="text-rose-600 font-bold hover:underline cursor-pointer"
+                    className="min-h-11 px-3 text-rose-600 font-bold hover:bg-rose-50 rounded-lg cursor-pointer"
                   >
                     Delete
                   </button>
@@ -184,7 +192,7 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
                     const res = await PrinterService.printTestSlip(prn.id);
                     showToast(res.success ? res.message : `Test print failed: ${res.message}`);
                   }}
-                  className="px-3 py-1.5 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-xl transition-colors cursor-pointer"
+                  className="min-h-11 px-3 bg-jaman-navy hover:bg-jaman-darkBorder text-white font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Run Test Print
                 </button>
@@ -235,57 +243,48 @@ export const PrintersDevicesModule: React.FC<PrintersDevicesModuleProps> = ({
           </div>
         </div>
 
-        <LocalCorePairing serverUrl={db.getSyncServerUrl()} paired={db.isLocalCorePaired()} onPair={(pin, url) => db.pairLocalCore(pin, url)} />
-        {/* Host Server URL Configuration */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          <div className="md:col-span-8 space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700">
-              Main POS Counter Server Address (LAN Host IP:Port):
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={syncServerInput}
-                onChange={(e) => setSyncServerInput(e.target.value)}
-                placeholder="e.g. http://192.168.1.100:5178 or http://localhost:5178"
-                className="flex-1 bg-jaman-cream border border-jaman-border rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-jaman-navy focus:outline-none focus:border-brand"
-              />
-              <button
-                onClick={() => {
-                  db.setSyncServerUrl(syncServerInput);
-                  showToast(`Sync Host Server updated to: ${syncServerInput}`);
-                }}
-                className="px-4 py-2.5 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
-              >
-                Save & Connect
-              </button>
-            </div>
-            <span className="text-[11px] text-slate-500 block">
-              Tip: If this is the Main Counter PC, leave as <code className="text-jaman-navy font-bold">http://localhost:5178</code>. On other laptops/tablets, enter the Main PC's LAN IP.
+        {/* One address field, one source of truth: LocalCorePairing's own input owns it (via
+            onUrlChange mirroring it into syncServerInput below); a second, separately-tracked
+            "Main POS Counter Server Address" field used to sit right under this asking for the
+            exact same thing, with no link between the two -- confusing, and easy to leave out of
+            sync. Save & Connect and Test Ping now both act on that one address. */}
+        <div className="rounded-2xl border border-jaman-border bg-jaman-cream/50 p-4 sm:p-5 space-y-4">
+          <LocalCorePairing
+            serverUrl={db.getSyncServerUrl()}
+            paired={db.isLocalCorePaired()}
+            onPair={(pin, url) => db.pairLocalCore(pin, url)}
+            onUrlChange={setSyncServerInput}
+          />
+          <div className="pt-3 border-t border-jaman-border/60 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <button
+              onClick={() => {
+                db.setSyncServerUrl(syncServerInput);
+                showToast(`Sync Host Server updated to: ${syncServerInput}`);
+              }}
+              className="px-4 py-2.5 bg-brand hover:bg-brand-hover active:bg-brand-press text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
+            >
+              Save & Connect (no PIN)
+            </button>
+            <button
+              onClick={async () => {
+                setSyncPingResult({ status: 'TESTING' });
+                const res = await db.testSyncServer(syncServerInput);
+                if (res.success) {
+                  setSyncPingResult({ status: 'SUCCESS', pingMs: res.pingMs });
+                  showToast(`Connected to Host! Ping: ${res.pingMs}ms`);
+                } else {
+                  setSyncPingResult({ status: 'ERROR', error: res.error });
+                  showToast(`Connection failed: ${res.error}`);
+                }
+              }}
+              className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-jaman-border text-jaman-navy font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Radio className="w-3.5 h-3.5 text-slate-500" />
+              <span>Test Ping & Latency</span>
+            </button>
+            <span className="text-[11px] text-slate-500 sm:ml-1">
+              Already paired and only the address changed? Use <strong>Save & Connect</strong> — pairing again isn't needed.
             </span>
-          </div>
-
-          <div className="md:col-span-4 space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700">Connection Health & Latency:</label>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={async () => {
-                  setSyncPingResult({ status: 'TESTING' });
-                  const res = await db.testSyncServer(syncServerInput);
-                  if (res.success) {
-                    setSyncPingResult({ status: 'SUCCESS', pingMs: res.pingMs });
-                    showToast(`Connected to Host! Ping: ${res.pingMs}ms`);
-                  } else {
-                    setSyncPingResult({ status: 'ERROR', error: res.error });
-                    showToast(`Connection failed: ${res.error}`);
-                  }
-                }}
-                className="w-full px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-jaman-navy font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Radio className="w-3.5 h-3.5 text-slate-500" />
-                <span>Test Ping & Latency</span>
-              </button>
-            </div>
           </div>
         </div>
 
