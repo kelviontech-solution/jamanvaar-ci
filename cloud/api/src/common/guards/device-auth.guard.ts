@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { TENANT_JWT_AUDIENCE, TENANT_JWT_ISSUER, TenantAccessTokenPayload } from '../../modules/tenant-auth/tenant-auth.service';
 import { extractDeviceTokenCandidates } from '../security/device-cookie';
+import { assertAdminSession } from '../security/admin-session';
 
 /**
  * Every device request used to run four queries (device + restaurant + branch, subscriptions, application entitlement) before
@@ -181,6 +182,21 @@ export class DeviceAuthGuard implements CanActivate {
     (request as Request & { deviceToken?: string }).deviceToken = winningToken ?? undefined;
     const device = verdict!.device;
     const branch = verdict!.branch;
+    if (device.adminSessionRequired) {
+      const proof = request.headers['x-owner-authorization'] || request.headers.authorization?.replace(/^Bearer /, '');
+      let claims: TenantAccessTokenPayload;
+      try {
+        if (typeof proof !== 'string') throw new Error('Missing session');
+        claims = await new JwtService().verifyAsync<TenantAccessTokenPayload>(proof, { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE });
+      } catch { throw new UnauthorizedException({ code: 'ADMIN_SESSION_REQUIRED', message: 'Sign in to Restaurant Admin again.' }); }
+      if (claims.restaurantId !== device.restaurantId) throw new UnauthorizedException('Session belongs to a different restaurant');
+      const idleDeadline = await assertAdminSession(this.prisma, claims, device.id);
+      (request as Request & { adminSessionExpiresAt?: number; adminSessionClaims?: TenantAccessTokenPayload }).adminSessionExpiresAt = Math.min(idleDeadline.getTime(), Number((claims as TenantAccessTokenPayload & { exp: number }).exp) * 1000);
+      (request as Request & { adminSessionClaims?: TenantAccessTokenPayload }).adminSessionClaims = claims;
+      const actor = await this.prisma.runAsTenant(device.restaurantId, tx => tx.user.findFirst({ where: { id: claims.sub, restaurantId: device.restaurantId, status: 'ACTIVE', mustChangePassword: false, role: { in: ['OWNER','MANAGER','ACCOUNTANT'] } }, select: { id: true, branchId: true, role: true } }));
+      if (!actor || (actor.role !== 'OWNER' && actor.branchId && actor.branchId !== device.branchId)) throw new ForbiddenException('This session cannot manage this restaurant or branch');
+      if (actor.role === 'ACCOUNTANT' && !['GET','HEAD'].includes(request.method)) throw new ForbiddenException('Accountant access is read-only');
+    }
 
     if (device.type === 'POS_ADMIN' || device.type === 'KIOSK_ADMIN') {
       const required = requiredConsoleApps(authorizationPath);

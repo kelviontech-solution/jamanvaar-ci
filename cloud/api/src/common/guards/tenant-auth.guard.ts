@@ -5,6 +5,7 @@ import { TenantUserStatus } from '@prisma/client';
 import { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertSessionStillAllowed } from '../security/session-state';
+import { assertAdminSession } from '../security/admin-session';
 import { enabledConsoleApps, requiredConsoleApps } from '../security/admin-product-access';
 import {
   TENANT_JWT_AUDIENCE,
@@ -49,12 +50,13 @@ export class TenantAuthGuard implements CanActivate {
     const user = await this.prisma.runAsTenant(payload.restaurantId, (tx) =>
       tx.user.findUnique({ where: { id: payload.sub } })
     );
-    if (!user || user.status !== TenantUserStatus.ACTIVE || user.restaurantId !== payload.restaurantId) {
+    if (!user || user.status !== TenantUserStatus.ACTIVE || user.mustChangePassword || user.restaurantId !== payload.restaurantId) {
       throw new UnauthorizedException('Invalid token');
     }
 
     // Impersonation tokens are support's window into a restaurant for debugging (even a
     // suspended one), so they skip the restaurant/device state check; everything else must pass it.
+    if (payload.asid) await assertAdminSession(this.prisma, payload);
     if (!payload.impersonatedBy) {
       const path = ((request as Request).originalUrl ?? '').split('?')[0];
       await assertSessionStillAllowed(this.prisma, payload.restaurantId, payload.did, { allowSuspended: path.startsWith('/api/v1/tenant/billing') });

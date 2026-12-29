@@ -1,6 +1,7 @@
+import { FirstLoginPasswordGate } from '@jamanvaar/ui';
 import {initializeDisplayPreferences} from '@jamanvaar/ui';
 import { verifyInstalledUpdate } from '@jamanvaar/ui';
-import { bootDurableStorage } from '@jamanvaar/database';
+import { bootDurableStorage, renderDurableStorageFailure } from '@jamanvaar/database';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -35,8 +36,9 @@ void bootDurableStorage({ appId: 'kiosk-user', restaurantId: localStorage.getIte
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />
+      <FirstLoginPasswordGate />
       <PlatformNoticeBanner audience="guest" />
       <DeviceGateOverlay appName="Kiosk" />
     </React.StrictMode>
   );
-});
+}).catch(renderDurableStorageFailure);

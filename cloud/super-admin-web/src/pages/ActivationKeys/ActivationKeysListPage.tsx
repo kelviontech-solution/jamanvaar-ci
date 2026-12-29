@@ -229,7 +229,7 @@ export function ActivationKeysListPage() {
         { header: 'Branch', value: (k) => k.branch?.name ?? '' },
         { header: 'Allowed terminal', value: (k) => k.allowedDeviceType },
         { header: 'State', value: (k) => k.lifecycle ?? k.status },
-        { header: 'Expires', value: (k) => new Date(k.expiresAt).toISOString().slice(0, 10) }
+        { header: 'Expires', value: (k) => k.neverExpires ? 'Never' : new Date(k.expiresAt).toISOString().slice(0, 10) }
       ]);
       showToast(truncated ? `Exported the first ${rows.length} matching keys (limit reached)` : `Exported ${rows.length} keys`);
     } catch (err) {
@@ -486,7 +486,7 @@ export function ActivationKeysListPage() {
                       <td>
                         <Badge tone={LIFECYCLE_TONE[k.lifecycle ?? 'AVAILABLE']} pulse={k.lifecycle === 'AVAILABLE'}>{k.lifecycle ?? k.status}</Badge>
                       </td>
-                      <td>{new Date(k.expiresAt).toLocaleDateString('en-IN')}</td>
+                      <td>{k.neverExpires ? 'Never' : new Date(k.expiresAt).toLocaleDateString('en-IN')}</td>
                       <td className="col-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           {k.code && revealedIds.has(k.id) && (

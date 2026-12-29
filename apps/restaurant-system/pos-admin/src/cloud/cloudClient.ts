@@ -1,6 +1,8 @@
 import { KioskConfigurationRepository, KeyValueStore } from '@jamanvaar/database';
 import { activeAdminBranch } from '../adminBranchScope';
 import { stopRealtime, catalogSyncConflicts } from '@jamanvaar/sync';
+import { withFirstLoginPassword } from '@jamanvaar/sync';
+import { SessionPersistence } from '@jamanvaar/business';
 import { fetchWithDeadline, withSessionLock } from '@jamanvaar/api';
 import type { OrderSyncPushEvent, OrderSyncPushResult, CloudSyncedOrder, PushedMovement, RemoteMovement } from '@jamanvaar/sync';
 import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/business';
@@ -221,7 +223,7 @@ type RefreshOutcome = 'ok' | 'invalid' | 'transient';
  */
 let deniedMessage: string | null = null;
 
-function refreshAccessToken(): Promise<RefreshOutcome> { return withSessionLock('tenant-cookie', refreshAccessTokenLocked); }
+function refreshAccessToken(): Promise<RefreshOutcome> { return withSessionLock('admin-cookie', refreshAccessTokenLocked); }
 
 async function refreshAccessTokenLocked(): Promise<RefreshOutcome> {
   const epoch = sessionEpoch;
@@ -229,9 +231,11 @@ async function refreshAccessTokenLocked(): Promise<RefreshOutcome> {
   const restaurantId = getRestaurantId();
   if (!restaurantId) return 'invalid';
   try {
+    const activity = SessionPersistence.load('admin');
     const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant-auth/refresh`, {
       method: 'POST',
-      credentials: 'include'
+      credentials: 'include',
+      headers: { 'x-admin-session': '1', 'x-admin-user-active': activity && Date.now() - activity.lastActiveAt < 15 * 60_000 ? '1' : '0' }
     });
     if (epoch !== sessionEpoch) return 'invalid';
     if (!res.ok) {
@@ -276,6 +280,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      'x-admin-session': '1',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
     },
     body: options.body ? JSON.stringify(options.body) : undefined
@@ -416,6 +421,7 @@ export async function cloudLogin(
 export async function cloudLoginOwner(restaurantCode: string, password: string): Promise<CloudAuthResult> {
   const deviceId = getStoredDeviceId() || undefined;
   const deviceToken = getStoredDeviceToken() || undefined;
+  const publicKeyJwk = await getDevicePublicKeyJwk('POS_ADMIN').catch(() => null);
 
   const result = await request<
     | {
@@ -437,7 +443,7 @@ export async function cloudLoginOwner(restaurantCode: string, password: string):
       }
   >('/api/v1/tenant-auth/login-owner', {
     method: 'POST',
-    body: { restaurantCode, password, deviceId, deviceToken, deviceType: 'POS_ADMIN', ...(location.pathname.startsWith('/qr/') ? { requestedProduct: 'QR_ORDERING' } : {}) }
+    body: { restaurantCode, password, deviceId, deviceToken, deviceType: 'POS_ADMIN', ...(publicKeyJwk ? { publicKeyJwk } : {}), ...(location.pathname.startsWith('/qr/') ? { requestedProduct: 'QR_ORDERING' } : {}) }
   });
 
   if (result.status === 'LOGIN_SUCCESS') {
@@ -477,7 +483,7 @@ export async function cloudActivateDevice(
   deviceId: string;
 }> {
   const publicKeyJwk = await getDevicePublicKeyJwk('POS_ADMIN').catch(() => null);
-  const result = await request<{
+  const result = await withFirstLoginPassword(API_BASE, replacementSession => request<{
     status: 'LOGIN_SUCCESS';
     requiresActivation: false;
     accessToken: string;
@@ -490,13 +496,13 @@ export async function cloudActivateDevice(
   }>('/api/v1/tenant-auth/activate-device', {
     method: 'POST',
     body: {
-      activationSessionToken,
+      activationSessionToken: replacementSession || activationSessionToken,
       activationKey,
       deviceType: 'POS_ADMIN',
       deviceName: location.pathname.startsWith('/qr/') ? 'QR Admin Console' : 'Restaurant Admin Console',
       ...(publicKeyJwk ? { publicKeyJwk } : {})
     }
-  });
+  }));
 
   sessionEpoch++;
   accessToken = result.accessToken;
@@ -1023,6 +1029,8 @@ export async function logTenantAiTelemetry(intent: string, queryText?: string): 
 
 /** Same device-authed bypass pattern as createRefund() below — order-sync and entity-sync are DeviceAuthGuard endpoints, not user-session ones. */
 async function adminScopeHeaders(path:string, method: string = 'GET'):Promise<Record<string,string>> {
+  // Credential verification and activation must remain reachable before a user session exists.
+  if (/^\/api\/v1\/(tenant-auth\/|tenant\/|public\/|health(?:\?|$))/.test(path)) return {};
   const branch=activeAdminBranch;
   const restaurantPayout=/^\/api\/v1\/payments\/payout-(summary|history)(?:\?|$)/.test(path);
   const qrProduct=/^\/qr\//.test(globalThis.location?.pathname??'')&&/^\/api\/v1\/(restaurant\/qr|menu)/.test(path);
@@ -1033,11 +1041,11 @@ async function adminScopeHeaders(path:string, method: string = 'GET'):Promise<Re
   // header must always be attached here so the server can enforce its own owner-only check on the VPA
   // specifically — this app doesn't need to know whether a given save actually touched it.
   const kioskConfigPush = method.toUpperCase() === 'POST' && /^\/api\/v1\/entity-sync\/KIOSK_CONFIGURATION(?:\?|$)/.test(path);
-  if(!staffAdministration&&!qrProduct&&!restaurantPayout&&!restaurantQrScope&&!kioskConfigPush&&(!branch||branch==='all'||!/^\/api\/v1\/(orders\/sync|entity-sync|inventory|restaurant\/qr|menu|payments|devices\/me\/(fleet|sync-issues|kiosks|roster))/.test(path)))return {};
+  const needsBranchScope = staffAdministration || qrProduct || restaurantPayout || restaurantQrScope || kioskConfigPush || Boolean(branch && branch !== 'all' && /^\/api\/v1\/(orders\/sync|entity-sync|inventory|restaurant\/qr|menu|payments|devices\/me\/(fleet|sync-issues|kiosks|roster))/.test(path));
   let expired=true;
   try { expired=!accessToken||JSON.parse(atob(accessToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp*1000<Date.now()+30000; } catch { /* refresh malformed/absent token */ }
   if(expired&&(await refreshAccessToken())!=='ok')throw new CloudApiError('Sign in to manage this branch',401);
-  return {...(branch&&(branch!=='all'||restaurantQrScope)?{'x-admin-branch':branch}:{}),'x-owner-authorization':accessToken!};
+  return {...(needsBranchScope&&branch&&(branch!=='all'||restaurantQrScope)?{'x-admin-branch':branch}:{}),'x-owner-authorization':accessToken!};
 }
 export async function deviceFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getStoredDeviceToken();

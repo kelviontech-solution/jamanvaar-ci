@@ -6,10 +6,10 @@ Commands marked **PowerShell** run on your PC. Commands marked **server** run af
 
 ## Short answers
 
-- **How many keys are there? One.** The same key opens the copies on your laptop and the backups on the server.
+- **How many server backup keys are there? One existing key.** It still opens the laptop and server backups. The deployed terminal release also uses separate device keys in IndexedDB for local SQLite records; keep those keys with each device's browser profile.
 - **Do backups happen by themselves? On the server, yes.** Every hour and every night.
 - **Do the copies on your laptop update by themselves? No.** You copy them by hand.
-- **Is there a copy anywhere else? No.** A cloud copy is not set up yet. If the server is lost, you have only what is on your laptop.
+- **Is there a copy anywhere else? Yes.** Encrypted infrastructure backups and restaurant/device backup objects are now copied to a private Cloudflare R2 bucket. Upload checksums, decryption and isolated full-database recovery were verified on 28 December 2026. The deployed API now uses R2 directly with a verified local mirror; infrastructure mirroring also remains enabled.
 
 ## Which backup is which
 
@@ -37,6 +37,8 @@ The server has a timer (called cron) that runs one script, `~/kiosk-backup/db-ba
 
 Every Monday at 4:00 am it restores the newest backup into a temporary database and checks it.
 
+With R2 configured, that weekly command downloads the latest full database backup from R2 before restoring it into isolation. The updated job also compares every public table count and two financial aggregates with current production; a legitimate intervening write is reported as a difference, rather than an exact-match pass. The installed command was tested manually; successful hourly cron runs to R2 were also observed.
+
 It will not write a backup when less than 4 GB of disk is free. It emails you instead.
 
 **No email does not prove all is well.** If the whole server or its timer stops, nothing can send one. Look once a week (**PowerShell**):
@@ -45,7 +47,7 @@ It will not write a backup when less than 4 GB of disk is free. It emails you in
 ssh om "tail -5 ~/backups/db/backup.log"
 ```
 
-You want a recent line that says `OK`. The times in the log are UTC: add 5 hours 30 minutes. `off-site: NO` means no cloud copy.
+You want a recent line that says `OK` and `off-site: yes`. The times in the log are UTC: add 5 hours 30 minutes. `off-site: NO` means that run did not upload a cloud copy.
 
 A local copy lives inside the app on that computer. If the computer dies or its browser data is cleared, the local copy goes too. To keep one elsewhere, open the backup panel on the POS or Restaurant Admin, choose **Export a local recovery file**, set a passphrase and download it. The file opens only with that passphrase, not with the server key.
 
@@ -220,11 +222,13 @@ ls -lht ~/backups/db/hourly ~/backups/db/daily     # choose a file from BEFORE t
 ~/kiosk-backup/db-backup.sh hourly                 # save the damaged state too
 docker compose --profile oracle stop backend
 docker exec kiosk_db psql -U postgres -d postgres -c 'ALTER DATABASE jamanvaar RENAME TO jamanvaar_before_rollback'
-docker exec kiosk_db psql -U postgres -d postgres -c 'CREATE DATABASE jamanvaar OWNER jamanvaar_app'
+docker exec kiosk_db psql -U postgres -d postgres -c 'CREATE DATABASE jamanvaar OWNER jamanvaar_migrator'
 ~/kiosk-backup/db-backup.sh decrypt ~/backups/db/hourly/db-DATE.dump.enc | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error
 docker compose --profile oracle start backend
 curl -s http://127.0.0.1:8010/api/v1/health
 ```
+
+After restoring, reapply the reviewed role/grant configuration using the protected migration credential before resuming traffic. The runtime login must retain only application DML and read-only migration history. Do not return database ownership or migration privileges to it.
 
 If you chose an hourly file and a restaurant uses kiosk welcome videos, add them from the newest daily file made before the problem:
 
@@ -247,7 +251,7 @@ The restore and rename commands were rehearsed in a temporary database on 27 Dec
 
 You need the key, the newest `db-` and `config-` files from your laptop, your GitHub access, and access to your domain's DNS.
 
-1. Get a new Ubuntu server with Docker. Clone the code: `git clone https://github.com/om7867/kiosk.git ~/kiosk && cd ~/kiosk`
+1. Get a new Ubuntu server with Docker. Recover the approved source revision and release overlay. The current local release archive is separate from Git main; do not serve an older terminal bundle over a profile that has already migrated to encrypted storage.
 2. From your PC, copy both files to it with `scp`.
 3. On the new server:
 
@@ -258,12 +262,14 @@ You need the key, the newest `db-` and `config-` files from your laptop, your Gi
    docker compose --profile oracle up -d db
    ```
 
-4. Wait until `docker ps` shows the database as healthy, then:
+4. Wait until `docker ps` shows the database as healthy. Create the migration owner role before loading a post-role-split backup, then restore:
 
    ```bash
+   docker exec kiosk_db psql -U postgres -d postgres -c 'CREATE ROLE jamanvaar_migrator NOLOGIN'
    tooling/deployment/db-backup.sh decrypt ~/db-DATE.dump.enc | docker exec -i kiosk_db pg_restore -U postgres -d jamanvaar --exit-on-error
-   docker compose --profile oracle up -d --build backend pos pos-admin captain kds kiosk-user qr-guest frontend
    ```
+
+   Restore or safely recreate the separate migration credential, apply the role/grant script, run the one-off migration service with that credential, then start the reviewed application images with the runtime login. Follow [the security release plan](deployment/SECURITY_RELEASE_PLAN.md). The legacy encrypted configuration archive includes repository `.env`, nginx and Compose; the external R2 and migration credential files must be recovered separately. R2 access can be reissued through the owner's Cloudflare account.
 
 5. Point the domain at the new server, issue the HTTPS certificate with certbot, then start the `proxy`. The restored web server file also lists your other websites. Remove those blocks if they are not on the new server.
 6. Set up the backup timer again, then check sign-in and one restaurant's orders.
@@ -289,14 +295,25 @@ Emails of 27 December 2026 with `(decrypt)` in the subject were caused by testin
 | `ssh om` stops working | Your PC's SSH key or the Oracle account is the way in. Keep both safe, and get help from a developer |
 | You changed laptops | Copy the backup folder, install Node.js, set up SSH again |
 
-## Still not protected: a copy outside the server
+## Off-site storage is now configured
 
-If the server is lost today, everything after your last laptop copy is gone. To fix this:
+The private R2 configuration is in `~/.config/jamanvaar/offsite.env`, mode 600, outside the repository. Do not replace the existing backup encryption key. Public development URL access is disabled and no custom domain is attached, confirmed from the owner's dashboard screenshot.
+
+Infrastructure object layout:
+
+- `database/hourly/`: dated hourly dumps, two-day retention target.
+- `database/daily/`: dated full dumps and encrypted application configuration, 30-day retention target.
+- `database/latest/`: last-good database and configuration copies, outside expiration rules.
+- `restaurants/`: encrypted restaurant/device objects; application retention remains responsible for their daily, weekly and monthly policies.
+
+The owner confirmed the two prefix-specific R2 lifecycle rules. A live synthetic-object retention test verified that pruning preserves the newest database and configuration separately. Existing local backups were preserved and historical objects were copied with checksum read-back. The approved security release now uses R2 directly with a local mirror; actual deployed upload, encrypted read-back and historical reads passed. Scheduled infrastructure mirroring remains enabled.
+
+For future reconfiguration:
 
 1. Create a Cloudflare account, open R2, create a private bucket.
 2. Create an API token with Object Read & Write for that bucket only.
-3. On the server, run `nano ~/kiosk/.env` and fill the existing lines `BACKUP_S3_ENDPOINT` (`https://ACCOUNT_ID.r2.cloudflarestorage.com`), `BACKUP_S3_REGION` (`auto`), `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`.
-4. Add `BACKUP_KEEP_LOCAL_MIRROR=true` to keep a second copy of new restaurant backups on the server's disk.
+3. Run `tooling/deployment/configure-r2-secrets.ps1` on the owner's PC. It uses hidden credential prompts and SSH to save the external file. It never changes the backup key or restarts services.
+4. Keep `BACKUP_KEEP_LOCAL_MIRROR=true`. The approved API deployment must load both the existing `.env` and the external R2 env file.
 5. **Do not restart yet.** Follow "Switch to a cloud bucket" in [backup-recovery-operations.md](./backup-recovery-operations.md), or old backups will show as missing.
 
 Cloudflare may ask for a payment card. Check the current free allowance and prices before you agree.

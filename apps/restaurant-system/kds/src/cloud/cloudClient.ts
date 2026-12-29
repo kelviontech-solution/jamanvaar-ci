@@ -1,3 +1,4 @@
+import { redeemWithFirstLogin } from '@jamanvaar/sync';
 import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/business';
 import { KeyValueStore } from '@jamanvaar/database';
 import { stopRealtime } from '@jamanvaar/sync';
@@ -111,23 +112,14 @@ export async function activateKdsDevice(code: string): Promise<void> {
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see @jamanvaar/sync's device_identity.ts.
   const publicKeyJwk = await getDevicePublicKeyJwk('KDS').catch(() => null);
-  const res = await fetchWithDeadline(`${API_BASE}/api/v1/activation/redeem`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const { data } = await redeemWithFirstLogin(API_BASE, {
       code: code.trim(),
       deviceType: 'KDS',
       // The restaurant the owner signed in to on this screen: a key from any other restaurant is refused.
       ...(activationRestaurantId ? { expectedRestaurantId: activationRestaurantId } : {}),
       appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
       ...(publicKeyJwk ? { publicKeyJwk } : {})
-    })
-  });
-
-  const data = await parseJsonResponse(res);
-  if (!res.ok) {
-    throw new CloudApiError(data?.message ?? `Activation failed (${res.status})`, res.status);
-  }
+  }, fetchWithDeadline);
 
   try {
     TenantIsolation.enter(data.restaurantId);

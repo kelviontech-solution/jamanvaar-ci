@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "scope": "Synthetic legacy database in disposable PostgreSQL 18 cluster; migration uses the dedicated restricted migrator",
+  "checks": [
+    {
+      "name": "Existing password hashes, activation keys and device registrations are byte-for-byte unchanged",
+      "status": "PASS"
+    },
+    {
+      "name": "Migration does not add/drop public tables",
+      "status": "PASS"
+    },
+    {
+      "name": "Existing owners are not forced into phone-password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "Existing Admin credentials now require a user session while POS remains unchanged",
+      "status": "PASS"
+    },
+    {
+      "name": "Existing activated restaurant retains its one-time Admin grant",
+      "status": "PASS"
+    },
+    {
+      "name": "Existing owner signs in with unchanged password/device and no activation prompt",
+      "status": "PASS"
+    }
+  ]
+}

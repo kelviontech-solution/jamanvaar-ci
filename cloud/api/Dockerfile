@@ -32,7 +32,7 @@ COPY cloud/api/entrypoint.sh ./cloud/api/entrypoint.sh
 # container exits with "No driver (HTTP) has been selected". NODE_PATH makes that location resolvable.
 ENV NODE_PATH=/repo/cloud/api/node_modules
 WORKDIR /repo/cloud/api
-RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh \
+RUN sed -i 's/\r$//' entrypoint.sh && chmod 755 entrypoint.sh \
     && mkdir -p uploads backups /data/backups && chown -R node:node uploads backups /data/backups
 # Mounted storage must also be writable by UID 1000 on the deployment host.
 USER node

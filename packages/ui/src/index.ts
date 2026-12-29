@@ -59,5 +59,6 @@ export * from './FullTrainingSandbox';
 
 export * from './BranchWaitEstimate';
 export * from './TerminalOwnerAccess';
+export * from './FirstLoginPasswordGate';
 
 export * from './BackupProtection';

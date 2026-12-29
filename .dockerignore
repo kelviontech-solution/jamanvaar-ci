@@ -18,6 +18,8 @@ build/
 .git/
 .vscode/
 .idea/
+.jamanvaar/
+**/.jamanvaar/
 
 # Local-only env files -- real secrets must never enter a Docker build context
 .env

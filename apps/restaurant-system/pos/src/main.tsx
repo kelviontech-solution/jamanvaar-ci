@@ -1,6 +1,7 @@
+import { FirstLoginPasswordGate } from '@jamanvaar/ui';
 import {initializeDisplayPreferences} from '@jamanvaar/ui';
 import { verifyInstalledUpdate } from '@jamanvaar/ui';
-import { bootDurableStorage } from '@jamanvaar/database';
+import { bootDurableStorage, renderDurableStorageFailure } from '@jamanvaar/database';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -28,12 +29,13 @@ void bootDurableStorage({ appId: 'pos', restaurantId: localStorage.getItem('jama
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
       <App />
+      <FirstLoginPasswordGate />
       <PlatformNoticeBanner />
       <CommandActivityToast />
       <DeviceGateOverlay appName="POS Terminal" />
     </React.StrictMode>
   );
-});
+}).catch(renderDurableStorageFailure);
 
 // An installable app that opens with no signal: the shell is cached by ./sw.js (production builds only, so development
 // never serves a stale copy). Orders and the menu live in the app's own database, and the API is never cached.

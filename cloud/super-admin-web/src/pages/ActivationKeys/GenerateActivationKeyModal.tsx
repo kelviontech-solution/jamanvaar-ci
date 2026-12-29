@@ -195,8 +195,8 @@ export function GenerateActivationKeyModal({
                 </select>
               </div>
               <div className="field">
-                <label>Expires in (days)</label>
-                <input type="number" min={1} value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} required />
+                <label>{['POS_ADMIN','KIOSK_ADMIN','QR_ORDERING'].includes(deviceType) ? 'Admin activation' : 'Expires in (days)'}</label>
+                {['POS_ADMIN','KIOSK_ADMIN','QR_ORDERING'].includes(deviceType) ? <p>Never expires. Required once per restaurant; it can still be revoked.</p> : <input type="number" min={1} value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} required />}
               </div>
             </div>
             {deviceType !== 'ANY' && restaurantId && (

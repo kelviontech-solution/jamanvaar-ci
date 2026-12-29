@@ -1,0 +1,12 @@
+# Explicitly load only for migration jobs. Never supply this secret to backend.
+services:
+  migrate:
+    image: ${BACKEND_IMAGE:-kiosk-backend:latest}
+    profiles: [migration]
+    entrypoint: ["./entrypoint.sh", "migrate"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://jamanvaar_migrator:${MIGRATION_DB_PASSWORD:?Load the separate migration credential file}@db:5432/jamanvaar?schema=public
+    networks:
+      - kiosk_network
+    restart: "no"

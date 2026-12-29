@@ -1,3 +1,4 @@
+import { redeemWithFirstLogin } from '@jamanvaar/sync';
 import { AiConfig, refreshAiConfigIfStale, reportAiQuery } from '@jamanvaar/business';
 import { KioskConfigurationRepository } from '@jamanvaar/database';
 import { stopRealtime } from '@jamanvaar/sync';
@@ -137,26 +138,14 @@ export async function activateKioskDevice(code: string, expectedRestaurantId?:st
   // Generated (or loaded, if this profile already has one) before the request, so the server can bind the device
   // to it from the very first activation — see deviceKeys.ts for why only the public half is ever sent.
   const publicKeyJwk = await getDevicePublicKeyJwk('KIOSK').catch(() => null);
-  const res = await fetchWithDeadline(`${API_BASE}/api/v1/activation/redeem`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    // BUG: this used to hardcode '1.0.0' regardless of the real build -- the very first thing the
-    // server ever learns about a freshly-activated terminal was a lie, visible in Super Admin's
-    // device list until the next heartbeat happened to overwrite it.
-    body: JSON.stringify({
+  const { data } = await redeemWithFirstLogin(API_BASE, {
       code: code.trim(),
       deviceType: 'KIOSK',
       ...(expectedRestaurantId ? {expectedRestaurantId} : {}),
       ...(expectedBranchId ? {expectedBranchId} : {}),
       appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
       ...(publicKeyJwk ? { publicKeyJwk } : {})
-    })
-  });
-
-  const data = await parseJsonResponse(res);
-  if (!res.ok) {
-    throw new CloudApiError(data?.message ?? `Activation failed (${res.status})`, res.status);
-  }
+  }, fetchWithDeadline);
 
   try {
     TenantIsolation.enter(data.restaurantId);

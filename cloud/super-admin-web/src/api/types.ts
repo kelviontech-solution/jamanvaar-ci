@@ -276,6 +276,7 @@ export interface TenantUser {
 }
 
 export interface ActivationKey {
+  neverExpires?: boolean;
   id: string;
   /** Null once the key can no longer be used (redeemed, revoked or expired); see codeLast4. */
   code: string | null;
@@ -580,6 +581,7 @@ export interface RestaurantDetail extends RestaurantCore {
 }
 
 export interface CreateRestaurantInput {
+  usePhoneAsInitialPassword?: boolean;
   name: string;
   legalName?: string;
   gstin?: string;

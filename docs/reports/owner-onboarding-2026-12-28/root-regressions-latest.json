@@ -1,0 +1,1612 @@
+{
+  "status": "PASS",
+  "passed": 2935,
+  "failed": 0,
+  "total": 2935,
+  "files": [
+    {
+      "file": "tests\\activation_notice_banner.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_crud_and_reports.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_durable_billing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_flow_controls.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_linked_branch.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_product_branch_core.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_product_context.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_session_inactivity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\admin_void_unpaid_bill.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\android_release_configuration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\app_update_and_extension.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\audit_customization_and_keyboard.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\audit_guest_assistance_and_cash_shift.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\audit_order_activity_and_deployment.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\audit_receipt_and_csv_regressions.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\audit_screen_truthfulness.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\authoritative_business_day_consistency.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\automatic_terminal_backup.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\billing_collection_and_exports.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\bill_on_order.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\bill_request_handoff.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_authorization.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_chaos.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_discovery.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_operations.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_outage_matrix.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_secret_seal.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_uplink_acknowledgements.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\branch_core_uplink_isolation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\browser_audit_fix_regressions.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\browser_branch_boot.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\business_day_cross_device_consistency.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\business_day_render_safety.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_app_workflows.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_courses_and_cancel.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_customer_modal_no_full_browse.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_durable_submission.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_menu_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_order_pricing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_session_restore.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_store_service.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\captain_ui_guards.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\cash_watermark.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\catalog_revision_conflicts.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\catalog_revision_review.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\central_reporting_consistency.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\chatbots.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\clipboard.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\connection_diagnostics.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\connection_panel_render.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\coupons.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\coupon_redemption.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\crm_counter_coupons_notes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\crm_inventory_industry.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\crm_loyalty_checkout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\crm_marketing_consent.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\crm_reports_modal.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\cross_app_sync_cluster.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\csv_export_safety.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\customer_csv_import.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\database_backup_storage.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\database_notification_scope.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\db_persistence_batching.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\deploy_config_guards.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\derived_kot_rounds.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\description_matched_menu_photos.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\device_cloud_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\device_command_runner.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\device_gate.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\device_gate_disconnect.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\device_gate_overlay.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\dietary_badge_missing_metadata.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\display_button_preferences.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\display_scale.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_cluster.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_commit_barrier.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_db_integration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_operation_replay.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_recovery_snapshot.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\durable_store.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ebill.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ebill_sync_retry.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ecosystem_repair_order_and_printer.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\endpoint_resolver.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\entity_sync_durability.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\eod_new_business_day_lifecycle.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\escpos_command_injection.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\financial_repository_commit.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\financial_transaction_rollback.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\first_login_handshake.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\floor_sync_tick.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\fresh_activation_menu.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\fresh_restaurant_operations.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\gap_reports_and_split.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\gst_default_tax_group.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\gst_settings.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\heartbeat_health.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\i18n_key_parity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\image_cache.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inbound_sync_durability.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\india_compliance_validation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_control.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_industry_level.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_integrity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_ledger_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_modal_configurable_fields.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_ready_to_sell.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_suggestions_round2.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\inventory_tolerance.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\item_modal_edit_persists.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\jamanvaar_auth_layout_shows_restaurant_name.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\jamanvaar_startup_experience.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\jaman_ai_access_and_menu.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\jaman_ai_cloud_config.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\jaman_ai_restaurant_intelligence.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kds_logic.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kds_redesign.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kds_settings_drawer.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kds_ticket_served_gate.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\key_value_store.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_cloud_commands_with_core.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_combo_authoring.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_configuration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_configuration_delivery.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_connection_fixes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_dining_table_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_display_settings.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_durable_admission.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_kot_once.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_kot_routing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_order_lifecycle.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_payments_product_scope.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_receipt_touch.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_setup_flow.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_upi_retry.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kiosk_welcome.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kitchen_controls_and_captain.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kitchen_item_status.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\kot_status_from_orders.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\lan_mesh_sync_suite.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\lan_sync_bridge.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\license_certificate.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\license_entitlements.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\license_qr_tier_offline.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\lifecycle.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\local_core_health_scope.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\local_relay_pairing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\local_relay_service.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\loyalty_earn_and_redeem.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\loyalty_other_counter.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_archive_delete_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_authoring.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_builder.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_build_preserves_restaurant.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_completeness_recovery.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_csv_import.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_dedupe.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_edit_delete_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_images.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_image_routes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_load_integrity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_starter_library_and_merge.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_sync_cross_window.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\menu_version_tracker.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\modal_backdrop_dialog_behaviour.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\modifiers.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\modifier_selection.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\multi_app_client_hardening.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\native_update_lifecycle.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\notice_banner_layout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\no_demo_identity_fallbacks.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\numbering_integration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\number_allocator.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\offline_menu_image_cache.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\offline_routing_integration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\onboarding_access_and_links.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\order_creation_integrity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\order_history_size.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\order_reaches_kitchen_fast.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\order_sync_fidelity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\order_sync_flagging.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\outbox_reliability.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\outlet_identity_adoption.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\owner_console_plan_matrix.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\owner_daily_flow.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\owner_handover_links.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\paged_query.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\payment_policy.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pdf_report_identity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pdf_structure.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\persistence_atomicity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pin_scope_verification.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\platform_notice.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\platform_ports.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_active_tab_persistence.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_billing_invoices.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_cloud_logout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_crm.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_customer_report.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_day_wise_orders.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_entitlements.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_eod_z_report.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_inventory_report.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_item_modal_kiosk_fields.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_kiosk_fleet_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_nav_gating_real_data.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_payment_connection_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_report_data_engine.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_admin_report_get_orders_scale.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_assistant.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_billing_language_and_tables.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_bill_customer_after_settlement.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_business_day_archive.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_captain_kds_signin_shows_restaurant_name.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_cart_and_billing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_cashier_ux_overhaul.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_cash_out_manager_gate.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_category_rail_lists_every_dish.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_close_other_register.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_counter_simplified_billing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_crash_recovery.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_customer_loyalty_no_fabrication.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_day_close_and_live_orders_reset.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_discount_dialog.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_discount_manager_approval.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_fast_cashier_workflow.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_fast_ordering_and_receipt.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_full_offline_sqlite.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_global_search_and_touch.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_instant_bill.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_inventory_and_availability.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_kiosk_integration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_kot_and_stations.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_menu_crud_and_presets.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_print_queue.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_reports_and_pdf_export.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_running_order_flow.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_shift_and_drawer.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_table_service_context.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_tap_adds_without_customization.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_terminal_lock_persistence.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_touch_and_printer_system.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_touch_first_no_shortcuts_ui.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pos_to_admin_order_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pricing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\printer_network_transport.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\printer_queue.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\print_isolation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\print_layout_css.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\print_transport.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\probe_core_restaurant.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\production_sync_regressions.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\pwa_alerts_and_small_screens.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_enterprise_layout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_feature_request_wiring.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_header_opaque_background.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_license_capability_labels.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_menu_performance_no_dead_column.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_nav_default_visibility.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_order_sound_persisted.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_overview_attention_panel.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_single_branding_editor.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_unlicensed_operations_settings.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_admin_whole_product_audit_fixes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_brand_contrast.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_brand_studio_form_and_preview.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_checkout_sdk.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_code_generation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_console_menu_availability_separation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_console_tables_and_catalog_flow.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_design_studio.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_design_studio_preview.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_guest_cart.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_guest_error_messages.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_guest_session.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_loyalty_readiness.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_menu_choices.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_order_desk.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_order_propagation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_order_session.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_page_enhancements.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_plan_package.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_restaurant_page.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_restaurant_page_setup.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_table_lifecycle.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_two_code_types.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_website_metadata_shell.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_website_print_auth.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\qr_website_recommendations.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\reactivation_keeps_cloud_data.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\realtime_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\receipt_identity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\receipt_layout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\recommendations.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\relative_time.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\reports.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\reservation_release.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_app_switcher_visible_label.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_branch_bar_and_qr_consistency.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_branch_blocker_has_inline_picker.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_display_in_settings.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_enterprise_polish.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_kiosk_terminals_cta.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_pin_sync_before_usable.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_routing_and_layout.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_admin_ui_audit_fixes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_id_visibility.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_menu_templates.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_profile_adoption.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\restaurant_scenarios.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\role_specific_dbs.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\saas_plan_entitlements_architecture.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\saved_order_pricing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\secure_random_utils.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\security_audit_remediation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\segment_csv_export.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\service_messages.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\shift_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\split_payment_matrix.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\split_payment_tenders.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_cross_device_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_login_and_pins.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_login_selected_user.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_pin.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_pin_login_sync_race.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_session.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\staff_sync_coalescing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\suite_architecture_and_kds.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_announcements_feature.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_app_urls.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_backup_integrity_auto_check.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_bulk_change_plan.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_chart_bars_visible_dark_mode.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_copy_feedback.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_css_classes.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_dashboard_activity_badge_readable.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_devices_summary_tiles.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_dunning_overdue_email.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_extend_subscription_modal.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_feature_rollout_percent.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_margin_cost_view.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_onboard_steps_wrap.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_payouts_pending_excludes_unverified_banks.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_payouts_reconciliation_view.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_platform_payments_no_empty_card.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_qr_activation_key_label.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_reports_has_real_charts.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_restaurant_branding_merges_not_replaces.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_restaurant_detail_plan_badge_real_price.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_restaurant_health_route_registered.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_restaurant_health_why_column_wraps.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_signed_out_requests.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_status_history_feature.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_tab_bar_wraps.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_tickets_status_distinguishable.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_weekly_digest.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\super_admin_workflow.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\sync_online_offline.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\sync_outbox_persistence.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\sync_protocol.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\table_bulk.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\table_cross_device_sync.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\table_state.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\tax_labels_configured.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\tax_split_consistency.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\tax_split_display.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\template_photo_coverage.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\tenant_isolation.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\terminal_owner_access.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\terminal_owner_signin_after_token_migration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\terminal_role_access.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\transaction_storage_encryption.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\transliteration.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ui_audit_shared_accessibility.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ui_dialog_and_settings_primitives.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ui_hourly_sales_complete_day.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\unified_local_core_ecosystem.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\unpaid_orders_not_sales.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_financial_integrity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_found_gaps.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_next_gaps.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_remaining_gaps.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_staff_and_journey.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_station_and_practice.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\usability_sync_metadata.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\ux_baseline_guarantees.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\voice.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\whatsapp_bill_number_panel.test.tsx",
+      "status": "passed"
+    },
+    {
+      "file": "tests\\whatsapp_bill_template_pending_polls.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\business\\src\\__tests__\\discount_pricing.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\complaint_repository.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\customer_pii_encryption.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\menu_integrity.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\pin_lockout_persistence.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\referral_program.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\database\\src\\__tests__\\todays_celebrations.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\sync\\src\\__tests__\\device_cloud_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "packages\\sync\\src\\__tests__\\realtime_client.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "apps\\restaurant-system\\pos\\src\\services\\__tests__\\printerService.test.ts",
+      "status": "passed"
+    },
+    {
+      "file": "apps\\restaurant-system\\pos\\src\\store\\__tests__\\discountApproval.test.ts",
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+// Explicit login-only overlay on the deployed security release. Never archives env or QA data.
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),{execFileSync}=require('child_process');
+const root=path.resolve(__dirname,'../..'),dir=fs.readFileSync(path.join(root,'.jamanvaar/owner-onboarding-current.txt'),'utf8').trim();
+const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z'),out=path.join(dir,'login-release-'+stamp),archive=out+'.zip';fs.mkdirSync(out);
+const files=[
+ 'cloud/api/prisma/schema.prisma','cloud/api/prisma/migrations/20261228140000_owner_first_login_and_admin_sessions/migration.sql',
+ ...['common/guards/device-auth.guard.ts','common/guards/tenant-auth.guard.ts','common/realtime/realtime.controller.ts','common/security/admin-session.ts','common/security/activation-key-presentation.ts','modules/first-login/first-login.module.ts','modules/first-login/first-login.service.ts','modules/tenant-auth/tenant-auth.controller.ts','modules/tenant-auth/tenant-auth.service.ts','modules/tenant-auth/tenant-auth.module.ts','modules/tenant-auth/dto/login.dto.ts','modules/activation-keys/activation-keys.module.ts','modules/activation-keys/activation-keys.service.ts','modules/activation-keys/activation-redeem.controller.ts','modules/activation-keys/dto/activation-key.dto.ts','modules/application-entitlements/application-entitlements.service.ts','modules/notifications/email-templates.ts','modules/restaurants/restaurants.service.ts','modules/restaurants/dto/create-restaurant.dto.ts'].map(x=>'cloud/api/src/'+x),
+ ...['api/types.ts','pages/Onboarding/OnboardRestaurantPage.tsx','pages/Restaurants/CreateRestaurantModal.tsx','pages/ActivationKeys/ActivationKeysListPage.tsx','pages/ActivationKeys/GenerateActivationKeyModal.tsx'].map(x=>'cloud/super-admin-web/src/'+x),
+ ...['apps/restaurant-system/pos','apps/restaurant-system/pos-admin','apps/restaurant-system/captain','apps/restaurant-system/kds','apps/kiosk-system/kiosk-user'].flatMap(x=>[x+'/src/main.tsx',x+'/src/cloud/cloudClient.ts']),
+ 'apps/restaurant-system/pos-admin/src/App.tsx','apps/restaurant-system/pos-admin/src/components/auth/PosAdminLoginScreen.tsx',
+ 'packages/business/src/session_persistence.ts','packages/database/src/durable/browser_boot.ts',
+ ...['first_login.ts','index.ts','heartbeat.ts','realtime_client.ts','terminal_owner_auth.ts'].map(x=>'packages/sync/src/'+x),
+ ...['FirstLoginPasswordGate.tsx','TerminalOwnerAccess.tsx','index.ts'].map(x=>'packages/ui/src/'+x)
+];
+const overlay={};for(const f of files){const dest=path.join(out,f);fs.mkdirSync(path.dirname(dest),{recursive:true});const bytes=fs.readFileSync(path.join(root,f));fs.writeFileSync(dest,bytes);overlay[f]=crypto.createHash('sha256').update(bytes).digest('hex');}
+const manifest={release:stamp,baseline:'/home/ubuntu/kiosk-readiness-20261228T113907Z',baselineOverlaySha256:'3edfdc6c4673e1071ab6f2caaa3c09cda578e415c5df2c26bf1d1d9cdef003a8',overlay};fs.writeFileSync(path.join(out,'owner-login-manifest.json'),JSON.stringify(manifest,null,2));
+execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:LOGIN_SOURCE,$env:LOGIN_ARCHIVE)'],{env:{...process.env,LOGIN_SOURCE:out,LOGIN_ARCHIVE:archive},windowsHide:true});
+manifest.archiveSha256=crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex');fs.writeFileSync(path.join(root,'docs/reports/owner-onboarding-2026-12-28/production-candidate.json'),JSON.stringify(manifest,null,2));fs.writeFileSync(path.join(dir,'login-release-current.txt'),archive);console.log(JSON.stringify({release:stamp,files:files.length,sha256:manifest.archiveSha256}));

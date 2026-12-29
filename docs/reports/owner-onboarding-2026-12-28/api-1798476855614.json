@@ -1,0 +1,223 @@
+{
+  "status": "FAIL",
+  "passed": 18,
+  "failed": 1,
+  "total": 49,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "payments-device-signature.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a key-registered kiosk is refused with no signature at all",
+          "status": "passed"
+        },
+        {
+          "name": "a correctly signed request from the registered key succeeds",
+          "status": "passed"
+        },
+        {
+          "name": "a signature computed over a different body than the one sent is refused (tamper after signing)",
+          "status": "passed"
+        },
+        {
+          "name": "a signature from a different key pair (a stolen token used on another machine) is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a stale timestamp is refused even with a correct signature",
+          "status": "passed"
+        },
+        {
+          "name": "the same signed request replayed a second time is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk with no registered key still works unsigned (not yet re-activated since this shipped)",
+          "status": "passed"
+        },
+        {
+          "name": "a key-registered POS must also sign payment requests (the guard is not Kiosk-only)",
+          "status": "passed"
+        },
+        {
+          "name": "a POS with no registered key still works unsigned",
+          "status": "passed"
+        },
+        {
+          "name": "a POS_ADMIN registered through the owner-login activate-device path must also sign payment requests",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "payments-kiosk-flow.e2e.spec.ts",
+      "status": "failed",
+      "checks": [
+        {
+          "name": "a kitchen ticket is claimed once: the first kiosk gets claimed, every later claim is refused",
+          "status": "skipped"
+        },
+        {
+          "name": "five retries by the owning kiosk claim once; another kiosk cannot adopt its payment",
+          "status": "skipped"
+        },
+        {
+          "name": "only a kiosk can claim a kitchen ticket, and an unpaid order cannot be claimed",
+          "status": "skipped"
+        },
+        {
+          "name": "one kiosk can ask for at most 20 QRs a minute; the 21st is refused with 429, and another kiosk is not affected",
+          "status": "skipped"
+        },
+        {
+          "name": "asking again for the QR of a pending payment returns the same QR and creates no second Razorpay QR",
+          "status": "skipped"
+        },
+        {
+          "name": "a status check settles a payment whose money arrived on its own QR, and ignores other payments",
+          "status": "skipped"
+        },
+        {
+          "name": "a kiosk gets a Razorpay UPI QR for its own pending payment, with a 3 minute expiry",
+          "status": "skipped"
+        },
+        {
+          "name": "QR is refused for a POS device, another restaurant, an unknown payment, and a payment that is no longer pending",
+          "status": "skipped"
+        },
+        {
+          "name": "QR is refused while the restaurant payment connection is suspended",
+          "status": "skipped"
+        },
+        {
+          "name": "a Razorpay failure while creating the QR surfaces as 503 and leaves the payment untouched",
+          "status": "skipped"
+        },
+        {
+          "name": "a kiosk can only mark a payment fulfilled once it has really succeeded, and doing it twice is harmless",
+          "status": "skipped"
+        },
+        {
+          "name": "a POS (cashier) device cannot mark payments fulfilled",
+          "status": "skipped"
+        },
+        {
+          "name": "Kiosk Admin sees recent payments and which paid ones need attention (paid > 3 min ago, never fulfilled)",
+          "status": "skipped"
+        },
+        {
+          "name": "tenant-recent is closed to a plain kiosk and a cashier POS, and only shows the caller's own restaurant",
+          "status": "skipped"
+        },
+        {
+          "name": "staff can mark a stuck payment fulfilled from Kiosk Admin, which clears the attention flag",
+          "status": "skipped"
+        },
+        {
+          "name": "a Kiosk Admin device can refund an online payment (POS and POS Admin already could)",
+          "status": "skipped"
+        },
+        {
+          "name": "Super Admin sees payments needing attention across restaurants",
+          "status": "skipped"
+        },
+        {
+          "name": "Super Admin refund requires the admin password, respects the refundable balance, and is audited",
+          "status": "skipped"
+        },
+        {
+          "name": "a READ_ONLY platform user can neither see the write action nor use it",
+          "status": "skipped"
+        },
+        {
+          "name": "the day statement holds refund exposure without inventing a fee reversal policy",
+          "status": "skipped"
+        },
+        {
+          "name": "a statement for a day with nothing is all zeros, and a malformed date is rejected",
+          "status": "skipped"
+        },
+        {
+          "name": "prices a kiosk cart from the merged Restaurant Admin menu without a separate snapshot upload",
+          "status": "skipped"
+        },
+        {
+          "name": "starting a refund after batching holds the payout and audits the hold without rewriting its split",
+          "status": "skipped"
+        }
+      ]
+    },
+    {
+      "file": "security-hardening.e2e.spec.ts",
+      "status": "failed",
+      "checks": [
+        {
+          "name": "a public kiosk cannot change prices, staff, customers or cash, and cannot read customers or staff PIN hashes",
+          "status": "passed"
+        },
+        {
+          "name": "the kiosk asks the SERVER whether a PIN is a manager PIN; wrong and non-manager PINs are refused and locked out",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk being hammered with wrong PINs cannot lock out a staff-operated POS terminal elsewhere in the restaurant",
+          "status": "failed"
+        },
+        {
+          "name": "a general (ANY) activation code cannot be redeemed as an admin console",
+          "status": "passed"
+        },
+        {
+          "name": "signs a cashier in with the PIN, refuses a wrong PIN, and refuses a role that may not use the counter",
+          "status": "passed"
+        },
+        {
+          "name": "a cashier session alone cannot cancel an order; with a manager approval it can, and the manager is recorded",
+          "status": "passed"
+        },
+        {
+          "name": "a forged or altered session cannot authorize a take-back, which remains pending for a manager",
+          "status": "passed"
+        },
+        {
+          "name": "a valid staff session is renewed without the PIN; a forged one, another terminal, or a deactivated person is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a manager who has since been deactivated no longer counts",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a bad context value and requires a device credential",
+          "status": "skipped"
+        },
+        {
+          "name": "five reported local failures lock the terminal out, exactly like five wrong verify-manager-pin calls would",
+          "status": "skipped"
+        },
+        {
+          "name": "a device wiped of its local lockout state is still locked out server-side",
+          "status": "skipped"
+        },
+        {
+          "name": "records an audit entry for every reported local failure",
+          "status": "skipped"
+        },
+        {
+          "name": "records what a high-discount override approved (who/when already existed; now also why/how much) in the same audit entry",
+          "status": "skipped"
+        },
+        {
+          "name": "rejects a bogus auditContext.kind before ever checking the PIN",
+          "status": "skipped"
+        },
+        {
+          "name": "a kiosk's reported local failures still cannot lock out a staff-operated terminal elsewhere (same carve-out as verify-manager-pin)",
+          "status": "skipped"
+        }
+      ]
+    }
+  ]
+}

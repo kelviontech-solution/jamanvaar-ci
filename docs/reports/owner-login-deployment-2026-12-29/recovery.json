@@ -1,0 +1,6 @@
+{
+  "status": "PASS",
+  "object": "releases/owner-login-20261229/release-recovery.tar.gz.enc",
+  "checksumSha256": "7c9c7450212d7acdcf67509a9ebd0109f2d48a0ff0a72c07841a0ef906ec6dda",
+  "backup": "backups/owner-login-release-20261229/daily/db-20261229T002854Z.dump.enc"
+}

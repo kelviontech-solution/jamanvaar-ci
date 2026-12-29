@@ -20,9 +20,12 @@ function deviceTypeEnum() {
   });
 }
 
+const managementPublicKeySchema = z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: z.string(), y: z.string() }).passthrough();
+
 // Tenant login accepts email + password, and optionally a restaurantId (if already known)
 // and deviceId/deviceToken (for checking whether this device has already been activated).
 export const tenantLoginSchema = z.object({
+  publicKeyJwk: managementPublicKeySchema.optional(),
   restaurantId: z.string().uuid().optional(),
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1, 'Password is required'),
@@ -43,6 +46,7 @@ export type TenantLoginDto = z.infer<typeof tenantLoginSchema>;
 // Owner-only login (spec sections 5/33): no email, just the restaurant's customer-facing ID +
 // the owner's password. Manager/Staff keep using tenantLoginSchema above unchanged.
 export const loginOwnerSchema = z.object({
+  publicKeyJwk: managementPublicKeySchema.optional(),
   restaurantCode: z.string().trim().toUpperCase().optional(),
   // Already-resolved internal id, for a device that's connected and knows which restaurant it
   // belongs to (e.g. Kiosk Admin's daily login) — no need to make it re-type/remember the code.

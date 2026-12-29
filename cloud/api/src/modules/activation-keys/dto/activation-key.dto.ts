@@ -27,6 +27,7 @@ export type GenerateActivationKeyDto = z.infer<typeof generateActivationKeySchem
 const devicePublicKeyJwkSchema = z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: z.string(), y: z.string() }).passthrough();
 
 export const redeemActivationKeySchema = z.object({
+  activationSessionToken: z.string().min(1).optional(),
   code: z.string().trim().min(1),
   deviceType: z.enum(['POS', 'CAPTAIN', 'KDS', 'KIOSK', 'POS_ADMIN', 'KIOSK_ADMIN']),
   appVersion: z.string().optional(),

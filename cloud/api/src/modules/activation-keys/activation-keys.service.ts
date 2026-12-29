@@ -14,6 +14,7 @@ import { onlyActiveBranchId } from '../tenant-auth/tenant-auth.service';
 import { PlatformRoleName, permissionsForRole } from '../../common/rbac/access';
 import { EmailService } from '../notifications/email.service';
 import { activationKeysEmail } from '../notifications/email-templates';
+import { FirstLoginService } from '../first-login/first-login.service';
 
 /** Human-readable device labels for the activation-keys email — mirrors super-admin-web's APP_CODE_LABELS. */
 const DEVICE_TYPE_LABELS: Record<string, string> = {
@@ -46,7 +47,8 @@ export class ActivationKeysService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly appEntitlements: ApplicationEntitlementsService,
-    private readonly email: EmailService
+    private readonly email: EmailService,
+    private readonly firstLogin: FirstLoginService
   ) {}
 
   private async grantingDeviceApp(tx:Prisma.TransactionClient,restaurantId:string,type:AppCode,branchId?:string|null):Promise<AppCode>{
@@ -58,10 +60,10 @@ export class ActivationKeysService {
   /** Where-clause for each lifecycle. EXPIRED is a date rule as well as a status: nothing else flips it. */
   private lifecycleWhere(lifecycle: string, now: Date): Prisma.ActivationKeyWhereInput | undefined {
     switch (lifecycle) {
-      case 'AVAILABLE': return { status: 'ACTIVE', expiresAt: { gt: now } };
+      case 'AVAILABLE': return { status: 'ACTIVE', OR: [{ neverExpires: true }, { expiresAt: { gt: now } }] };
       case 'REDEEMED': return { status: 'REDEEMED' };
       case 'REVOKED': return { status: 'REVOKED' };
-      case 'EXPIRED': return { OR: [{ status: 'EXPIRED' }, { status: 'ACTIVE', expiresAt: { lte: now } }] };
+      case 'EXPIRED': return { OR: [{ status: 'EXPIRED' }, { status: 'ACTIVE', neverExpires: false, expiresAt: { lte: now } }] };
       default: return undefined;
     }
   }
@@ -113,7 +115,7 @@ export class ActivationKeysService {
     const days = Number.parseInt(query.expiringInDays ?? '', 10);
     const expiring: Prisma.ActivationKeyWhereInput =
       Number.isFinite(days) && days > 0
-        ? { status: 'ACTIVE', expiresAt: { gt: now, lte: new Date(now.getTime() + days * 86400_000) } }
+        ? { status: 'ACTIVE', neverExpires: false, expiresAt: { gt: now, lte: new Date(now.getTime() + days * 86400_000) } }
         : {};
     const lifecycle = query.lifecycle ? this.lifecycleWhere(query.lifecycle, now) : undefined;
     const where: Prisma.ActivationKeyWhereInput = { AND: [scope, expiring, ...(lifecycle ? [lifecycle] : [])] };
@@ -151,11 +153,11 @@ export class ActivationKeysService {
       const rows = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT r.id AS "restaurantId", r.name AS "restaurantName",
           COUNT(k.id)::int AS issued,
-          COUNT(*) FILTER (WHERE k.status = 'ACTIVE' AND k."expiresAt" > ${ts(now)})::int AS available,
+          COUNT(*) FILTER (WHERE k.status = 'ACTIVE' AND (k."neverExpires" OR k."expiresAt" > ${ts(now)}))::int AS available,
           COUNT(*) FILTER (WHERE k.status = 'REDEEMED')::int AS redeemed,
           COUNT(*) FILTER (WHERE k.status = 'REVOKED')::int AS revoked,
-          COUNT(*) FILTER (WHERE k.status = 'EXPIRED' OR (k.status = 'ACTIVE' AND k."expiresAt" <= ${ts(now)}))::int AS expired,
-          COUNT(*) FILTER (WHERE k.status = 'ACTIVE' AND k."expiresAt" > ${ts(now)} AND k."expiresAt" <= ${ts(soon)})::int AS "expiringSoon"
+          COUNT(*) FILTER (WHERE k.status = 'EXPIRED' OR (k.status = 'ACTIVE' AND NOT k."neverExpires" AND k."expiresAt" <= ${ts(now)}))::int AS expired,
+          COUNT(*) FILTER (WHERE k.status = 'ACTIVE' AND NOT k."neverExpires" AND k."expiresAt" > ${ts(now)} AND k."expiresAt" <= ${ts(soon)})::int AS "expiringSoon"
         FROM "Restaurant" r
         JOIN "ActivationKey" k ON k."restaurantId" = r.id
         WHERE r."deletedAt" IS NULL AND (${like}::text IS NULL OR r.name ILIKE ${like})
@@ -175,7 +177,7 @@ export class ActivationKeysService {
   /** Unredeemed keys past their expiry become EXPIRED. Run by the scheduler; safe to repeat. */
   async expireDueKeys() {
     return this.prisma.runAsPlatform(async (tx) => {
-      const res = await tx.activationKey.updateMany({ where: { status: 'ACTIVE', expiresAt: { lte: new Date() } }, data: { status: 'EXPIRED' } });
+      const res = await tx.activationKey.updateMany({ where: { status: 'ACTIVE', neverExpires: false, expiresAt: { lte: new Date() } }, data: { status: 'EXPIRED' } });
       return { expired: res.count };
     });
   }
@@ -258,7 +260,8 @@ export class ActivationKeysService {
             ? `${k.label} (${DEVICE_TYPE_LABELS[k.allowedDeviceType] ?? k.allowedDeviceType})`
             : (DEVICE_TYPE_LABELS[k.allowedDeviceType] ?? k.allowedDeviceType),
           code: k.code,
-          expiresAt: k.expiresAt
+          expiresAt: k.expiresAt,
+          neverExpires: k.neverExpires
         }))
       });
       let sent = false;
@@ -376,7 +379,8 @@ export class ActivationKeysService {
               restaurantId: dto.restaurantId,
               subscriptionId: dto.subscriptionId,
               allowedDeviceType: dto.allowedDeviceType,
-              expiresAt: dto.expiresAt,
+              neverExpires: ['POS_ADMIN','KIOSK_ADMIN'].includes(dto.allowedDeviceType),
+              expiresAt: ['POS_ADMIN','KIOSK_ADMIN'].includes(dto.allowedDeviceType) ? new Date('9999-12-31T00:00:00.000Z') : dto.expiresAt,
               branchId: dto.branchId,
               label: dto.label,
               batchId: dto.batchId,
@@ -416,13 +420,14 @@ export class ActivationKeysService {
    * Creates the Device row and marks the key REDEEMED in one transaction.
    */
   async redeem(dto: RedeemActivationKeyDto) {
+    if (dto.deviceType === 'POS_ADMIN' || dto.deviceType === 'KIOSK_ADMIN') throw new BadRequestException('Sign in to Restaurant Admin with your email or Jaman ID, then enter its management activation key.');
     return this.prisma.runAsPlatform(async (tx) => {
       const key = await tx.activationKey.findUnique({ where: { code: dto.code } });
       if (!key) throw new NotFoundException('Invalid activation code');
 
       if (key.status === 'REVOKED') throw new GoneException('Activation code has been revoked');
       if (key.status === 'REDEEMED') throw new ConflictException('Activation code has already been redeemed');
-      if (key.status === 'EXPIRED' || key.expiresAt < new Date()) {
+      if (key.status === 'EXPIRED' || (!key.neverExpires && key.expiresAt < new Date())) {
         throw new GoneException('Activation code has expired');
       }
       if (key.allowedDeviceType !== 'ANY' && key.allowedDeviceType !== dto.deviceType) {
@@ -449,6 +454,8 @@ export class ActivationKeysService {
       // UPDATE targeting the same row blocks until the first commits, then re-evaluates
       // the WHERE clause against the now-REDEEMED row and matches zero rows — so at
       // most one caller ever sees `claimed.count === 1`.
+      const setup = await this.firstLogin.beforeActivation(tx, key.restaurantId, key.id, dto.deviceType, dto.activationSessionToken);
+      if (setup) return setup;
       const claimed = await tx.activationKey.updateMany({
         where: { id: key.id, status: 'ACTIVE' },
         data: { status: 'REDEEMED', redeemedAt: new Date() }
@@ -575,6 +582,11 @@ export class ActivationKeysService {
         revokedDeviceId = existing.redeemedByDeviceId;
       }
 
+      const managementGrant = await tx.restaurant.updateMany({ where: { id: existing.restaurantId, adminActivationKeyId: existing.id }, data: { adminActivatedAt: null } });
+      if (managementGrant.count) {
+        await tx.device.updateMany({ where: { restaurantId: existing.restaurantId, adminSessionRequired: true, status: { not: 'REVOKED' } }, data: { status: 'REVOKED' } });
+        await tx.tenantRefreshToken.updateMany({ where: { restaurantId: existing.restaurantId, adminSession: true, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
       await this.audit.log(
         {
           actorType: 'PLATFORM',
@@ -628,6 +640,8 @@ export class ActivationKeysService {
 
       const updated = await tx.activationKey.update({ where: { id }, data, include: { restaurant: { select: { id: true, name: true } } } });
 
+      if (restoredDeviceId) await tx.restaurant.updateMany({ where: { id: existing.restaurantId, adminActivationKeyId: existing.id }, data: { adminActivatedAt: now } });
+
       await this.audit.log(
         {
           actorType: 'PLATFORM',
@@ -635,7 +649,7 @@ export class ActivationKeysService {
           restaurantId: existing.restaurantId,
           action: 'ACTIVATION_KEY_REACTIVATED',
           category: 'ACTIVATION',
-          details: { activationKeyId: id, code: existing.code, restoredDeviceId, expiresAt: updated.expiresAt.toISOString() }
+          details: { activationKeyId: id, codeLast4: existing.code.slice(-4), restoredDeviceId, expiresAt: updated.expiresAt.toISOString() }
         },
         tx
       );
@@ -662,7 +676,7 @@ export class ActivationKeysService {
           restaurantId: existing.restaurantId,
           action: 'ACTIVATION_KEY_DELETED',
           category: 'ACTIVATION',
-          details: { activationKeyId: id, code: existing.code, previousStatus: existing.status, label: existing.label ?? null }
+          details: { activationKeyId: id, codeLast4: existing.code.slice(-4), previousStatus: existing.status, label: existing.label ?? null }
         },
         tx
       );

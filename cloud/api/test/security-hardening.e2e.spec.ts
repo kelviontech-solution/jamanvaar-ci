@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, activateManagementFixture } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /** Audit F-01/F-02/F-05: what a public kiosk may and may not do, and the server-side manager PIN check. */
@@ -21,7 +21,7 @@ describe('security hardening (kiosk authority, manager PIN, admin-code redemptio
   const authed = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(token === posAdminToken && ownerProof ? { 'x-owner-authorization': ownerProof } : {});
   const redeem = async (type: string) => {
     const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = type === 'POS_ADMIN' ? await activateManagementFixture(app, prisma, restaurantId, key.body.code, type) : await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
     return res.body.deviceToken as string;
   };
   const pinHash = (pin: string) => {
@@ -99,7 +99,7 @@ describe('security hardening (kiosk authority, manager PIN, admin-code redemptio
     });
     const redeem2 = async (type: string) => {
       const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId: restaurantId2, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+      const res = type === 'POS_ADMIN' ? await activateManagementFixture(app, prisma, restaurantId2, key.body.code, type) : await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
       return res.body.deviceToken as string;
     };
     const posAdmin2 = await redeem2('POS_ADMIN');
@@ -252,7 +252,7 @@ describe('terminal-reported local PIN failures share the server lockout (POS aud
   const authed = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
   const redeem = async (type: string) => {
     const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = type === 'POS_ADMIN' ? await activateManagementFixture(app, prisma, restaurantId, key.body.code, type) : await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
     return res.body.deviceToken as string;
   };
   const pinHash = (pin: string) => {

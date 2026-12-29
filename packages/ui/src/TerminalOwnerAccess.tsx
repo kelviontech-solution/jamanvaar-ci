@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LogOut, Store, KeyRound, X } from 'lucide-react';
 import { checkTerminalOwner, releaseTerminalOnServer, TerminalOwnerAuthError, type TerminalDeviceType, type TerminalRestaurant } from '@jamanvaar/sync';
+import { rememberActivationSession } from '@jamanvaar/sync';
 
 /**
  * Shared owner/manager steps for staff terminals (POS, KDS, Captain, Kiosk):
@@ -43,9 +44,11 @@ export const TerminalOwnerSignIn: React.FC<TerminalOwnerSignInProps> = ({ apiBas
     setBusy(true);
     setError('');
     try {
+      rememberActivationSession(deviceType);
       const result = await checkTerminalOwner({ apiBase, deviceType, restaurantCode: code, password });
       if (result.kind === 'OTHER_RESTAURANT') { setError('This device is connected to a different restaurant. Log it out there first.'); return; }
       setPassword('');
+      if (result.kind === 'NEW_TERMINAL') rememberActivationSession(deviceType, result.activationSessionToken);
       onVerified({ restaurant: result.restaurant, ownerName: result.user.fullName });
     } catch (err) {
       setError(errorText(err));
@@ -57,8 +60,8 @@ export const TerminalOwnerSignIn: React.FC<TerminalOwnerSignInProps> = ({ apiBas
     <form onSubmit={submit} className="space-y-3" data-testid="terminal-owner-signin" noValidate>
       <TerminalStepHeading step={1} title="Sign in" />
       <p className="text-xs text-slate-500 -mt-1">Owner or manager · needed only once</p>
-      <label className="block text-xs font-bold text-slate-600">Restaurant ID
-        <input className={`${field} mt-1`} value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} placeholder="e.g. JM9876543210" autoComplete="username" aria-label="Restaurant ID" />
+      <label className="block text-xs font-bold text-slate-600">Email or Jaman ID
+        <input className={`${field} mt-1`} value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} placeholder="owner@example.com or JM9876543210" autoComplete="username" aria-label="Email or Jaman ID" />
       </label>
       <label className="block text-xs font-bold text-slate-600">Password
         <input className={`${field} mt-1`} type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} placeholder="Password" autoComplete="current-password" aria-label="Owner or manager password" />

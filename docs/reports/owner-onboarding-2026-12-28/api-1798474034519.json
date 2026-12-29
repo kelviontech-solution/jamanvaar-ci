@@ -1,0 +1,503 @@
+{
+  "status": "PASS",
+  "passed": 110,
+  "failed": 0,
+  "total": 110,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "activation-redeem.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unknown code",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a mismatched restaurant or branch without consuming the kiosk key",
+          "status": "passed"
+        },
+        {
+          "name": "returns only the authenticated restaurant setup identity and persists a branch-scoped request",
+          "status": "passed"
+        },
+        {
+          "name": "redeems a valid ANY-type code and creates a real, queryable Device row",
+          "status": "passed"
+        },
+        {
+          "name": "rejects redeeming the same code twice",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a device type that does not match the key's allowed type",
+          "status": "passed"
+        },
+        {
+          "name": "allows redemption when the device type matches the key's specific allowed type",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an expired code",
+          "status": "passed"
+        },
+        {
+          "name": "refuses to generate a key that is already expired (B2-050)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a revoked code",
+          "status": "passed"
+        },
+        {
+          "name": "exactly one of many concurrent redemptions of the same code succeeds",
+          "status": "passed"
+        },
+        {
+          "name": "creates a SYSTEM audit record for a successful redemption",
+          "status": "passed"
+        },
+        {
+          "name": "sets an httpOnly device token cookie on successful redemption, matching the JSON body",
+          "status": "passed"
+        },
+        {
+          "name": "authenticates a device request via the cookie alone, with no Authorization header at all",
+          "status": "passed"
+        },
+        {
+          "name": "migrate-token-cookie sets the cookie from an existing Bearer token, for an already-activated client",
+          "status": "passed"
+        },
+        {
+          "name": "rejects migrate-token-cookie with no Authorization header",
+          "status": "passed"
+        },
+        {
+          "name": "rejects migrate-token-cookie with a bogus token, same as any other device call",
+          "status": "passed"
+        },
+        {
+          "name": "devices/me/token recovers the real token value via the cookie alone, for the client's own in-memory needs",
+          "status": "passed"
+        },
+        {
+          "name": "rejects devices/me/token with no credential at all",
+          "status": "passed"
+        },
+        {
+          "name": "scopes the cookie name by device type, so a POS and a KDS activation in the same cookie jar do not overwrite each other",
+          "status": "passed"
+        },
+        {
+          "name": "still accepts the legacy unscoped cookie name, for a device that activated before this change",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "onboarding-hardening.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a stale or wrong-way status is not applied, is recorded, and the rest of the push still merges",
+          "status": "passed"
+        },
+        {
+          "name": "a counter device may correct an order on purpose; nobody else may",
+          "status": "passed"
+        },
+        {
+          "name": "a cancelled order cannot be reopened by a push, and a kiosk cannot run the kitchen",
+          "status": "passed"
+        },
+        {
+          "name": "a push based on an older version keeps the server's totals and table, and flags the order",
+          "status": "passed"
+        },
+        {
+          "name": "a price below the published menu price and inconsistent totals are flagged for review and recorded",
+          "status": "passed"
+        },
+        {
+          "name": "the originating device is remembered even after other devices update the order",
+          "status": "passed"
+        },
+        {
+          "name": "KDS-Kitchen and KDS-Bar each advance their own items; nothing is lost, order state stays forward",
+          "status": "passed"
+        },
+        {
+          "name": "re-binding a terminal revokes the old record, reuses its seat, and the old credential stops working",
+          "status": "passed"
+        },
+        {
+          "name": "two live terminals or pending keys cannot share a name within a branch",
+          "status": "passed"
+        },
+        {
+          "name": "a table pushed by a branch terminal is stamped with its branch, other branches never receive it, unbranded tables are shared",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "owner-activation.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "the welcome email links straight to the set-password screen with the restaurant, email and token filled in",
+          "status": "passed"
+        },
+        {
+          "name": "forgot password for an owner who has not activated yet sends no code and says activation is needed",
+          "status": "passed"
+        },
+        {
+          "name": "a wrong invitation token is refused",
+          "status": "passed"
+        },
+        {
+          "name": "the right token sets the password, and the owner then signs in with the Restaurant ID and password",
+          "status": "passed"
+        },
+        {
+          "name": "the invitation cannot be used a second time",
+          "status": "passed"
+        },
+        {
+          "name": "after activation, forgot password sends a code to the owner",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "owner-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "logs the owner in with just restaurantCode + password, no email",
+          "status": "passed"
+        },
+        {
+          "name": "rejects the wrong password with the same generic message the email login uses",
+          "status": "passed"
+        },
+        {
+          "name": "404s for an unknown restaurantCode",
+          "status": "passed"
+        },
+        {
+          "name": "logs the owner in with the internal restaurantId directly (no restaurantCode needed)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login-owner when neither restaurantCode nor restaurantId is given",
+          "status": "passed"
+        },
+        {
+          "name": "locks the owner account out after enough wrong passwords, same as email-login",
+          "status": "passed"
+        },
+        {
+          "name": "forgot-password-owner returns the masked owner email and actually sends a code",
+          "status": "passed"
+        },
+        {
+          "name": "404s forgot-password-owner for an unknown restaurantCode",
+          "status": "passed"
+        },
+        {
+          "name": "a full restaurant-code reset round-trip changes the owner password and the new one works with login-owner",
+          "status": "passed"
+        },
+        {
+          "name": "forgot-password-owner accepts an internal restaurantId directly (no restaurantCode needed)",
+          "status": "passed"
+        },
+        {
+          "name": "a flood of login-owner attempts is throttled per-IP independently of the per-account lockout",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "password-reset.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "emails a 6-digit code, and the code lets the user choose a new password",
+          "status": "passed"
+        },
+        {
+          "name": "a code works only once",
+          "status": "passed"
+        },
+        {
+          "name": "answers the same for an address that has no account, and sends nothing",
+          "status": "passed"
+        },
+        {
+          "name": "a wrong code is refused, and after five wrong guesses the code is dropped",
+          "status": "passed"
+        },
+        {
+          "name": "an expired code is refused",
+          "status": "passed"
+        },
+        {
+          "name": "asking again straight away does not send a second code",
+          "status": "passed"
+        },
+        {
+          "name": "B2-047: does not wait for the mail server — a slow send must not slow the response, closing the timing side-channel that revealed which emails have accounts",
+          "status": "passed"
+        },
+        {
+          "name": "a successful reset signs the user out everywhere",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a weak new password and a malformed code",
+          "status": "passed"
+        },
+        {
+          "name": "verifies the email code before accepting a new password and consumes the verified session once",
+          "status": "passed"
+        },
+        {
+          "name": "allows a resend after 60 seconds, replaces the previous code and reports the actual cooldown",
+          "status": "passed"
+        },
+        {
+          "name": "releases failed email delivery so a new request can send, without changing the password",
+          "status": "passed"
+        },
+        {
+          "name": "rejects expired verification, allows immediate replacement and invalidates an old verified session on resend",
+          "status": "passed"
+        },
+        {
+          "name": "serializes parallel verification so the same email code produces only one verified session",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an expired verified session and accepts a fresh request immediately",
+          "status": "passed"
+        },
+        {
+          "name": "allows replacement after five wrong verification attempts without a 15-minute wait",
+          "status": "passed"
+        },
+        {
+          "name": "serializes simultaneous send requests into a single email",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-auth-kiosk-admin-retirement.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects a login attempt with deviceType KIOSK_ADMIN as an invalid device type",
+          "status": "passed"
+        },
+        {
+          "name": "rejects an activate-device attempt with deviceType KIOSK_ADMIN as an invalid device type",
+          "status": "passed"
+        },
+        {
+          "name": "still accepts POS_ADMIN as a valid device type (regression guard)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-auth.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unauthenticated request to a protected tenant route",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login before the owner has ever set a password (passwordHash is still null)",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a missing activation token",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a wrong/guessed activation token",
+          "status": "passed"
+        },
+        {
+          "name": "sets the initial password with the real activation token, then rejects doing so a second time",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: a consumed activation token can never be reused, even for a still-pending different flow",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login with the wrong password",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login against a restaurantId the email does not belong to (same response as wrong password)",
+          "status": "passed"
+        },
+        {
+          "name": "logs in with correct credentials, receives an access token, and can reach a protected route",
+          "status": "passed"
+        },
+        {
+          "name": "returnRefreshToken: true includes the refresh token directly in the response body",
+          "status": "passed"
+        },
+        {
+          "name": "without returnRefreshToken, the response body has no refreshToken field (regression guard)",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true rejects a STAFF login with 403",
+          "status": "passed"
+        },
+        {
+          "name": "a login with a real deviceId but no deviceToken does not bind the session to that device",
+          "status": "passed"
+        },
+        {
+          "name": "deviceType POS_ADMIN rejects a STAFF login even when the client sends no adminOnly flag at all",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true succeeds for OWNER and for MANAGER",
+          "status": "passed"
+        },
+        {
+          "name": "refresh accepts a body refreshToken when no cookie is present, and rotates it",
+          "status": "passed"
+        },
+        {
+          "name": "cookie-only refresh (no body refreshToken) omits refreshToken/refreshTokenExpiresAt from the response body",
+          "status": "passed"
+        },
+        {
+          "name": "refresh prefers the cookie over a body refreshToken when both are present",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes a refresh token supplied via body (no cookie), confirmed by a subsequent refresh failing",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a garbage/invalid bearer token",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a token signed for the platform issuer/audience, even with the correct secret",
+          "status": "passed"
+        },
+        {
+          "name": "rotates refresh tokens and rejects a refresh token replayed after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes the refresh token",
+          "status": "passed"
+        },
+        {
+          "name": "creates an audit record for login and logout",
+          "status": "passed"
+        },
+        {
+          "name": "returns a null shape when the restaurant has no active subscription yet",
+          "status": "passed"
+        },
+        {
+          "name": "returns the real plan entitlements once a subscription is assigned",
+          "status": "passed"
+        },
+        {
+          "name": "lists just the owner before any staff logins exist",
+          "status": "passed"
+        },
+        {
+          "name": "owner creates a staff/device login with an immediate password (no invite step)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a duplicate email within the same restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a non-owner (STAFF) cannot create another login",
+          "status": "passed"
+        },
+        {
+          "name": "owner disables a staff login, which immediately blocks further login",
+          "status": "passed"
+        },
+        {
+          "name": "the owner cannot change their own status through this endpoint",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with only KIOSK_ADMIN enabled (no POS_ADMIN) can still activate a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with neither POS_ADMIN nor KIOSK_ADMIN enabled is rejected from activating a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "keeps the original refresh token usable when issuing its replacement fails",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-session-enforcement.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "an owner session on an activated Restaurant Admin device works",
+          "status": "passed"
+        },
+        {
+          "name": "suspending the restaurant stops the existing session and its refresh, and reactivating restores them",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the Restaurant Admin device ends the session and its refresh token",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-session-max-age.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a session well within the cap keeps refreshing normally",
+          "status": "passed"
+        },
+        {
+          "name": "a session older than the cap is refused on its next refresh, even though its own token is nowhere near its 30-day expiresAt",
+          "status": "passed"
+        },
+        {
+          "name": "once the cap is exceeded, every refresh token of that session is revoked -- a stale earlier cookie cannot be used as a workaround either",
+          "status": "passed"
+        },
+        {
+          "name": "rotating a session carries its original start time forward -- rotation itself never resets the age clock",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

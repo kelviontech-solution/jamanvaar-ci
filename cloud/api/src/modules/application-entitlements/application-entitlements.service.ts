@@ -154,7 +154,7 @@ export class ApplicationEntitlementsService {
     for (const row of losing) {
       if (!DEVICE_BACKED_APP_CODES.has(row.appCode)) continue;
       const types = await this.deviceTypesForEntitlement(tx, restaurantId, row.appCode);
-      const activeDevices = await tx.device.count({ where: { restaurantId, type: { in: types }, status: { not: 'REVOKED' } } });
+      const activeDevices = await tx.device.count({ where: { restaurantId, type: { in: types }, adminSessionRequired: false, status: { not: 'REVOKED' } } });
       if (activeDevices > 0) deviceImpact.push({ appCode: row.appCode, activeDevices });
     }
     return { losingApps: losing.map((r) => r.appCode), deviceImpact };
@@ -328,7 +328,7 @@ export class ApplicationEntitlementsService {
 
       if (dto.enabled === false && existing.enabled && !dto.acknowledgeDeviceImpact && DEVICE_BACKED_APP_CODES.has(appCode)) {
         const activeDevices = await tx.device.count({
-          where: { restaurantId: existing.restaurantId, type: { in: await this.deviceTypesForEntitlement(tx, existing.restaurantId, appCode) }, status: { not: 'REVOKED' } }
+          where: { restaurantId: existing.restaurantId, type: { in: await this.deviceTypesForEntitlement(tx, existing.restaurantId, appCode) }, adminSessionRequired: false, status: { not: 'REVOKED' } }
         });
         if (activeDevices > 0) {
           throw new ConflictException(
@@ -460,7 +460,7 @@ export class ApplicationEntitlementsService {
   private async seatHolders(tx: TxClient, restaurantId: string, appCode: AppCode, branchId?: string | null): Promise<string> {
     const types = appCode === 'QR_ORDERING' ? ['POS_ADMIN' as DeviceType] : await this.deviceTypesForEntitlement(tx, restaurantId, appCode);
     const holders = await tx.device.findMany({
-      where: { restaurantId, type: { in: types }, status: { not: 'REVOKED' }, ...(branchId ? { branchId } : {}) },
+      where: { restaurantId, type: { in: types }, adminSessionRequired: false, status: { not: 'REVOKED' }, ...(branchId ? { branchId } : {}) },
       select: { id: true, name: true, type: true, lastSeenAt: true },
       orderBy: { lastSeenAt: { sort: 'asc', nulls: 'first' } },
       take: 6
@@ -477,8 +477,8 @@ export class ApplicationEntitlementsService {
     const restaurantTypes = appCode === 'QR_ORDERING' ? ['POS_ADMIN' as DeviceType] : await this.deviceTypesForEntitlement(tx, restaurantId, appCode);
     const branchTypes: DeviceType[] = appCode === 'KIOSK_ADMIN' && !(await this.isAppEnabled(tx, restaurantId, 'POS_ADMIN', branchId)) ? ['POS_ADMIN','KIOSK_ADMIN'] : restaurantTypes;
     const [current, branchCurrent] = await Promise.all([
-      tx.device.count({where:{restaurantId,type:{in:restaurantTypes},status:{not:'REVOKED'}}}),
-      branchId ? tx.device.count({where:{restaurantId,branchId,type:{in:branchTypes},status:{not:'REVOKED'}}}) : Promise.resolve(0)
+      tx.device.count({where:{restaurantId,type:{in:restaurantTypes},adminSessionRequired:false,status:{not:'REVOKED'}}}),
+      branchId ? tx.device.count({where:{restaurantId,branchId,type:{in:branchTypes},adminSessionRequired:false,status:{not:'REVOKED'}}}) : Promise.resolve(0)
     ]);
     const subs = await tx.subscription.findMany({
       where: { restaurantId, status: { in: ['TRIAL', 'ACTIVE'] }, expiresAt:{gt:new Date()} },

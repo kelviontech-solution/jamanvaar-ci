@@ -113,8 +113,8 @@ export class RealtimeClient {
       try {
         this.controller = new AbortController();
         resetWatchdog();
-        const doFetch = this.opts.fetchImpl ?? fetch;
         const streamPath = '/api/v1/realtime/stream';
+        const doFetch = this.opts.fetchImpl ?? ((_url: RequestInfo | URL, init?: RequestInit) => EndpointResolver.fetch(streamPath, init));
         EndpointResolver.ensureConfigured(this.opts.apiBase);
         const res = await doFetch(`${this.opts.fetchImpl ? this.opts.apiBase : EndpointResolver.baseFor(streamPath)}${streamPath}`, {
           // POS audit Phase 1 #3: this bypasses DeviceGate.gatedFetch (a long-lived stream, not

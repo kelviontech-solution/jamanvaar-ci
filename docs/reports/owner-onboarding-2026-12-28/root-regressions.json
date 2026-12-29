@@ -1,0 +1,62 @@
+{
+  "status": "FAIL",
+  "passed": 2922,
+  "failed": 12,
+  "total": 2934,
+  "files": [
+    {
+      "file": "tests\\browser_branch_boot.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "an empty selected branch never imports legacy tables or creates demo tables",
+        "switching branch caches preserves existing tables and isolates pending edits"
+      ]
+    },
+    {
+      "file": "tests\\pos_admin_entitlements.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "returns the enabledApps list from the response body",
+        "a refresh call rejected for a platform reason (429 rate limit, 5xx, network blip) — not because the session is dead — is reported as a transient problem, not a logout"
+      ]
+    },
+    {
+      "file": "tests\\pos_admin_kiosk_fleet_client.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "filters the device fleet down to KIOSK-type devices"
+      ]
+    },
+    {
+      "file": "tests\\pos_admin_payment_connection_client.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "omits empty-string optional fields from the submitted body",
+        "returns the parsed status from GET"
+      ]
+    },
+    {
+      "file": "tests\\production_sync_regressions.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "rejects stalled SQLite initialization and terminates its worker",
+        "keeps fallback data, cursors and disconnect flags separate for apps on the same origin"
+      ]
+    },
+    {
+      "file": "tests\\restaurant_id_visibility.test.ts",
+      "status": "failed",
+      "failedChecks": [
+        "the Restaurant Admin (pos-admin) login screen says where to find the Restaurant ID"
+      ]
+    },
+    {
+      "file": "tests\\terminal_owner_access.test.tsx",
+      "status": "failed",
+      "failedChecks": [
+        "a terminal in constant use is never asked for the PIN on a clock: no 24-hour limit on POS, KDS and Captain",
+        "step 1: owner sign-in reports the verified restaurant"
+      ]
+    }
+  ]
+}

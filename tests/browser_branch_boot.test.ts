@@ -4,11 +4,34 @@ import { bootDurableStorage } from '../packages/database/src/durable/browser_boo
 import { db, JamanvaarDatabase } from '../packages/database/src/db';
 import { KeyValueStore } from '../packages/database/src/key_value_store';
 
+// This suite tests branch boot/import rules above the encrypted worker boundary.
+// Real cipher/OPFS migration is covered by transaction_storage_encryption and browser pilots.
+const workerStores = vi.hoisted(() => new Map<string, Record<string, string>>());
+vi.mock('../packages/database/src/durable/cluster_backend', () => ({
+  ClusterBackend: class {
+    isLeader = true;
+    constructor(private options: { name: string }) {}
+    attach() {}
+    async load() { return { ...(workerStores.get(this.options.name) || {}) }; }
+    async write(ops: Array<{ op: string; key: string; value?: string }>) {
+      const data = workerStores.get(this.options.name) || {};
+      for (const op of ops) if (op.op === 'set') data[op.key] = op.value!; else delete data[op.key];
+      workerStores.set(this.options.name, data);
+    }
+    close() {}
+  }
+}));
+
 beforeEach(() => {
   localStorage.clear();
-  vi.stubGlobal('Worker', undefined);
+  workerStores.clear();
+  vi.stubGlobal('Worker', class {});
+  Object.defineProperty(navigator, 'storage', { configurable: true, value: { getDirectory: async () => ({}) } });
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {} });
 });
-afterEach(() => {
+afterEach(async () => {
+  await (window as any).__jamanvaarStorage?.flush();
+  (window as any).__jamanvaarStorage?.close();
   vi.unstubAllGlobals();
   KeyValueStore.setBrowserNamespace('');
   (db as any).store = null;
@@ -28,6 +51,7 @@ it('switching branch caches preserves existing tables and isolates pending edits
   await bootDurableStorage({ appId: 'pos-admin-restaurant-branch-a', migrateLegacy: false });
   expect(db.tables.map(t => t.id)).toEqual(['table-a']);
   KeyValueStore.set('branch-unsent-edit', 'queue-a');
+  await (window as any).__jamanvaarStorage.flush();
   await bootDurableStorage({ appId: 'pos-admin-restaurant-branch-b', migrateLegacy: false });
   expect(db.tables).toEqual([]);
   expect(KeyValueStore.get('branch-unsent-edit')).toBeNull();

@@ -114,6 +114,9 @@ enum RestaurantStatus {
 }
 
 model Restaurant {
+  /// Restaurant-wide management activation; personal browsers do not spend new keys.
+  adminActivatedAt DateTime?
+  adminActivationKeyId String?
   operatingProfile Json?
   brandingProfile Json?
   /// Operational date rollover; cash settlement always requires reconciliation.
@@ -248,6 +251,10 @@ enum TenantUserStatus {
 }
 
 model User {
+  /// Only newly issued phone-password kits require this one account-wide setup.
+  mustChangePassword Boolean @default(false)
+  firstLoginChallengeHash String?
+  firstLoginChallengeExpiresAt DateTime?
   id                       String           @id @default(uuid())
   restaurantId             String
   restaurant               Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
@@ -301,6 +308,8 @@ model User {
 // distinct. restaurantId is denormalized onto this row (not just reachable via
 // userId) so the same tenant_isolation RLS policy shape used elsewhere applies here.
 model TenantRefreshToken {
+  /// Browser management sessions use a seven-day inactivity window, not terminal caps.
+  adminSession Boolean @default(false)
   id           String    @id @default(uuid())
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -578,8 +587,9 @@ enum ActivationKeyStatus {
 }
 
 model ActivationKey {
+  neverExpires Boolean @default(false)
   id                 String                  @id @default(uuid())
-  code               String                  @unique // opaque public identifier, not a password
+  code               String                  @unique // bearer activation credential; never expose in logs
   restaurantId       String
   restaurant         Restaurant              @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   subscriptionId     String?
@@ -622,6 +632,8 @@ enum DeviceStatus {
 }
 
 model Device {
+  /// Personal management browsers require a live, revocable user session as well.
+  adminSessionRequired Boolean @default(false)
   profileRevision String?
   id              String       @id @default(uuid())
   restaurantId    String

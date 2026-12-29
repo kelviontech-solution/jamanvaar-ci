@@ -1,0 +1,149 @@
+{
+  "status": "PASS",
+  "passed": 32,
+  "failed": 0,
+  "total": 32,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "backups.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "uploads a real backup to the S3-compatible bucket and the content round-trips exactly, gzip-compressed",
+          "status": "passed"
+        },
+        {
+          "name": "Super Admin can list and download the same restaurant backup",
+          "status": "passed"
+        },
+        {
+          "name": "a READ_ONLY platform role can list backups but cannot download one",
+          "status": "passed"
+        },
+        {
+          "name": "a KDS device (not revoked) is refused when it tries to push a backup",
+          "status": "passed"
+        },
+        {
+          "name": "a STAFF tenant login cannot create, list, or download this restaurant's cloud backups",
+          "status": "passed"
+        },
+        {
+          "name": "a device can authenticate and push its own automatic backup, and its lastBackupAt updates",
+          "status": "passed"
+        },
+        {
+          "name": "a revoked device can no longer push a backup",
+          "status": "passed"
+        },
+        {
+          "name": "a device heartbeat updates lastSyncAt, syncStatus, and lastSeenAt",
+          "status": "passed"
+        },
+        {
+          "name": "one restaurant cannot download another restaurant's backup",
+          "status": "passed"
+        },
+        {
+          "name": "a Super Admin snapshot is a real export of the restaurant, without secrets",
+          "status": "passed"
+        },
+        {
+          "name": "verify downloads the object and recomputes the checksum",
+          "status": "passed"
+        },
+        {
+          "name": "verify reports CORRUPT when the stored object is missing, instead of trusting the database row",
+          "status": "passed"
+        },
+        {
+          "name": "the restore preview reports what is actually inside the backup",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore reports a cloud-administered snapshot as restorable, without creating a restore job or safety snapshot",
+          "status": "passed"
+        },
+        {
+          "name": "testRestore refuses a terminal-origin backup at the plan stage, the same reason preview-restore gives",
+          "status": "passed"
+        },
+        {
+          "name": "a backup uploaded from a terminal cannot be restored by the cloud, and says so instead of claiming success",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "security-hardening.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a public kiosk cannot change prices, staff, customers or cash, and cannot read customers or staff PIN hashes",
+          "status": "passed"
+        },
+        {
+          "name": "the kiosk asks the SERVER whether a PIN is a manager PIN; wrong and non-manager PINs are refused and locked out",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk being hammered with wrong PINs cannot lock out a staff-operated POS terminal elsewhere in the restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a general (ANY) activation code cannot be redeemed as an admin console",
+          "status": "passed"
+        },
+        {
+          "name": "signs a cashier in with the PIN, refuses a wrong PIN, and refuses a role that may not use the counter",
+          "status": "passed"
+        },
+        {
+          "name": "a cashier session alone cannot cancel an order; with a manager approval it can, and the manager is recorded",
+          "status": "passed"
+        },
+        {
+          "name": "a forged or altered session cannot authorize a take-back, which remains pending for a manager",
+          "status": "passed"
+        },
+        {
+          "name": "a valid staff session is renewed without the PIN; a forged one, another terminal, or a deactivated person is refused",
+          "status": "passed"
+        },
+        {
+          "name": "a manager who has since been deactivated no longer counts",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a bad context value and requires a device credential",
+          "status": "passed"
+        },
+        {
+          "name": "five reported local failures lock the terminal out, exactly like five wrong verify-manager-pin calls would",
+          "status": "passed"
+        },
+        {
+          "name": "a device wiped of its local lockout state is still locked out server-side",
+          "status": "passed"
+        },
+        {
+          "name": "records an audit entry for every reported local failure",
+          "status": "passed"
+        },
+        {
+          "name": "records what a high-discount override approved (who/when already existed; now also why/how much) in the same audit entry",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a bogus auditContext.kind before ever checking the PIN",
+          "status": "passed"
+        },
+        {
+          "name": "a kiosk's reported local failures still cannot lock out a staff-operated terminal elsewhere (same carve-out as verify-manager-pin)",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

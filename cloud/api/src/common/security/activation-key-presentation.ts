@@ -8,7 +8,7 @@
  * both present it the same way: the full code only to a caller who could also have
  * generated one themselves (`devices:'write'`), everyone else gets `codeLast4`.
  */
-export function redactActivationKeyCode<T extends { code: string; status: string; expiresAt: Date }>(
+export function redactActivationKeyCode<T extends { code: string; status: string; expiresAt: Date; neverExpires?: boolean }>(
   key: T,
   now: Date,
   canSeeFullCode: boolean
@@ -16,7 +16,7 @@ export function redactActivationKeyCode<T extends { code: string; status: string
   const lifecycle: 'AVAILABLE' | 'REDEEMED' | 'REVOKED' | 'EXPIRED' =
     key.status === 'REDEEMED' ? 'REDEEMED'
     : key.status === 'REVOKED' ? 'REVOKED'
-    : key.status === 'EXPIRED' || key.expiresAt <= now ? 'EXPIRED'
+    : key.status === 'EXPIRED' || (!key.neverExpires && key.expiresAt <= now) ? 'EXPIRED'
     : 'AVAILABLE';
   return {
     ...key,

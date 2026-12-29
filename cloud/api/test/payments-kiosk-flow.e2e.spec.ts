@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, admitPaidKioskOrder, removeDefaultGst } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, activateManagementFixture, refundManagerSession, admitPaidKioskOrder, removeDefaultGst } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 
@@ -19,17 +19,19 @@ describe('Kiosk QR payment flow: QR, fulfilment, attention, refunds, statement, 
   let kioskAdminToken: string;
   let posAdminToken: string;
   let posToken: string;
+  const ownerProofs = new Map<string,string>();
   let gateway: { createUpiQr: ReturnType<typeof vi.fn>; createRefund: ReturnType<typeof vi.fn>; listQrPayments: ReturnType<typeof vi.fn> };
 
   const authed = (method: 'get' | 'post' | 'patch', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(ownerProofs.has(token) ? {'x-owner-authorization': ownerProofs.get(token)!} : {});
 
   const thali = { externalItemId: 'thali-1', name: 'Thali', basePrice: 10000, taxRate: 0, modifierGroups: [] };
   const lines = [{ externalItemId: 'thali-1', quantity: 1, selectedOptionIds: [] }];
 
   const deviceFor = async (rid: string, type: string) => {
     const keyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId: rid, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: type });
+    const redeem = ['POS_ADMIN','KIOSK_ADMIN'].includes(type) ? await activateManagementFixture(app, prisma, rid, keyRes.body.code, 'POS_ADMIN') : await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: type });
+    if (redeem.body.accessToken) ownerProofs.set(redeem.body.deviceToken, redeem.body.accessToken);
     return redeem.body.deviceToken as string;
   };
 

@@ -23,10 +23,11 @@ describe('Device-bound kiosk signatures on payment routes', () => {
   let restaurantId: string;
   let planId: string;
   const ids: string[] = [];
+  const ownerProofs = new Map<string,string>();
 
   const authed = (method: 'get' | 'post' | 'patch', url: string, token?: string) => {
     const req = request(app.getHttpServer())[method](url);
-    return token ? req.set('Authorization', `Bearer ${token}`) : req;
+    return token ? req.set('Authorization', `Bearer ${token}`).set(ownerProofs.has(token) ? {'x-owner-authorization': ownerProofs.get(token)!} : {}) : req;
   };
 
   const keyPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -118,6 +119,7 @@ describe('Device-bound kiosk signatures on payment routes', () => {
       deviceType: 'POS_ADMIN',
       ...(withKey ? { publicKeyJwk: posAdminPublicKeyJwk } : {})
     });
+    ownerProofs.set(activateRes.body.deviceToken, activateRes.body.accessToken);
     return activateRes.body.deviceToken as string;
   };
 

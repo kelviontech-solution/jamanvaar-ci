@@ -5,10 +5,15 @@ async function main() {
     const p = await q.open(app);
     await q.snap(p, app + '-before-activation');
     await q.test(p, 'Actual browser device activation with branch-bound key', async () => {
-      if (app === 'kiosk') await p.getByPlaceholder('JM9876543210', { exact: true }).fill(q.state.restaurantA.restaurantCode);
+      const form = p.getByTestId('terminal-owner-signin');
+      await form.waitFor();
+      await form.getByLabel(/Email or Jaman ID|Restaurant ID/).fill(q.state.restaurantA.restaurantCode);
+      await form.getByLabel('Owner or manager password').fill(q.state.ownerPassword);
+      await form.getByRole('button', { name: 'Continue' }).click();
+      await p.getByTestId('terminal-connecting-to').waitFor();
       await p.getByPlaceholder('JMV-XXXX-XXXX-XXXX').fill(q.state.keysA[type].code);
       const response = p.waitForResponse(r => r.url().endsWith('/activation/redeem') && r.request().method() === 'POST');
-      await p.locator('button[type=submit]').click();
+      await p.getByRole('button', { name: /Activate/ }).click();
       const res = await response;
       q.expect(res.status()).toBe(201);
       q.state[`${app}Activation`] = await res.json(); q.saveState();

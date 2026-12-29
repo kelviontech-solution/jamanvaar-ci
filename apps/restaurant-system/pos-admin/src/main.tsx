@@ -1,7 +1,8 @@
+import { FirstLoginPasswordGate } from '@jamanvaar/ui';
 import {PickupDisplay} from './components/operations/PickupDisplay';
 import {initializeDisplayPreferences} from '@jamanvaar/ui';
 import { verifyInstalledUpdate } from '@jamanvaar/ui';
-import { bootDurableStorage } from '@jamanvaar/database';
+import { bootDurableStorage, renderDurableStorageFailure } from '@jamanvaar/database';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -37,12 +38,13 @@ if(new URLSearchParams(location.search).has('pickup')){
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />
+      <FirstLoginPasswordGate />
       <PlatformNoticeBanner />
       <CommandActivityToast />
       <DeviceGateOverlay appName="Admin device" />
     </React.StrictMode>
   );
-});
+}).catch(renderDurableStorageFailure);
 
 // An installable app that opens with no signal: the shell is cached by ./sw.js (production builds only, so development
 // never serves a stale copy). The restaurant's own data lives in the app's own database, and the API is never cached.

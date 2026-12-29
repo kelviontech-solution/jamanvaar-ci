@@ -633,19 +633,19 @@ describe('Tenant authentication + authorization', () => {
       });
       await authed('post', '/api/v1/subscriptions', platformToken).send({
         restaurantId: famRestaurantId, planId: planRes.body.id, status: 'ACTIVE',
-        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), applications
+        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), applications: applications.length ? applications : ['KIOSK_ADMIN']
       });
       const loginRes = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login-owner').send({
         restaurantId: famRestaurantId, password, deviceType: 'POS_ADMIN'
       });
       expect(loginRes.body.requiresActivation).toBe(true);
-      // A Super Admin issuing a key for a Kiosk-only restaurant would never pick allowedDeviceType
-      // POS_ADMIN (that app isn't enabled, so activation-keys' own generate() would refuse it) —
-      // 'ANY' is the real-world choice here, same as activation-device's own isCompatible check
-      // already special-cases "any valid key for this restaurant" for a POS_ADMIN console request.
+      // The merged management console has its own key, including on Kiosk-only plans.
+      // Terminal/ANY keys must not grant account-wide Admin activation.
       const keyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({
-        restaurantId: famRestaurantId, allowedDeviceType: 'ANY', expiresAt: new Date(Date.now() + 86400000).toISOString()
+        restaurantId: famRestaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString()
       });
+      expect(keyRes.status).toBe(201);
+      if (!applications.length) await prisma.runAsPlatform(tx => tx.applicationEntitlement.updateMany({ where: { subscription: { restaurantId: famRestaurantId } }, data: { enabled: false } }));
       return { famRestaurantId, planId: planRes.body.id as string, activationSessionToken: loginRes.body.activationSessionToken as string, activationKey: keyRes.body.code as string };
     };
 

@@ -131,7 +131,7 @@ export const PosAdminLoginScreen: React.FC<{
             <form onSubmit={handleAdminLogin} className="space-y-3.5 pt-2">
               <div>
                 <label htmlFor="admin-restaurant-id" className="text-xs font-bold text-slate-700 block mb-1.5 text-left">
-                  Restaurant ID *
+                  Email or Jaman ID *
                 </label>
                 <input
                   id="admin-restaurant-id"
@@ -142,11 +142,11 @@ export const PosAdminLoginScreen: React.FC<{
                     setAuthRestaurantCode(e.target.value);
                     setAuthError('');
                   }}
-                  placeholder="e.g. JM9876543210"
+                  placeholder="owner@example.com or JM9876543210"
                   className="w-full bg-jaman-cream border border-jaman-border focus:border-brand focus:bg-white rounded-2xl px-4 py-3 text-sm font-mono text-jaman-navy font-semibold focus:outline-hidden transition-colors"
                 />
                 <p className="text-[11px] text-slate-500 mt-1.5">
-                  Find your Restaurant ID in your Welcome Kit or activation email. If you cannot find it, ask your JAMANVAAR setup contact. Never share your password or activation key.
+                  Use your registered email or the Jaman ID in your issue kit. For first-time setup, the temporary password is your registered 10-digit phone number. After setup, use your chosen password.
                 </p>
               </div>
 
@@ -206,7 +206,7 @@ export const PosAdminLoginScreen: React.FC<{
                 </button>
               </div>
 
-              <details className="text-sm text-slate-600"><summary className="cursor-pointer">Connecting a new device? Add your admin key</summary><label className="block mt-3">Admin activation key (first connection only)<input aria-label="Admin activation key (optional)" type="text" value={activationKeyInput} onChange={e => setActivationKeyInput(e.target.value.toUpperCase())} placeholder="JMV-XXXX-XXXX-XXXX" className="block w-full mt-1 rounded-xl border border-jaman-border p-3 font-mono" /></label><p className="text-xs mt-2">Use your Restaurant Admin or Kiosk Admin key. Customer kiosks still use their own kiosk activation screen.</p></details>
+              <details className="text-sm text-slate-600"><summary className="cursor-pointer">First Restaurant Admin setup? Add your admin key</summary><label className="block mt-3">Admin activation key (once per restaurant)<input aria-label="Admin activation key (optional)" type="text" value={activationKeyInput} onChange={e => setActivationKeyInput(e.target.value.toUpperCase())} placeholder="JMV-XXXX-XXXX-XXXX" className="block w-full mt-1 rounded-xl border border-jaman-border p-3 font-mono" /></label><p className="text-xs mt-2">Use your Restaurant Admin or Kiosk Admin key for the initial setup. Later sign-ins on any phone or laptop need only your email or Jaman ID and password.</p></details>
 
               <button
                 type="submit"
@@ -243,7 +243,7 @@ export const PosAdminLoginScreen: React.FC<{
                 Connect this admin device
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                Enter your admin activation key once on this device. Your plan determines which apps open after sign-in.
+                Enter your Restaurant Admin activation key once for this restaurant. After setup, other phones and laptops use your email or Jaman ID and password without another key. Your plan determines which apps open.
               </p>
             </div>
 

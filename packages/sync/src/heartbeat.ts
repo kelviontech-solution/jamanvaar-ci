@@ -48,7 +48,7 @@ type HeartbeatOpts = { apiBase: string; deviceToken: string };
 /** Sends an operational request to the Branch Core if there is one and it is reachable, otherwise to the cloud. */
 function routed(opts: HeartbeatOpts, path: string, init?: RequestInit): Promise<Response> {
   EndpointResolver.ensureConfigured(opts.apiBase);
-  return EndpointResolver.fetch(path, init, (url, i) => DeviceGate.gatedFetch(url, i));
+  return EndpointResolver.fetch(path, init);
 }
 
 /** Fetches this device's queued commands, runs the ones the app supports, and acknowledges each. */

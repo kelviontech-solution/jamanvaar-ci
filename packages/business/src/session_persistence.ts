@@ -54,6 +54,7 @@ export interface PersistedSession {
 
 const SESSION_VERSION = 1;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const ADMIN_SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Staff terminals (POS, KDS, Captain) ask for the staff PIN again after this long with nobody using the screen --
@@ -84,7 +85,7 @@ export const SessionPersistence = {
       ...data,
       appType: app,
       sessionToken: generateToken(),
-      expiresAt: Date.now() + SESSION_TTL_MS,
+      expiresAt: Date.now() + (app === 'admin' ? ADMIN_SESSION_IDLE_MS : SESSION_TTL_MS),
       lastActiveAt: Date.now()
     };
     try {
@@ -105,7 +106,11 @@ export const SessionPersistence = {
       if (session.appType !== app) return null;
       // Guard: must not be expired. Staff terminals have no fixed end: only the 2-hour idle rule below asks for the PIN
       // again, so a counter in constant use is not interrupted once a day (the owner's choice, 2026-12-25).
-      if (!IDLE_LOCKED_APPS.has(app) && Date.now() > session.expiresAt) {
+      if (app === 'admin' && idleFor(session, Date.now()) >= ADMIN_SESSION_IDLE_MS) {
+        SessionPersistence.clear(app);
+        return null;
+      }
+      if (app !== 'admin' && !IDLE_LOCKED_APPS.has(app) && Date.now() > session.expiresAt) {
         SessionPersistence.clear(app);
         return null;
       }
@@ -126,7 +131,9 @@ export const SessionPersistence = {
       const raw = localStorage.getItem(storageKey(app));
       if (!raw) return;
       const session = JSON.parse(raw) as PersistedSession;
+      if (app === 'admin' && idleFor(session, Date.now()) >= ADMIN_SESSION_IDLE_MS) { SessionPersistence.clear(app); return; }
       session.lastActiveAt = Date.now();
+      if (app === 'admin') session.expiresAt = Date.now() + ADMIN_SESSION_IDLE_MS;
       localStorage.setItem(storageKey(app), JSON.stringify(session));
     } catch {
       // silently ignore

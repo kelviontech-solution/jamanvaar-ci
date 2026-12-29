@@ -35,15 +35,15 @@ export class WorkerBackend implements StorageBackend {
     };
   }
 
-  private call(msg: Record<string, unknown>): Promise<any> {
+  private call(msg: Record<string, unknown>, timeoutMs = this.timeoutMs): Promise<any> {
     if (this.closed) return Promise.reject(new Error('SQLite worker is closed'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
-        reject(new Error(`SQLite worker did not finish ${msg.type} within ${this.timeoutMs}ms`));
+        reject(new Error(`SQLite worker did not finish ${msg.type} within ${timeoutMs}ms`));
         this.close();
-      }, this.timeoutMs);
+      }, timeoutMs);
       this.waiting.set(id, { resolve, reject, timer });
       try { this.worker.postMessage({ id, ...msg }); }
       catch (error) { clearTimeout(timer); this.waiting.delete(id); reject(error); }
@@ -51,7 +51,7 @@ export class WorkerBackend implements StorageBackend {
   }
 
   async load(): Promise<Record<string, string>> {
-    return (await this.call({ type: 'open', name: this.name })).data;
+    return (await this.call({ type: 'open', name: this.name }, 120000)).data;
   }
 
   async write(ops: StoreOp[]): Promise<void> {

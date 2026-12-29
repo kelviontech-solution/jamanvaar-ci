@@ -18,6 +18,7 @@ const DB_NAME = 'jamanvaar';
 export async function bootDurableStorage(opts: { appId?: string; restaurantId?: string | null; migrateLegacy?: boolean } = {}): Promise<DurableBootResult> {
   const app = opts.appId?.toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const name = app ? `${DB_NAME}-${app}` : DB_NAME;
+  if(app){const root=document.getElementById('root');if(root&&!root.childNodes.length){const text=document.createElement('p');text.textContent='Opening saved work. Keep this window open while your local data is prepared.';text.style.cssText='margin:15vh auto;max-width:560px;padding:24px;font:16px/1.6 system-ui';text.setAttribute('role','status');root.append(text);}}
   let cluster: ClusterBackend | null = null;
   // App-specific browser storage also isolates the fallback on browsers without OPFS.
   const prefix = app ? `jamanvaar_app_${app}:` : '';
@@ -34,7 +35,10 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
     // tables. Persist both markers before loadFromStorage can seed them.
     for (const prefix of JamanvaarDatabase.knownPrefixes()) {
       if (!target.getItem(`${prefix}tables`)) {
-        target.setItem(`${prefix}tables`, '[]');
+        // Preserve this branch's own saved floor plan before initializing an empty
+        // encrypted scope. migrateLegacy=false excludes other/unscoped branches,
+        // not data already saved under this exact branch namespace.
+        target.setItem(`${prefix}tables`, fallback.getItem(`${prefix}tables`) ?? '[]');
         target.setItem(`${prefix}floor_plan_started_empty`, 'true');
       }
     }
@@ -60,9 +64,9 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
   };
   try {
     const nav = navigator as Navigator & { locks?: Locks };
-    if (typeof Worker === 'undefined') { attachFallback(); return { mode: 'legacy', reason: 'WORKERS_UNSUPPORTED' }; }
-    if (!nav.storage?.getDirectory) { attachFallback(); return { mode: 'legacy', reason: 'OPFS_UNSUPPORTED' }; }
-    if (!nav.locks) { attachFallback(); return { mode: 'legacy', reason: 'WEB_LOCKS_UNSUPPORTED' }; }
+    if (typeof Worker === 'undefined') { if(app)throw new Error('Encrypted storage requires workers');attachFallback();return {mode:'legacy',reason:'WORKERS_UNSUPPORTED'}; }
+    if (!nav.storage?.getDirectory) { if(app)throw new Error('Encrypted storage requires private filesystem support');attachFallback();return {mode:'legacy',reason:'OPFS_UNSUPPORTED'}; }
+    if (!nav.locks) { if(app)throw new Error('Encrypted storage requires safe database locking');attachFallback();return {mode:'legacy',reason:'WEB_LOCKS_UNSUPPORTED'}; }
 
     // Ask the browser not to evict the database under storage pressure.
     void nav.storage.persist?.().catch(() => undefined);
@@ -71,7 +75,10 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
       name,
       windowId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       locks: nav.locks,
-      makeChannel: () => new BroadcastChannel(`jamanvaar-db-${name}`) as never,
+      snapshotTimeoutMs: 30000,
+      // An older leader cannot silently supply an unencrypted store to this
+      // release. The shared Web Lock still prevents concurrent file owners.
+      makeChannel: () => new BroadcastChannel(`jamanvaar-db-${name}-encrypted-v1`) as never,
       makeLeaderBackend: () =>
         new WorkerBackend(new Worker(new URL('./sqlite_worker.ts', import.meta.url), { type: 'module' }) as never, name)
     });
@@ -84,7 +91,7 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
       // Keep the original database untouched so unsent records remain recoverable.
       const legacyCluster = new ClusterBackend({
         name: DB_NAME, windowId: `migration-${app}-${Date.now()}`, locks: nav.locks,
-        makeChannel: () => new BroadcastChannel(`jamanvaar-db-${DB_NAME}`) as never,
+        makeChannel: () => new BroadcastChannel(`jamanvaar-db-${DB_NAME}-encrypted-v1`) as never,
         makeLeaderBackend: () => new WorkerBackend(new Worker(new URL('./sqlite_worker.ts', import.meta.url), { type: 'module' }) as never, DB_NAME)
       });
       let legacy: DurableStorage | null = null;
@@ -96,7 +103,7 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
             storage.setItem(key, legacy.getItem(key)!); migrated++;
           }
         }
-      } catch (error) { console.warn('Legacy SQLite import unavailable; original data retained', error); }
+      } catch (error) { throw new Error('Legacy SQLite import could not be verified. Close older windows and retain existing storage.', {cause:error}); }
       finally { legacy?.close(); legacyCluster.close(); }
       storage.setItem('__app_scope_migrated', '1');
       await storage.flush();
@@ -117,8 +124,21 @@ export async function bootDurableStorage(opts: { appId?: string; restaurantId?: 
     return { mode: 'sqlite', role: cluster.isLeader ? 'leader' : 'follower', migrated };
   } catch (err) {
     cluster?.close();
+    // A key or migration failure must not turn into an empty plaintext store.
+    if(app) throw err;
     try { attachFallback(); } catch { /* unavailable browser storage: repositories remain in memory */ }
     console.error('SQLite storage unavailable, continuing on localStorage:', err);
     return { mode: 'legacy', reason: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export function renderDurableStorageFailure(): void {
+  const root=document.getElementById('root');
+  if(!root)return;
+  const panel=document.createElement('section');
+  panel.style.cssText='max-width:640px;margin:10vh auto;padding:32px;font:16px/1.6 system-ui;color:#102b42';
+  const title=document.createElement('h1');title.textContent='Local data needs recovery';
+  const message=document.createElement('p');message.textContent='Your existing data has been preserved. Close other application windows and try again. Keep this browser profile, its IndexedDB keys and SQLite data together. Do not clear site storage or install an older version. If this continues, contact your administrator to recover the matching key or protected backup.';
+  const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=()=>location.reload();
+  panel.append(title,message,retry);root.replaceChildren(panel);
 }

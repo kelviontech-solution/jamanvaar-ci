@@ -75,22 +75,25 @@ describe('production synchronization recovery', () => {
   });
 
   it('rejects stalled SQLite initialization and terminates its worker', async () => {
+    vi.useFakeTimers();
     const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: null, onerror: null };
-    await expect(new WorkerBackend(worker, 'regression', 15).load()).rejects.toThrow('did not finish');
-    expect(worker.terminate).toHaveBeenCalledOnce();
+    try {
+      const rejected = expect(new WorkerBackend(worker, 'regression', 15).load()).rejects.toThrow('did not finish');
+      await vi.advanceTimersByTimeAsync(120_000);
+      await rejected;
+      expect(worker.terminate).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
-  it('keeps fallback data, cursors and disconnect flags separate for apps on the same origin', async () => {
+  it('refuses plaintext fallback while preserving each app\'s existing data and cursors', async () => {
+    vi.stubGlobal('document', { getElementById: () => null });
     vi.stubGlobal('navigator', {}); vi.stubGlobal('Worker', undefined);
-    await bootDurableStorage({ appId: 'pos' });
-    KeyValueStore.set('jamanvaar_order_sync_cursor', 'seq:9');
-    DeviceGate.disconnectTerminal();
-    expect(store.get('jamanvaar_app_pos:jamanvaar_gate_disconnected')).toBe('1');
-    await bootDurableStorage({ appId: 'kds' });
-    expect(KeyValueStore.get('jamanvaar_order_sync_cursor')).toBeNull();
-    expect(store.get('jamanvaar_app_kds:jamanvaar_gate_disconnected')).toBeUndefined();
-    KeyValueStore.set('jamanvaar_order_sync_cursor', 'seq:2');
-    await bootDurableStorage({ appId: 'pos' });
-    expect(KeyValueStore.get('jamanvaar_order_sync_cursor')).toBe('seq:9');
+    store.set('jamanvaar_app_pos:jamanvaar_order_sync_cursor','seq:9');
+    store.set('jamanvaar_app_pos:jamanvaar_gate_disconnected','1');
+    store.set('jamanvaar_app_kds:jamanvaar_order_sync_cursor','seq:2');
+    const original = [...store.entries()];
+    await expect(bootDurableStorage({ appId: 'pos' })).rejects.toThrow('Encrypted storage requires workers');
+    await expect(bootDurableStorage({ appId: 'kds' })).rejects.toThrow('Encrypted storage requires workers');
+    expect([...store.entries()]).toEqual(original);
   });
 
   it('delivers persisted remote updates to every subscriber', async () => {

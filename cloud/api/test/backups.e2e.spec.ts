@@ -142,7 +142,7 @@ describe('Real off-device backups (S3-compatible storage)', () => {
     rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it('uploads a real backup to the S3-compatible bucket and the content round-trips exactly, gzip-compressed', async () => {
+  it('uploads an encrypted backup to S3-compatible storage and round-trips through authenticated download and SDK', async () => {
     const samplePayload = {
       restaurant: { name: 'Test Restaurant' },
       orders: [{ id: 'ord-1', total: 499 }, { id: 'ord-2', total: 850 }],
@@ -165,18 +165,13 @@ describe('Real off-device backups (S3-compatible storage)', () => {
 
     const urlRes = await authed('get', `/api/v1/tenant/me/backups/${createRes.body.id}/download`, tenantToken);
     expect(urlRes.status).toBe(200);
-    expect(urlRes.body.url).toContain(`localhost:${S3_PORT}`);
+    expect(urlRes.body.url).toContain('/file');
 
-    // Fetch the actual object from the bucket via the signed URL and prove
-    // the content is byte-for-byte the original JSON — this is the real proof
-    // the upload path works, not just that a DB row exists. Node's fetch (like
-    // a browser) auto-decompresses the `Content-Encoding: gzip` response, so
-    // this exercises the same path a real client hitting the download URL
-    // would; BackupStorageService.downloadAndDecompress (used for server-side
-    // reads via the SDK, which does NOT auto-decompress) is covered separately.
-    const objectRes = await fetch(urlRes.body.url);
+    // Encrypted objects use an authenticated download route, which decrypts
+    // and decompresses the stored object before returning the original JSON.
+    const objectRes = await authed('get', urlRes.body.url, tenantToken);
     expect(objectRes.status).toBe(200);
-    const decompressed = JSON.parse(await objectRes.text());
+    const decompressed = JSON.parse(objectRes.text);
     expect(decompressed).toEqual(samplePayload);
 
     // Separately prove the SDK-based read path (used for server-side restore
@@ -197,7 +192,7 @@ describe('Real off-device backups (S3-compatible storage)', () => {
     const backupId = listRes.body[0].id;
     const urlRes = await authed('get', `/api/v1/restaurants/${restaurantId}/backups/${backupId}/download`, platformToken);
     expect(urlRes.status).toBe(200);
-    expect(urlRes.body.url).toContain(`localhost:${S3_PORT}`);
+    expect(urlRes.body.url).toContain('/file');
   });
 
   /** security-audit HIGH-03: listing metadata stays open to read-only roles; the actual download does not. */

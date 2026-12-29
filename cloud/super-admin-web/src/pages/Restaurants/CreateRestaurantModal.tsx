@@ -2,22 +2,13 @@ import '../../components/shared.css';
 import { RESTAURANT_ADMIN_URL } from '../../lib/appUrls';
 // Deep import on purpose: the '@jamanvaar/utils' barrel drags in the local device database (see tests/super_admin_css_classes.test.ts).
 import { CopyButton } from '../../components/CopyButton';
-import { generateSecurePassword } from '../../../../../packages/utils/src/uuid';
+import { normalizeIndianPhone } from '../../../../../packages/utils/src/india_compliance';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { CreateRestaurantInput, RestaurantDetail, ActivationKey, Plan } from '../../api/types';
 import { Button, ModalShell } from '../../components/ui';
-import { Eye, EyeOff, RefreshCw, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import './restaurants.css';
-
-// B2-003: was built from Math.random() for every character, including the final shuffle
-// (`.sort(() => Math.random() - 0.5)`, itself a known-biased shuffle even set aside the RNG
-// choice) — for a password that becomes a real owner's platform login. Now cryptographically
-// random throughout, via the same shared helper every other generated-password/PIN/code in
-// the product should use.
-function generateRandomPassword(): string {
-  return generateSecurePassword(12);
-}
 
 export function CreateRestaurantModal({
   onClose,
@@ -33,10 +24,8 @@ export function CreateRestaurantModal({
     state: 'Gujarat',
     ownerName: '',
     ownerEmail: '',
-    ownerPhone: '',
-    ownerPassword: generateRandomPassword()
+    ownerPhone: ''
   });
-  const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -61,7 +50,7 @@ export function CreateRestaurantModal({
     try {
       const res = await api.post<{ restaurant: RestaurantDetail }>(
         '/api/v1/restaurants',
-        form
+        { ...form, ownerPhone: form.ownerPhone || form.mobile, ownerPassword: undefined, usePhoneAsInitialPassword: true }
       );
 
       // Restaurant creation alone leaves the tenant with no subscription and
@@ -96,7 +85,7 @@ export function CreateRestaurantModal({
       try {
         const keyRes = await api.post<ActivationKey>('/api/v1/activation-keys', {
           restaurantId: res.restaurant.id,
-          allowedDeviceType: 'ANY',
+          allowedDeviceType: 'POS_ADMIN',
           expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
         });
         keyResult = keyRes.code ?? undefined;
@@ -107,7 +96,7 @@ export function CreateRestaurantModal({
       setCreatedResult({
         restaurant: res.restaurant,
         ownerEmail: form.ownerEmail,
-        ownerPassword: form.ownerPassword,
+        ownerPassword: normalizeIndianPhone(form.ownerPhone || form.mobile || ''),
         activationKey: keyResult
       });
     } catch (err) {
@@ -261,39 +250,10 @@ export function CreateRestaurantModal({
               </div>
             </div>
 
-            <div className="field" style={{ marginTop: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <label style={{ margin: 0 }}>Initial Password *</label>
-                <button
-                  type="button"
-                  style={{ background: 'none', border: 'none', color: 'var(--jv-accent-text)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                  onClick={() => update('ownerPassword', generateRandomPassword())}
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Generate New</span>
-                </button>
-              </div>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  className="mono"
-                  value={form.ownerPassword || ''}
-                  onChange={(e) => update('ownerPassword', e.target.value)}
-                  required
-                  style={{ paddingRight: 40 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--jv-text-muted)', cursor: 'pointer' }}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+            <div className="field" style={{ marginTop: 10 }}><label>Temporary password</label><p>The registered 10-digit phone number: <strong>{normalizeIndianPhone(form.ownerPhone || form.mobile || '')}</strong>. The owner must change it after the first activation key is verified, once for all apps.</p></div>
 
             <p className="form-note" style={{ marginTop: 8 }}>
-              Account will be created immediately ACTIVE with these credentials. A POS Admin hardware activation key will also be provisioned automatically.
+              Email and Jaman ID both work. An Admin key is provisioned for one-time restaurant activation; it never expires. Other browsers use the changed password.
             </p>
 
             {submitError && <div className="form-error">{submitError}</div>}

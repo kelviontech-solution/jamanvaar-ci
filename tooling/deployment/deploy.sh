@@ -10,6 +10,7 @@
 # It takes a database backup first, builds everything before swapping anything, and puts the old programs back if
 # a new one does not answer. It never recreates kiosk_proxy or kiosk_db: the proxy also serves other websites.
 set -uo pipefail
+umask 077
 
 # Carry on if the connection drops: run in the background and just follow the log.
 if [ -z "${DEPLOY_DETACHED:-}" ]; then
@@ -25,7 +26,11 @@ REPO=${KIOSK_DIR:-$HOME/kiosk}
 STATE=$HOME/deploys
 CONF=nginx/oracle-testing-proxy.conf
 APPS="pos pos-admin captain kds kiosk-user qr-guest frontend"
-C="docker compose --profile oracle"
+C=(docker compose --env-file "$REPO/.env")
+if [ -f "$HOME/.config/jamanvaar/offsite.env" ]; then
+  C+=(--env-file "$HOME/.config/jamanvaar/offsite.env")
+fi
+C+=(--profile oracle)
 MODE=${1:-}
 T=$STATE/$(date -u +%Y%m%d-%H%M%S)
 
@@ -37,7 +42,9 @@ exec 8> "$STATE/.lock"
 flock -n 8 || fail "another deploy is running"
 
 restore_image() {
-  docker tag "kiosk-rollback:$1" "$(docker inspect -f '{{.Config.Image}}' "$(cname "$1")")" && $C up -d --no-deps "$1" 2>&1 | tail -1
+  local target
+  target=$("${C[@]}" config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); s=sys.argv[1]; print(d["services"][s].get("image") or d["name"]+"-"+s)' "$1") || return 1
+  docker tag "kiosk-rollback:$1" "$target" && "${C[@]}" up -d --no-deps "$1" 2>&1 | tail -1
 }
 api_healthy() {
   for _ in $(seq 1 45); do
@@ -78,13 +85,11 @@ edited=$(git status --porcelain --untracked-files=no | grep -v " $CONF\$" || tru
 [ -z "$edited" ] || fail "files were edited by hand on the server: $edited"
 
 echo "backing up the database"
-"$HOME/kiosk-backup/db-backup.sh" hourly > /dev/null 2>&1 || fail "the backup did not work. See ~/backups/db/backup.log"
-if [ "$OLD" != "$NEW" ]; then
-  for s in backend $APPS; do
-    docker tag "$(docker inspect -f '{{.Image}}' "$(cname "$s")")" "kiosk-rollback:$s" || fail "could not save a copy of $s"
-  done
-  echo "$OLD" > "$STATE/previous_commit"
-fi
+DB_BACKUP_DIR="$T/recovery" "$HOME/kiosk-backup/db-backup.sh" daily > /dev/null 2>&1 || fail "the full backup did not work. See $T/recovery/backup.log"
+for s in backend $APPS; do
+  docker tag "$(docker inspect -f '{{.Image}}' "$(cname "$s")")" "kiosk-rollback:$s" || fail "could not save a copy of $s"
+done
+echo "$OLD" > "$STATE/previous_commit"
 
 # The proxy file has extra blocks on the server for the other websites. Keep them and add only what changed on GitHub.
 cp "$CONF" "$T/proxy.before"
@@ -102,8 +107,14 @@ for s in backend $APPS; do
   free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
   [ "$free" -ge 6 ] || fail "only ${free} GB of disk free. Nothing was swapped."
   echo "building $s ($(date +%T), ${free} GB free)"
-  $C build "$s" > "$T/$s.log" 2>&1 || { tail -25 "$T/$s.log"; fail "$s did not build. Nothing was swapped, the old version is still running."; }
+  "${C[@]}" build "$s" > "$T/$s.log" 2>&1 || { tail -25 "$T/$s.log"; fail "$s did not build. Nothing was swapped, the old version is still running."; }
 done
+
+# Roles must first be separated through the rehearsed, approved cutover. Never
+# fall back to running migrations with the API's runtime credential.
+MIGRATION_ENV="$HOME/.config/jamanvaar/migration.env"
+[ -f "$MIGRATION_ENV" ] || fail "separate migration credential file is missing; see the security release plan"
+"${C[@]}" --env-file "$MIGRATION_ENV" -f docker-compose.yml -f docker-compose.migrate.yml --profile migration run --rm --no-deps migrate > "$T/migration.log" 2>&1 || fail "the separate migration job failed; inspect its private log. Existing services are still running."
 
 SWAPPED=""
 give_up() {
@@ -114,7 +125,9 @@ give_up() {
 for s in backend $APPS; do
   echo "starting new $s ($(date +%T))"
   SWAPPED="$SWAPPED $s"
-  $C up -d --no-deps "$s" 2>&1 | tail -1
+  if ! "${C[@]}" up -d --no-deps "$s" 2>&1 | tail -1; then
+    give_up "could not start the new $s"
+  fi
   if [ "$s" = backend ]; then
     api_healthy || { docker logs --tail 40 kiosk_backend 2>&1; give_up "the new API did not answer"; }
   else

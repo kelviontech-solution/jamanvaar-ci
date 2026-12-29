@@ -18,7 +18,7 @@ export interface TerminalRestaurant {
 
 export type TerminalOwnerCheck =
   /** A terminal not yet connected: the owner is verified, the restaurant is known, an activation key comes next. */
-  | { kind: 'NEW_TERMINAL'; restaurant: TerminalRestaurant; user: { fullName: string } }
+  | { kind: 'NEW_TERMINAL'; restaurant: TerminalRestaurant; user: { fullName: string }; activationSessionToken?: string }
   /** This terminal is already connected to the signed-in restaurant: the short-lived access token can authorise one action. */
   | { kind: 'THIS_TERMINAL'; restaurant: TerminalRestaurant; user: { fullName: string; role: string }; accessToken: string }
   /** The credentials are right, but this terminal is connected to a different restaurant. */
@@ -49,7 +49,7 @@ export function interpretOwnerLogin(status: number, data: any): TerminalOwnerChe
   if (status >= 400) throw new TerminalOwnerAuthError(data?.message || `Sign-in failed (${status}). Please try again.`, status);
   const role = String(data?.user?.role ?? '');
   if (data?.status === 'ACTIVATION_REQUIRED') {
-    return { kind: 'NEW_TERMINAL', restaurant: restaurantOf(data.restaurant), user: { fullName: String(data?.user?.fullName ?? 'Owner') } };
+    return { kind: 'NEW_TERMINAL', restaurant: restaurantOf(data.restaurant), user: { fullName: String(data?.user?.fullName ?? 'Owner') }, ...(typeof data.activationSessionToken === 'string' ? { activationSessionToken: data.activationSessionToken } : {}) };
   }
   if (data?.status === 'LOGIN_SUCCESS') {
     if (role && !TERMINAL_ROLES.has(role)) throw new TerminalOwnerAuthError('Only an owner or a manager can set up or log out a terminal.', 403);

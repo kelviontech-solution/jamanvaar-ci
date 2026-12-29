@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
-const logDir = path.join(root, '.jamanvaar/browser-audit');
+const logDir = process.env.JAMANVAAR_QA_PRIVATE_DIR || path.join(root, '.jamanvaar/browser-audit');
 const children = [];
 const start = (label, args, cwd, env) => {
   const log = fs.openSync(path.join(logDir, `${label}.log`), 'a');

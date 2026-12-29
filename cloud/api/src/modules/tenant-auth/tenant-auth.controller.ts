@@ -56,24 +56,36 @@ import { CurrentTenantDeviceId } from '../../common/decorators/current-tenant-de
 import { DevicesService } from '../devices/devices.service';
 import { PublicAuthThrottle, TenantRefreshThrottle } from '../../common/throttle';
 import { z } from 'zod';
+import { FirstLoginService } from '../first-login/first-login.service';
+import { strongPassword } from '../../common/validation/password';
 
 const REFRESH_COOKIE = 'jamanvaar_tenant_refresh';
+const ADMIN_REFRESH_COOKIE = 'jamanvaar_admin_refresh';
 
 @Controller('api/v1/tenant-auth')
 export class TenantAuthController {
   constructor(
     private readonly authService: TenantAuthService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly firstLogin: FirstLoginService
   ) {}
 
-  private setRefreshCookie(res: Response, token: string, expiresAt: Date) {
-    res.cookie(REFRESH_COOKIE, token, {
+  private setRefreshCookie(res: Response, token: string, expiresAt: Date, adminSession = false) {
+    res.cookie(adminSession ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE, token, {
       httpOnly: true,
       secure: this.config.get('NODE_ENV') === 'production',
       sameSite: 'lax',
       expires: expiresAt,
       path: '/api/v1/tenant-auth'
     });
+  }
+
+  @Post('complete-first-login')
+  @HttpCode(200)
+  @PublicAuthThrottle()
+  @UsePipes(new ZodValidationPipe(z.object({ setupToken: z.string().min(20).max(4096), newPassword: strongPassword }).strict()))
+  async completeFirstLogin(@Body() body: { setupToken: string; newPassword: string }) {
+    return this.firstLogin.complete(body.setupToken, body.newPassword);
   }
 
   @Post('set-initial-password')
@@ -160,7 +172,7 @@ export class TenantAuthController {
   ) {
     const result = await this.authService.login(body);
     if (result.status === 'LOGIN_SUCCESS') {
-      this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+      this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, body.deviceType === 'POS_ADMIN');
       if (body.returnRefreshToken) {
         return { ...result, refreshToken: result.refreshToken, refreshTokenExpiresAt: result.refreshTokenExpiresAt };
       }
@@ -180,7 +192,7 @@ export class TenantAuthController {
   ) {
     const result = await this.authService.loginOwner(body);
     if (result.status === 'LOGIN_SUCCESS') {
-      this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+      this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, body.deviceType === 'POS_ADMIN');
       if (body.returnRefreshToken) {
         return { ...result, refreshToken: result.refreshToken, refreshTokenExpiresAt: result.refreshTokenExpiresAt };
       }
@@ -199,7 +211,8 @@ export class TenantAuthController {
     @Res({ passthrough: true }) res: Response
   ) {
     const result = await this.authService.activateDevice(body);
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+    if (result.status === 'PASSWORD_CHANGE_REQUIRED') return result;
+    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, body.deviceType === 'POS_ADMIN');
     return result;
   }
 
@@ -213,12 +226,17 @@ export class TenantAuthController {
     @Res({ passthrough: true }) res: Response
   ) {
     const usesBody = req.headers['x-refresh-transport'] === 'body';
-    const refreshToken = usesBody ? body.refreshToken : req.cookies?.[REFRESH_COOKIE] ?? body.refreshToken;
+    const adminSession = req.headers['x-admin-session'] === '1';
+    const migratedAdminCookie = adminSession && !req.cookies?.[ADMIN_REFRESH_COOKIE] && Boolean(req.cookies?.[REFRESH_COOKIE]);
+    const refreshToken = usesBody ? body.refreshToken : req.cookies?.[adminSession ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE] ?? (adminSession ? req.cookies?.[REFRESH_COOKIE] : undefined) ?? body.refreshToken;
     if (!refreshToken) {
       throw new UnauthorizedException('Missing refresh token');
     }
-    const result = await this.authService.refresh(refreshToken);
-    if (!usesBody) this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+    const result = await this.authService.refresh(refreshToken, req.headers['x-admin-user-active'] === '1', adminSession);
+    if (!usesBody) {
+      this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt, adminSession);
+      if (migratedAdminCookie) res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/tenant-auth' });
+    }
     if (body.refreshToken) {
       return { accessToken: result.accessToken, user: result.user, refreshToken: result.refreshToken, refreshTokenExpiresAt: result.refreshTokenExpiresAt };
     }
@@ -234,11 +252,12 @@ export class TenantAuthController {
     @Res({ passthrough: true }) res: Response,
     @CurrentTenantUser() user: User
   ) {
-    const refreshToken = req.headers['x-refresh-transport'] === 'body' ? body?.refreshToken : req.cookies?.[REFRESH_COOKIE] ?? body?.refreshToken;
+    const cookieName = req.headers['x-admin-session'] === '1' ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE;
+    const refreshToken = req.headers['x-refresh-transport'] === 'body' ? body?.refreshToken : req.cookies?.[cookieName] ?? body?.refreshToken;
     if (refreshToken) {
       await this.authService.logout(refreshToken, user.restaurantId, user.id);
     }
-    res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/tenant-auth' });
+    res.clearCookie(cookieName, { path: '/api/v1/tenant-auth' });
     return { success: true };
   }
 }

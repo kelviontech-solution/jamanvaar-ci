@@ -19,6 +19,7 @@ RUN npm run build --workspace=@jamanvaar/pos
 
 FROM nginx:1.25-alpine AS runner
 COPY apps/restaurant-system/pos/nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/terminal-security-headers.conf nginx/qr-security-headers.conf /etc/nginx/
 COPY --from=builder /repo/apps/restaurant-system/pos/dist /usr/share/nginx/html
 
 EXPOSE 80

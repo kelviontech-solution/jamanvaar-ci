@@ -1,0 +1,50 @@
+[
+  {
+    "application": "pos",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "3c7f3cd9b67dbd20cb0c490a7e47a8171d4f0c8bff2b38f84700d250c080c292",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  },
+  {
+    "application": "admin",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "c38f9b7c7c3030fa63e49b528996d80913a9391b738c2dc0f8865322ef9d765a",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  },
+  {
+    "application": "captain",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "624a7f482a4f9928494add2e2fdf92f7660e0faed5e364d3d3a2aef70239432e",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  },
+  {
+    "application": "kds",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "cbba3859689f67bb5cdfdc2b2d00c45e8645847e11912e0e4e6d6cc85bb5accd",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  },
+  {
+    "application": "kiosk",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "0a5e7eab0742d43e8adfe2c8dd65f4c2871e334ec0576fe039067c94984a7ab1",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  },
+  {
+    "application": "superAdmin",
+    "status": "PASS",
+    "typecheck": true,
+    "build": true,
+    "indexSha256": "04add34cb8dafc2eccd57109d378e7c92c94065c252730dc4ad93dad48ee4c43",
+    "apiTarget": "Isolated loopback QA; not a production release image"
+  }
+]

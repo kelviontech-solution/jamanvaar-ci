@@ -1,3 +1,4 @@
+import { normalizeIndianPhone } from '../../../../../packages/utils/src/india_compliance';
 import { PlanReview } from '../Subscriptions/PlanReview';
 import {onboardingKeyTypes} from '../../lib/planAccess';
 import { ownerPortal } from '../../lib/appUrls';
@@ -106,7 +107,7 @@ interface OwnerForm {
   ownerName: string;
   ownerEmail: string;
   ownerPhone: string;
-  passwordMode: 'set_now' | 'invite';
+  passwordMode: 'phone' | 'set_now' | 'invite';
   initialPassword: string;
 }
 
@@ -168,8 +169,8 @@ const EMPTY_OWNER: OwnerForm = {
   ownerName: '',
   ownerEmail: '',
   ownerPhone: '',
-  passwordMode: 'set_now',
-  initialPassword: generateSecurePassword()
+  passwordMode: 'phone',
+  initialPassword: ''
 };
 
 const EMPTY_PLAN: PlanForm = {
@@ -325,7 +326,7 @@ export function OnboardRestaurantPage() {
     // actually assigned (runOnboarding skips owner creation once restaurantId exists).
     const alreadyCreated = !!pendingDraft.restaurantId;
     setResumedExistingAccount(alreadyCreated);
-    setOwner({ ...pendingDraft.owner, initialPassword: alreadyCreated ? '' : generateSecurePassword() });
+    setOwner({ ...pendingDraft.owner, passwordMode: alreadyCreated ? pendingDraft.owner.passwordMode : 'phone', initialPassword: '' });
     setPlanForm(pendingDraft.planForm);
     setModulesForm(pendingDraft.modulesForm);
     setActivationForm(pendingDraft.activationForm);
@@ -546,10 +547,8 @@ export function OnboardRestaurantPage() {
             branchCode: modulesForm.branchCode || undefined,
             ownerName: owner.ownerName,
             ownerEmail: owner.ownerEmail,
-            ownerPhone: owner.ownerPhone || undefined,
-            // "Set now": the password goes in with the creation, so the owner starts ACTIVE and the server emails
-            // them the Restaurant ID, login and this first password. Otherwise the server emails an invitation token.
-            ...(owner.passwordMode === 'set_now' && owner.initialPassword.trim() ? { ownerPassword: owner.initialPassword.trim() } : {})
+            ownerPhone: owner.ownerPhone || details.mobile,
+            usePhoneAsInitialPassword: true
           }
         );
         rId = res.restaurant.id;
@@ -701,7 +700,9 @@ export function OnboardRestaurantPage() {
       // restaurantCode). The two handover paths disagreed on which "Restaurant ID" means.
       `• Restaurant ID: ${restaurantCode || '—'}`,
       `• Login Email: ${owner.ownerEmail}`,
-      owner.passwordMode === 'set_now'
+      owner.passwordMode === 'phone'
+        ? resumedExistingAccount ? 'Temporary password: use the existing account password; it is not available in this resumed session' : 'Temporary password (first setup only): ' + normalizeIndianPhone(owner.ownerPhone || details.mobile)
+        : owner.passwordMode === 'set_now'
         ? resumedExistingAccount
           ? `• Password: (unchanged from this account's original setup — not available in this resumed session)`
           : `• Password: ${owner.initialPassword}`
@@ -1015,54 +1016,11 @@ export function OnboardRestaurantPage() {
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--jv-ink)', marginBottom: 8 }}>
                 Initial Account Access Setup
               </div>
-              <div style={{ display: 'flex', gap: 24, marginBottom: 14 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-                  <input
-                    type="radio"
-                    name="passwordMode"
-                    checked={owner.passwordMode === 'set_now'}
-                    onChange={() => setOwner((o) => ({ ...o, passwordMode: 'set_now' }))}
-                  />
-                  <span>
-                    <strong>Set Temporary Password Now</strong> (Recommended for quick onboarding)
-                  </span>
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-                  <input
-                    type="radio"
-                    name="passwordMode"
-                    checked={owner.passwordMode === 'invite'}
-                    onChange={() => setOwner((o) => ({ ...o, passwordMode: 'invite' }))}
-                  />
-                  <span>Send Email Invitation Link</span>
-                </label>
-              </div>
-
-              {owner.passwordMode === 'set_now' && resumedExistingAccount ? (
-                <p style={{ fontSize: 13, color: 'var(--jv-ink)' }}>
-                  This restaurant and owner account were already created in an earlier session. The owner's
-                  real password was set then and isn't available here — this resumed draft cannot show or
-                  change it. Use the owner's existing password, or reset it through an audited recovery flow
-                  if it's been lost.
-                </p>
-              ) : (
-                owner.passwordMode === 'set_now' && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: 440 }}>
-                    <input
-                      type="text"
-                      value={owner.initialPassword}
-                      onChange={(e) => setOwner((o) => ({ ...o, initialPassword: e.target.value }))}
-                      placeholder="Enter temporary password"
-                      required
-                      style={{ fontFamily: 'monospace', fontWeight: 700 }}
-                    />
-                    <Button type="button" variant="ghost" onClick={handleRegeneratePassword} title="Generate random password">
-                      <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                      Regenerate
-                    </Button>
-                  </div>
-                )
-              )}
+              {resumedExistingAccount ? <p style={{ fontSize: 13 }}>This account already exists. Its current password and devices remain unchanged; use password recovery if needed.</p> : <>
+                <p style={{ fontSize: 13 }}>Temporary password: the owner's registered 10-digit phone number, <strong>{normalizeIndianPhone(owner.ownerPhone || details.mobile)}</strong>.</p>
+                <p style={{ fontSize: 13 }}>After verifying the first app's activation key, the owner must choose one strong password for all apps. Email and Jaman ID both work as the username.</p>
+                <p style={{ fontSize: 13 }}>Restaurant Admin needs its key only once per restaurant. Personal phones and laptops then sign in with the changed password.</p>
+              </>}
             </div>
 
             <div className="modal-actions" style={{ marginTop: 24 }}>
@@ -1634,7 +1592,9 @@ export function OnboardRestaurantPage() {
                 <div className="credential-item">
                   <span className="credential-label">Temporary Password</span>
                   <span className="credential-value" style={{ color: 'var(--jv-accent-text)' }}>
-                    {owner.passwordMode !== 'set_now'
+                    {owner.passwordMode === 'phone'
+                      ? resumedExistingAccount ? 'Existing password unchanged; not available here' : normalizeIndianPhone(owner.ownerPhone || details.mobile)
+                      : owner.passwordMode !== 'set_now'
                       ? 'Invitation token (generated on submit)'
                       : resumedExistingAccount
                         ? 'Existing password unchanged (not available in this resumed session)'
@@ -1781,14 +1741,16 @@ export function OnboardRestaurantPage() {
                   <span className="credential-label">Initial Password</span>
                   <div className="credential-value" style={{ color: 'var(--jv-accent-text)' }}>
                     <span>
-                      {owner.passwordMode !== 'set_now'
+                      {owner.passwordMode === 'phone'
+                      ? resumedExistingAccount ? 'Existing password unchanged; not available here' : normalizeIndianPhone(owner.ownerPhone || details.mobile)
+                      : owner.passwordMode !== 'set_now'
                         ? 'Set by owner (see invitation token below)'
                         : resumedExistingAccount
                           ? 'Existing password unchanged — not available in this resumed session'
                           : owner.initialPassword}
                     </span>
-                    {owner.passwordMode === 'set_now' && !resumedExistingAccount && (
-                      <CopyButton text={owner.initialPassword} label="" title={"Copy " + 'Password'} style={{minHeight:36,padding:"6px 9px"}} />
+                    {(owner.passwordMode === 'set_now' || owner.passwordMode === 'phone') && !resumedExistingAccount && (
+                      <CopyButton text={owner.passwordMode === 'phone' ? normalizeIndianPhone(owner.ownerPhone || details.mobile) : owner.initialPassword} label="" title={"Copy " + 'Password'} style={{minHeight:36,padding:"6px 9px"}} />
                     )}
                   </div>
                 </div>

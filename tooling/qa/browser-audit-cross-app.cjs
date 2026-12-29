@@ -3,6 +3,8 @@ const { login } = require('./browser-audit-terminal-login.cjs');
 async function main() {
   const a = await q.open('admin');
   const p = await q.open('pos'); await login(p, 'pos', 'Cashier');
+  const takeaway = p.getByRole('button', { name: 'Takeaway', exact: true });
+  if (await takeaway.isVisible().catch(() => false)) await takeaway.click();
   const c = await q.open('captain', 'captain', { width: 390, height: 844 }); await login(c, 'captain', 'Captain');
   const d = await q.open('kds'); await login(d, 'kds', 'Kitchen');
   const k = await q.open('kiosk');
@@ -14,7 +16,8 @@ async function main() {
     return { menu: 'QA Pizza 01', customerSteps: ['Welcome', 'Language', 'Order Type', 'Menu'], clicks: 3 };
   });
   await q.snap(k, 'kiosk-menu-baseline');
-  await a.getByRole('button', { name: 'Menu & Categories', exact: true }).click();
+  await a.goto('http://localhost:5176/restaurant-admin/menu', { waitUntil: 'domcontentloaded' });
+  await a.getByTitle('Click to change the price', { exact: true }).first().waitFor();
   let changedAt = 0;
   await q.test(a, 'Owner changes pizza price 249 to 299 and backend stores 299', async () => {
     await a.getByTitle('Click to change the price', { exact: true }).click();
@@ -28,15 +31,20 @@ async function main() {
     return { externalId: q.state.pizzaId, unitPrice: 299, backendVisibleMs: +(performance.now() - changedAt).toFixed(1), clicks: 1, keys: 'Enter', screens: 1 };
   });
   for (const [page, app] of [[p, 'pos'], [k, 'kiosk']]) await q.test(page, 'Owner price change becomes visible without refreshing', async () => {
-    await q.expect(page.getByText(/₹299/).first()).toBeVisible({ timeout: 15000 });
+    await q.expect(page.getByText(/₹\s*299/).first()).toBeVisible({ timeout: 15000 });
     const rows = await q.mustApi('GET', '/api/v1/entity-sync/MENU_ITEM', undefined, q.state[`${app}Activation`].deviceToken);
     q.expect(rows.entities.find(e => e.externalId === q.state.pizzaId).payload.price).toBe(299);
     return { price: 299, measuredFromOwnerCommitMs: +(performance.now() - changedAt).toFixed(1) };
   });
   await q.test(c, 'Captain opens seated table and sees updated pizza price', async () => {
-    const button = c.getByRole('button', { name: 'TAKE ORDER', exact: true }).first();
-    await button.click();
-    await q.expect(c.getByText(/₹299/).first()).toBeVisible({ timeout: 15000 });
+    const open = c.getByRole('button', { name: 'OPEN TABLE', exact: true }).first();
+    if (await open.isVisible().catch(() => false)) {
+      await open.click();
+      await c.getByRole('button', { name: 'Seat & Take Order', exact: true }).click();
+    } else {
+      await c.getByRole('button', { name: 'TAKE ORDER', exact: true }).first().click();
+    }
+    await q.expect(c.getByText(/₹\s*299/).first()).toBeVisible({ timeout: 15000 });
     return { table: 'QA01', price: 299, measuredFromOwnerCommitMs: +(performance.now() - changedAt).toFixed(1) };
   });
   let sentAt = 0;

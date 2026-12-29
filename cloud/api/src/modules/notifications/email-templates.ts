@@ -23,6 +23,7 @@ export function ownerInviteEmail(params: {
   restaurantCode?: string | null;
   /** The first password, when Super Admin set one at onboarding. */
   initialPassword?: string;
+  phonePasswordSetup?: boolean;
   /** The one-time invitation token, when the owner sets their own password. */
   activationToken?: string;
   /** Opens the Restaurant Admin app's set-password screen with the restaurant, email and token already filled in. */
@@ -41,7 +42,9 @@ export function ownerInviteEmail(params: {
     !params.initialPassword && params.activationToken ? `<li>Invitation token: <strong style="${mono}">${esc(params.activationToken)}</strong></li>` : '',
     params.defaultStaffPin ? `<li>Staff Mode PIN (Manager): <strong style="${mono}">${esc(params.defaultStaffPin)}</strong> — used on kiosk/POS terminals for manager actions like printer setup or discounts. Change it anytime from Staff &amp; Roles.</li>` : ''
   ].join('');
-  const steps = params.initialPassword
+  const steps = params.phonePasswordSetup
+    ? `<p>Open any JAMANVAAR app and sign in with your registered email or Jaman ID and the temporary phone-number password above. Enter that app's activation key, then choose a strong new password. <strong>This password change happens once for your whole restaurant account.</strong> Use your new password in every app afterward. Restaurant Admin asks for its activation key only once per restaurant; later phones and laptops use your email or Jaman ID and your new password.</p>`
+    : params.initialPassword
     ? `<p>Open the Restaurant Admin app, choose &ldquo;Restaurant Owner? Sign in with your JAMANVAAR Cloud account&rdquo;, and sign in with the details above. <strong>Please change this password after your first sign-in.</strong></p>`
     : params.setupLink
       ? `<p style="margin: 22px 0;"><a href="${esc(params.setupLink)}" style="background: #e8650f; color: #ffffff; padding: 12px 22px; border-radius: 10px; text-decoration: none; font-weight: bold; display: inline-block;">Set your password</a></p><p>Click the button on this device to choose your password. If the button does not open, open the Restaurant Admin app, choose &ldquo;First time? Activate account&rdquo;, and enter the details above.</p>`
@@ -66,14 +69,14 @@ export function activationKeysEmail(params: {
   restaurantName: string;
   ownerName: string;
   restaurantCode?: string | null;
-  keys: Array<{ deviceTypeLabel: string; code: string; expiresAt: Date }>;
+  keys: Array<{ deviceTypeLabel: string; code: string; expiresAt: Date; neverExpires?: boolean }>;
 }): { subject: string; html: string } {
   const mono = 'font-family: monospace; font-size: 16px; background: #f3f6f9; padding: 2px 6px; border-radius: 4px;';
   const plural = params.keys.length > 1;
   const rows = params.keys
     .map((k) => {
-      const expiry = k.expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
-      return `<li>${esc(k.deviceTypeLabel)}: <strong style="${mono}">${esc(k.code)}</strong> <span style="color:#7a8b9e;font-size:12px;">(expires ${expiry})</span></li>`;
+      const expiry = k.neverExpires ? 'never expires; Restaurant Admin activation is once per restaurant' : 'expires ' + k.expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+      return `<li>${esc(k.deviceTypeLabel)}: <strong style="${mono}">${esc(k.code)}</strong> <span style="color:#7a8b9e;font-size:12px;">(${expiry})</span></li>`;
     })
     .join('');
   return {

@@ -1,6 +1,7 @@
+import { FirstLoginPasswordGate } from '@jamanvaar/ui';
 import {initializeDisplayPreferences,DisplayPreferences} from '@jamanvaar/ui';
 import { verifyInstalledUpdate } from '@jamanvaar/ui';
-import { bootDurableStorage } from '@jamanvaar/database';
+import { bootDurableStorage, renderDurableStorageFailure } from '@jamanvaar/database';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -28,13 +29,14 @@ void bootDurableStorage({ appId: 'kds', restaurantId: localStorage.getItem('jama
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
       <App />
+      <FirstLoginPasswordGate />
       <DisplayPreferences compact/>
       <PlatformNoticeBanner />
       <CommandActivityToast />
       <DeviceGateOverlay appName="Kitchen Display" />
     </React.StrictMode>
   );
-});
+}).catch(renderDurableStorageFailure);
 
 // An installable app that opens with no signal: the shell is cached by ./sw.js (production builds only, so development
 // never serves a stale copy). Orders and menu live in the app's own database, and the API is never cached.

@@ -1,0 +1,89 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "POS_ADMIN: key verified before one-time password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "POS_ADMIN: replacement proof completes activation",
+      "status": "PASS"
+    },
+    {
+      "name": "POS_ADMIN: temporary phone password rejected afterward",
+      "status": "PASS"
+    },
+    {
+      "name": "New personal Admin browser needs no second activation key",
+      "status": "PASS"
+    },
+    {
+      "name": "Authenticated Admin identity works in built production API",
+      "status": "PASS"
+    },
+    {
+      "name": "Admin device credential alone is rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Background refresh retains seven-day deadline",
+      "status": "PASS"
+    },
+    {
+      "name": "Admin logout immediately rejects cached access token",
+      "status": "PASS"
+    },
+    {
+      "name": "New management activation key never expires",
+      "status": "PASS"
+    },
+    {
+      "name": "POS: key verified before one-time password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "POS: replacement proof completes activation",
+      "status": "PASS"
+    },
+    {
+      "name": "POS: temporary phone password rejected afterward",
+      "status": "PASS"
+    },
+    {
+      "name": "KDS: key verified before one-time password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "KDS: replacement proof completes activation",
+      "status": "PASS"
+    },
+    {
+      "name": "KDS: temporary phone password rejected afterward",
+      "status": "PASS"
+    },
+    {
+      "name": "CAPTAIN: key verified before one-time password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "CAPTAIN: replacement proof completes activation",
+      "status": "PASS"
+    },
+    {
+      "name": "CAPTAIN: temporary phone password rejected afterward",
+      "status": "PASS"
+    },
+    {
+      "name": "KIOSK: key verified before one-time password setup",
+      "status": "PASS"
+    },
+    {
+      "name": "KIOSK: replacement proof completes activation",
+      "status": "PASS"
+    },
+    {
+      "name": "KIOSK: temporary phone password rejected afterward",
+      "status": "PASS"
+    }
+  ]
+}

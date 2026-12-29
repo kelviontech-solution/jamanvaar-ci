@@ -1,0 +1,87 @@
+{
+  "status": "PASS",
+  "passed": 18,
+  "failed": 0,
+  "total": 18,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "owner-first-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "first entry through POS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KDS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through CAPTAIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KIOSK changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through POS_ADMIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "the temporary phone password cannot mint a direct API session",
+          "status": "passed"
+        },
+        {
+          "name": "a key alone cannot bypass first-time owner credential verification",
+          "status": "passed"
+        },
+        {
+          "name": "a different restaurant owner proof cannot authorize the password change",
+          "status": "passed"
+        },
+        {
+          "name": "weak passwords do not consume the setup or activation key",
+          "status": "passed"
+        },
+        {
+          "name": "parallel password submissions have exactly one winner",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the key invalidates an outstanding first-password challenge",
+          "status": "passed"
+        },
+        {
+          "name": "Restaurant Admin activation is shared across new browsers, but credentials are not shared",
+          "status": "passed"
+        },
+        {
+          "name": "a personal Admin device token alone cannot access device APIs",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes this Admin browser immediately while another browser remains signed in",
+          "status": "passed"
+        },
+        {
+          "name": "background refresh cannot extend the seven-day inactivity deadline",
+          "status": "passed"
+        },
+        {
+          "name": "active Admin refresh renews inactivity and does not apply the terminal 12-hour cap",
+          "status": "passed"
+        },
+        {
+          "name": "an expired personal Admin session cannot be revived by background refresh",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the restaurant management grant also revokes personal Admin browsers",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

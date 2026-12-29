@@ -2,6 +2,8 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SqlKvEngine, type StoreOp, type DurableCommand, type DurableRecoverySnapshot } from './sql_kv_engine';
 import { WasmDriver, type WasmDb } from './wasm_driver';
+import { TransactionCipher, openEncryptedEngine, storageEncryptionFormat } from './storage_encryption';
+import { deviceStorageKey, saveMigrationRecovery } from './device_storage_key';
 
 /**
  * Dedicated worker that owns the app's SQLite database (SQLite WASM on the browser's private file system).
@@ -24,9 +26,13 @@ async function open(name: string): Promise<Record<string, string>> {
   const sqlite3 = await init({ print: () => undefined, printErr: () => undefined });
   const pool = await sqlite3.installOpfsSAHPoolVfs({ name: `jv-${name}`, directory: `.jv-${name}` });
   const db = new pool.OpfsSAHPoolDb(`/${name}.sqlite3`) as unknown as WasmDb;
-  engine = new SqlKvEngine(new WasmDriver(db));
-  engine.init();
-  return engine.loadAll();
+  const driver=new WasmDriver(db);
+  try {
+    const key=await deviceStorageKey(name,!storageEncryptionFormat(driver));
+    const cipher=new TransactionCipher(key.bytes,key.id,name);
+    engine=await openEncryptedEngine(driver,cipher,name,body=>saveMigrationRecovery(name,key.id,body));
+    return engine.loadAll();
+  } catch(error) { driver.close();throw error; }
 }
 
 self.onmessage = async (e: MessageEvent<Request>) => {

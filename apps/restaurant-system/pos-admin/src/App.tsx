@@ -14,6 +14,7 @@ import { KioskComboPanel } from './components/settings/KioskComboPanel';
 import React, { useEffect, useState, useMemo } from 'react';
 import { AuditRepository, CouponRepository, CustomerRepository, db, LicenseRepository, NotificationRepository, RestaurantIdentityRepository, OrderRepository, isPaidTableAwaitingRelease } from '@jamanvaar/database';
 import { NetworkStatusService } from '@jamanvaar/api';
+import { ADMIN_SESSION_IDLE_MS, startTerminalIdleLock } from '@jamanvaar/business';
 import { ImageCache, collectMenuImageUrls } from '@jamanvaar/utils';
 import { PosAdminLoginScreen } from './components/auth/PosAdminLoginScreen';
 import { ProductPickerScreen } from './components/auth/ProductPickerScreen';
@@ -296,7 +297,7 @@ export default function PosAdminApp() {
   const handleAdminLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!authRestaurantCode.trim() || !authPassword.trim()) {
-      setAuthError('Please enter your Restaurant ID and password.');
+      setAuthError('Please enter your email or Jaman ID and password.');
       return;
     }
 
@@ -382,6 +383,11 @@ export default function PosAdminApp() {
   };
 
   // Global Search State
+  useEffect(() => {
+    if (!isAdminLoggedIn) return;
+    return startTerminalIdleLock('admin', handleAdminLogout, { idleMs: ADMIN_SESSION_IDLE_MS });
+  }, [isAdminLoggedIn]);
+
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   useEffect(() => {
     // The header advertises Ctrl+K; without a handler the browser's own shortcut ran instead.

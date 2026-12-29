@@ -1,0 +1,359 @@
+{
+  "status": "PASS",
+  "passed": 80,
+  "failed": 0,
+  "total": 80,
+  "scope": "Disposable loopback-only owner-onboarding cluster; DML-only application role",
+  "files": [
+    {
+      "file": "owner-first-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "first entry through POS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KDS changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through CAPTAIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through KIOSK changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "first entry through POS_ADMIN changes the password only once for the account",
+          "status": "passed"
+        },
+        {
+          "name": "the temporary phone password cannot mint a direct API session",
+          "status": "passed"
+        },
+        {
+          "name": "a key alone cannot bypass first-time owner credential verification",
+          "status": "passed"
+        },
+        {
+          "name": "a different restaurant owner proof cannot authorize the password change",
+          "status": "passed"
+        },
+        {
+          "name": "weak passwords do not consume the setup or activation key",
+          "status": "passed"
+        },
+        {
+          "name": "parallel password submissions have exactly one winner",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the key invalidates an outstanding first-password challenge",
+          "status": "passed"
+        },
+        {
+          "name": "Restaurant Admin activation is shared across new browsers, but credentials are not shared",
+          "status": "passed"
+        },
+        {
+          "name": "a personal Admin device token alone cannot access device APIs",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes this Admin browser immediately while another browser remains signed in",
+          "status": "passed"
+        },
+        {
+          "name": "background refresh cannot extend the seven-day inactivity deadline",
+          "status": "passed"
+        },
+        {
+          "name": "active Admin refresh renews inactivity and does not apply the terminal 12-hour cap",
+          "status": "passed"
+        },
+        {
+          "name": "an expired personal Admin session cannot be revived by background refresh",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the restaurant management grant also revokes personal Admin browsers",
+          "status": "passed"
+        },
+        {
+          "name": "a POS key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "a ANY key cannot unlock Restaurant Admin",
+          "status": "passed"
+        },
+        {
+          "name": "Admin keys do not expire, but terminal keys retain their expiry",
+          "status": "passed"
+        },
+        {
+          "name": "a replaced or expired setup challenge cannot change the password",
+          "status": "passed"
+        },
+        {
+          "name": "one Admin browser cannot pair its device token with another browser session",
+          "status": "passed"
+        },
+        {
+          "name": "a STAFF account cannot use the Admin account activation grant",
+          "status": "passed"
+        },
+        {
+          "name": "expiring one inactive Admin browser does not sign out an active browser",
+          "status": "passed"
+        },
+        {
+          "name": "an audited Admin-key reactivation restores sign-in without reviving old sessions or exposing the key in audits",
+          "status": "passed"
+        },
+        {
+          "name": "Admin and terminal owner sessions keep separate cookies in the same browser",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "owner-login.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "logs the owner in with just restaurantCode + password, no email",
+          "status": "passed"
+        },
+        {
+          "name": "rejects the wrong password with the same generic message the email login uses",
+          "status": "passed"
+        },
+        {
+          "name": "404s for an unknown restaurantCode",
+          "status": "passed"
+        },
+        {
+          "name": "logs the owner in with the internal restaurantId directly (no restaurantCode needed)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login-owner when neither restaurantCode nor restaurantId is given",
+          "status": "passed"
+        },
+        {
+          "name": "locks the owner account out after enough wrong passwords, same as email-login",
+          "status": "passed"
+        },
+        {
+          "name": "forgot-password-owner returns the masked owner email and actually sends a code",
+          "status": "passed"
+        },
+        {
+          "name": "404s forgot-password-owner for an unknown restaurantCode",
+          "status": "passed"
+        },
+        {
+          "name": "a full restaurant-code reset round-trip changes the owner password and the new one works with login-owner",
+          "status": "passed"
+        },
+        {
+          "name": "forgot-password-owner accepts an internal restaurantId directly (no restaurantCode needed)",
+          "status": "passed"
+        },
+        {
+          "name": "a flood of login-owner attempts is throttled per-IP independently of the per-account lockout",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-auth.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "rejects an unauthenticated request to a protected tenant route",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login before the owner has ever set a password (passwordHash is still null)",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a missing activation token",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: rejects initial password setup with a wrong/guessed activation token",
+          "status": "passed"
+        },
+        {
+          "name": "sets the initial password with the real activation token, then rejects doing so a second time",
+          "status": "passed"
+        },
+        {
+          "name": "SEC-001: a consumed activation token can never be reused, even for a still-pending different flow",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login with the wrong password",
+          "status": "passed"
+        },
+        {
+          "name": "rejects login against a restaurantId the email does not belong to (same response as wrong password)",
+          "status": "passed"
+        },
+        {
+          "name": "logs in with correct credentials, receives an access token, and can reach a protected route",
+          "status": "passed"
+        },
+        {
+          "name": "returnRefreshToken: true includes the refresh token directly in the response body",
+          "status": "passed"
+        },
+        {
+          "name": "without returnRefreshToken, the response body has no refreshToken field (regression guard)",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true rejects a STAFF login with 403",
+          "status": "passed"
+        },
+        {
+          "name": "a login with a real deviceId but no deviceToken does not bind the session to that device",
+          "status": "passed"
+        },
+        {
+          "name": "deviceType POS_ADMIN rejects a STAFF login even when the client sends no adminOnly flag at all",
+          "status": "passed"
+        },
+        {
+          "name": "adminOnly: true succeeds for OWNER and for MANAGER",
+          "status": "passed"
+        },
+        {
+          "name": "refresh accepts a body refreshToken when no cookie is present, and rotates it",
+          "status": "passed"
+        },
+        {
+          "name": "cookie-only refresh (no body refreshToken) omits refreshToken/refreshTokenExpiresAt from the response body",
+          "status": "passed"
+        },
+        {
+          "name": "refresh prefers the cookie over a body refreshToken when both are present",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes a refresh token supplied via body (no cookie), confirmed by a subsequent refresh failing",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a garbage/invalid bearer token",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a token signed for the platform issuer/audience, even with the correct secret",
+          "status": "passed"
+        },
+        {
+          "name": "rotates refresh tokens and rejects a refresh token replayed after rotation",
+          "status": "passed"
+        },
+        {
+          "name": "logout revokes the refresh token",
+          "status": "passed"
+        },
+        {
+          "name": "creates an audit record for login and logout",
+          "status": "passed"
+        },
+        {
+          "name": "returns a null shape when the restaurant has no active subscription yet",
+          "status": "passed"
+        },
+        {
+          "name": "returns the real plan entitlements once a subscription is assigned",
+          "status": "passed"
+        },
+        {
+          "name": "lists just the owner before any staff logins exist",
+          "status": "passed"
+        },
+        {
+          "name": "owner creates a staff/device login with an immediate password (no invite step)",
+          "status": "passed"
+        },
+        {
+          "name": "rejects a duplicate email within the same restaurant",
+          "status": "passed"
+        },
+        {
+          "name": "a non-owner (STAFF) cannot create another login",
+          "status": "passed"
+        },
+        {
+          "name": "owner disables a staff login, which immediately blocks further login",
+          "status": "passed"
+        },
+        {
+          "name": "the owner cannot change their own status through this endpoint",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with only KIOSK_ADMIN enabled (no POS_ADMIN) can still activate a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "a restaurant with neither POS_ADMIN nor KIOSK_ADMIN enabled is rejected from activating a POS_ADMIN console",
+          "status": "passed"
+        },
+        {
+          "name": "keeps the original refresh token usable when issuing its replacement fails",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-session-enforcement.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "an owner session on an activated Restaurant Admin device works",
+          "status": "passed"
+        },
+        {
+          "name": "suspending the restaurant stops the existing session and its refresh, and reactivating restores them",
+          "status": "passed"
+        },
+        {
+          "name": "revoking the Restaurant Admin device ends the session and its refresh token",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tenant-session-max-age.e2e.spec.ts",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "a session well within the cap keeps refreshing normally",
+          "status": "passed"
+        },
+        {
+          "name": "a session older than the cap is refused on its next refresh, even though its own token is nowhere near its 30-day expiresAt",
+          "status": "passed"
+        },
+        {
+          "name": "once the cap is exceeded, every refresh token of that session is revoked -- a stale earlier cookie cannot be used as a workaround either",
+          "status": "passed"
+        },
+        {
+          "name": "rotating a session carries its original start time forward -- rotation itself never resets the age clock",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

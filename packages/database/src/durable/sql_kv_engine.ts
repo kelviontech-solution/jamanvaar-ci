@@ -16,6 +16,12 @@ export interface SqlDriver {
   close(): void;
 }
 
+export interface StorageCipher {
+  readonly keyId: string;
+  encode(text: string, context: string[]): string;
+  decode(text: string, context: string[]): string;
+}
+
 export type StoreOp = { op: 'set'; key: string; value: string } | { op: 'remove'; key: string };
 
 /** Prepared by the business layer. Every key read or written is checked inside SQLite's write lock. */
@@ -64,7 +70,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS colls (key TEXT PRIMARY KEY) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS rows (coll TEXT NOT NULL, id TEXT NOT NULL, ord REAL NOT NULL, json TEXT NOT NULL, PRIMARY KEY (coll, id)) WITHOUT ROWID',
   'CREATE INDEX IF NOT EXISTS rows_by_ord ON rows (coll, ord)',
-  'CREATE TABLE IF NOT EXISTS local_commands (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL) WITHOUT ROWID'
+  'CREATE TABLE IF NOT EXISTS local_commands (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL) WITHOUT ROWID',
+  'CREATE TABLE IF NOT EXISTS local_storage_format (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, key_id TEXT NOT NULL, scrubbed INTEGER NOT NULL)'
 ];
 
 /** Parses `text` as a list of records with unique string ids, or returns null if it is anything else. */
@@ -94,15 +101,21 @@ export class SqlKvEngine {
   private rowIndex = new Map<string, Map<string, RowInfo>>();
   private collections = new Set<string>();
 
-  constructor(private readonly driver: SqlDriver) {}
+  constructor(private readonly driver: SqlDriver, private readonly cipher?: StorageCipher) {}
+
+  private stored(text: string, context: string[]): string { return this.cipher ? this.cipher.encode(text, context) : text; }
+  private opened(text: string, context: string[]): string { return this.cipher ? this.cipher.decode(text, context) : text; }
 
   init(): void {
     for (const sql of SCHEMA) this.driver.exec(sql);
+    const format = this.driver.all('SELECT version,key_id FROM local_storage_format WHERE id=1')[0];
+    if (format && (!this.cipher || format.version !== 1 || format.key_id !== this.cipher.keyId)) throw new Error('LOCAL_STORAGE_KEY_MISMATCH: Matching device key and supported storage format are required. Existing data was preserved.');
+    if (!format && this.cipher) throw new Error('LOCAL_STORAGE_MIGRATION_REQUIRED: Verify a protected recovery snapshot before enabling encryption.');
     for (const r of this.driver.all('SELECT key FROM colls')) this.collections.add(String(r.key));
     for (const r of this.driver.all('SELECT coll, id, ord, json FROM rows')) {
       const coll = String(r.coll);
       if (!this.rowIndex.has(coll)) this.rowIndex.set(coll, new Map());
-      this.rowIndex.get(coll)!.set(String(r.id), { json: String(r.json), ord: Number(r.ord) });
+      this.rowIndex.get(coll)!.set(String(r.id), { json: this.opened(String(r.json), ['row', coll, String(r.id)]), ord: Number(r.ord) });
     }
   }
 
@@ -113,11 +126,11 @@ export class SqlKvEngine {
   /** Everything stored, as key -> text, exactly as the app wrote it. */
   loadAll(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const r of this.driver.all('SELECT key, value FROM kv')) out[String(r.key)] = String(r.value);
+    for (const r of this.driver.all('SELECT key, value FROM kv')) out[String(r.key)] = this.opened(String(r.value), ['kv', String(r.key)]);
     for (const { key } of this.driver.all('SELECT key FROM colls')) {
       const coll = String(key);
-      const list = this.driver.all('SELECT json FROM rows WHERE coll = ? ORDER BY ord', [coll]);
-      out[coll] = '[' + list.map((r) => String(r.json)).join(',') + ']';
+      const list = this.driver.all('SELECT id,json FROM rows WHERE coll = ? ORDER BY ord', [coll]);
+      out[coll] = '[' + list.map((r) => this.opened(String(r.json), ['row', coll, String(r.id)])).join(',') + ']';
     }
     return out;
   }
@@ -131,7 +144,7 @@ export class SqlKvEngine {
     this.driver.exec('BEGIN');
     try {
       const values = this.loadAll();
-      const commands = this.driver.all('SELECT id, fingerprint, result FROM local_commands ORDER BY id').map(row => ({ operationId: String(row.id), requestFingerprint: String(row.fingerprint), result: String(row.result) }));
+      const commands = this.driver.all('SELECT id, fingerprint, result FROM local_commands ORDER BY id').map(row => ({ operationId: String(row.id), requestFingerprint: String(row.fingerprint), result: this.opened(String(row.result), ['command', String(row.id)]) }));
       this.driver.exec('COMMIT');
       return { format: 'jamanvaar-local-recovery', version: 1, scope, values, commands };
     } catch (error) { try { this.driver.exec('ROLLBACK'); } catch { /* already rolled back */ } throw error; }
@@ -153,7 +166,7 @@ export class SqlKvEngine {
     this.writeTransaction(ops, () => {
       if (this.driver.all('SELECT key FROM kv LIMIT 1').length || this.driver.all('SELECT key FROM colls LIMIT 1').length || this.driver.all('SELECT id FROM local_commands LIMIT 1').length) throw new Error('Recovery requires an empty target; existing history was preserved');
     }, () => {
-      for (const command of snapshot.commands) this.driver.run('INSERT INTO local_commands (id, fingerprint, result) VALUES (?, ?, ?)', [command.operationId, command.requestFingerprint, command.result]);
+      for (const command of snapshot.commands) this.driver.run('INSERT INTO local_commands (id, fingerprint, result) VALUES (?, ?, ?)', [command.operationId, command.requestFingerprint, this.stored(command.result, ['command', command.operationId])]);
     });
   }
 
@@ -173,7 +186,7 @@ export class SqlKvEngine {
         const prior = this.driver.all('SELECT fingerprint, result FROM local_commands WHERE id = ?', [command.operationId])[0];
         if (prior) {
           if (prior.fingerprint !== command.requestFingerprint) throw new DurableCommandRejected('OPERATION_ID_REUSED', 'OPERATION_ID_REUSED: This operation ID already belongs to a different request');
-          result = String(prior.result);
+          result = this.opened(String(prior.result), ['command', command.operationId]);
           throw replay;
         }
         for (const [key, value] of expected) {
@@ -183,7 +196,7 @@ export class SqlKvEngine {
           if (this.readKey(key) !== wanted) throw new DurableCommandRejected('LOCAL_VERSION_CONFLICT', 'LOCAL_VERSION_CONFLICT: Local data changed. Reload and review before retrying');
         }
       }, () => {
-        this.driver.run('INSERT INTO local_commands (id, fingerprint, result) VALUES (?, ?, ?)', [command.operationId, command.requestFingerprint, command.result]);
+        this.driver.run('INSERT INTO local_commands (id, fingerprint, result) VALUES (?, ?, ?)', [command.operationId, command.requestFingerprint, this.stored(command.result, ['command', command.operationId])]);
       });
     } catch (error) {
       if (error !== replay) throw error;
@@ -194,9 +207,9 @@ export class SqlKvEngine {
 
   private readKey(key: string): string | null {
     const scalar = this.driver.all('SELECT value FROM kv WHERE key = ?', [key])[0];
-    if (scalar) return String(scalar.value);
+    if (scalar) return this.opened(String(scalar.value), ['kv', key]);
     if (!this.driver.all('SELECT key FROM colls WHERE key = ?', [key]).length) return null;
-    return '[' + this.driver.all('SELECT json FROM rows WHERE coll = ? ORDER BY ord', [key]).map(row => String(row.json)).join(',') + ']';
+    return '[' + this.driver.all('SELECT id,json FROM rows WHERE coll = ? ORDER BY ord', [key]).map(row => this.opened(String(row.json), ['row', key, String(row.id)])).join(',') + ']';
   }
 
   private writeTransaction(ops: StoreOp[], before?: () => void, after?: () => void): void {
@@ -206,7 +219,7 @@ export class SqlKvEngine {
     const collections = new Set(this.collections);
     const indexFor = (coll: string) => {
       if (!rowIndex.has(coll)) rowIndex.set(coll, before
-        ? new Map(this.driver.all('SELECT id, ord, json FROM rows WHERE coll = ?', [coll]).map(row => [String(row.id), { json: String(row.json), ord: Number(row.ord) }]))
+        ? new Map(this.driver.all('SELECT id, ord, json FROM rows WHERE coll = ?', [coll]).map(row => [String(row.id), { json: this.opened(String(row.json), ['row', coll, String(row.id)]), ord: Number(row.ord) }]))
         : new Map(this.rowIndex.get(coll) ?? []));
       return rowIndex.get(coll)!;
     };
@@ -239,7 +252,7 @@ export class SqlKvEngine {
             collections.delete(op.key);
             rowIndex.set(op.key, new Map());
           }
-          this.driver.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', [op.key, op.value]);
+          this.driver.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', [op.key, this.stored(op.value, ['kv', op.key])]);
         } else {
           this.driver.run('DELETE FROM kv WHERE key = ?', [op.key]);
           if (!collections.has(op.key)) {
@@ -283,7 +296,7 @@ export class SqlKvEngine {
     for (let i = 0; i < ids.length; i++) {
       const prev = index.get(ids[i]);
       if (prev && prev.json === jsons[i] && prev.ord === ords[i]) continue;
-      this.driver.run('INSERT OR REPLACE INTO rows (coll, id, ord, json) VALUES (?, ?, ?, ?)', [coll, ids[i], ords[i], jsons[i]]);
+      this.driver.run('INSERT OR REPLACE INTO rows (coll, id, ord, json) VALUES (?, ?, ?, ?)', [coll, ids[i], ords[i], this.stored(jsons[i], ['row', coll, ids[i]])]);
       index.set(ids[i], { json: jsons[i], ord: ords[i] });
       writes++;
     }

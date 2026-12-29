@@ -21,9 +21,12 @@ ENV VITE_BRANCH_CORE_URL=$VITE_BRANCH_CORE_URL
 ARG VITE_QR_ORDER_URL=""
 ENV VITE_QR_ORDER_URL=$VITE_QR_ORDER_URL
 RUN npm run build --workspace=@jamanvaar/pos-admin
+RUN node tooling/deployment/render-admin-csp.cjs /repo/admin-security-headers.conf
 
 FROM nginx:1.25-alpine AS runner
 COPY apps/restaurant-system/pos-admin/nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/terminal-security-headers.conf nginx/qr-security-headers.conf /etc/nginx/
+COPY --from=builder /repo/admin-security-headers.conf /etc/nginx/admin-security-headers.conf
 COPY --from=builder /repo/apps/restaurant-system/pos-admin/dist /usr/share/nginx/html
 
 EXPOSE 80

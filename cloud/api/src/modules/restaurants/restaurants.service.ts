@@ -76,6 +76,7 @@ export class RestaurantsService {
    * transaction so a partial failure never leaves an unaudited restaurant.
    */
   async createRestaurant(dto: CreateRestaurantDto, actor: PlatformUser) {
+    const initialPassword = dto.usePhoneAsInitialPassword ? normalizeIndianPhone(dto.ownerPhone || dto.mobile || '') : dto.ownerPassword;
     const result = await this.prisma.runAsPlatform(async (tx) => {
       let generatedCode: string | undefined;
       if (!dto.mobile) {
@@ -176,9 +177,9 @@ export class RestaurantsService {
       const activationToken = generateOpaqueToken();
       const activationTokenExpiresAt = new Date(Date.now() + ACTIVATION_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-      const passwordHash = dto.ownerPassword ? await bcrypt.hash(dto.ownerPassword, BCRYPT_COST) : null;
-      const ownerStatus = dto.ownerPassword ? 'ACTIVE' : 'PENDING_ACTIVATION';
-      const activatedAt = dto.ownerPassword ? new Date() : null;
+      const passwordHash = initialPassword ? await bcrypt.hash(initialPassword, BCRYPT_COST) : null;
+      const ownerStatus = initialPassword ? 'ACTIVE' : 'PENDING_ACTIVATION';
+      const activatedAt = initialPassword ? new Date() : null;
 
       const owner = await tx.user.create({
         data: {
@@ -189,6 +190,7 @@ export class RestaurantsService {
           fullName: dto.ownerName,
           role: 'OWNER',
           passwordHash,
+          mustChangePassword: Boolean(dto.usePhoneAsInitialPassword),
           status: ownerStatus,
           invitedAt: new Date(),
           activatedAt,
@@ -243,9 +245,10 @@ export class RestaurantsService {
           email: result.owner.email,
           restaurantCode: result.restaurant.restaurantCode,
           defaultStaffPin: result.defaultStaffPin,
+          phonePasswordSetup: Boolean(dto.usePhoneAsInitialPassword),
           // A password Super Admin chose is mailed as the first-time password; otherwise the owner gets the token to set their own.
-          ...(dto.ownerPassword
-            ? { initialPassword: dto.ownerPassword }
+          ...(initialPassword
+            ? { initialPassword }
             : {
                 activationToken: result.activationToken,
                 setupLink: this.ownerSetupLink(result.restaurant.restaurantCode, result.owner.email, result.activationToken),

@@ -63,8 +63,8 @@ describe('2-hour idle lock for staff terminals', () => {
       signedInAgo(app, 6 * 60 * 60_000);
       expect(SessionPersistence.load(app)?.fullName).toBe('Ravi');
     }
-    signedInAgo('admin', 60_000); // Restaurant Admin keeps its own limit
-    expect(SessionPersistence.load('admin')).toBeNull();
+    signedInAgo('admin', 60_000); // Admin now uses seven-day inactivity, independently of staff PIN locks.
+    expect(SessionPersistence.load('admin')).not.toBeNull();
   });
   it('locks a running screen once it has been idle long enough, and activity keeps it open', async () => {
     saveWithIdle('pos', 0);
@@ -111,7 +111,7 @@ describe('terminal sign-in screens', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'ACTIVATION_REQUIRED', restaurant: { id: 'r1', name: 'Spice Route' }, user: { fullName: 'Asha' } }), { status: 200, headers: { 'content-type': 'application/json' } }));
     const onVerified = vi.fn();
     await act(async () => root.render(<TerminalOwnerSignIn apiBase="http://api" deviceType="POS" onVerified={onVerified} />));
-    await act(async () => { setInput(host.querySelector('input[aria-label="Restaurant ID"]')!, 'JM9876543210'); setInput(host.querySelector('input[type=password]')!, 'secret'); });
+    await act(async () => { setInput(host.querySelector('input[aria-label="Email or Jaman ID"]')!, 'JM9876543210'); setInput(host.querySelector('input[type=password]')!, 'secret'); });
     await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(onVerified).toHaveBeenCalledWith({ restaurant: expect.objectContaining({ id: 'r1', name: 'Spice Route' }), ownerName: 'Asha' });

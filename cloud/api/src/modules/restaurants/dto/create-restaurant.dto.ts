@@ -33,6 +33,7 @@ export const createRestaurantSchema = z
     ownerName: z.string().trim().min(2, "Owner's name is required"),
     ownerEmail: z.string().trim().toLowerCase().email(),
     ownerPhone: z.string().trim().optional(),
+    usePhoneAsInitialPassword: z.boolean().optional(),
     // B2-005 / security-audit LOW-07: was z.string().min(4) — an owner account (controls
     // staff, devices and the cloud login for the whole restaurant) could be created with a
     // 4-character password, confirmed live with 'abcd'. Same strength rule every other real
@@ -50,6 +51,9 @@ export const createRestaurantSchema = z
   // BUG-054: gstin/fssaiNumber used to be accepted as any string ("VVSD", "5151") and ended
   // up printed on real tax invoices. Both stay optional; a value that IS given must be valid.
   .superRefine((val, ctx) => {
+    if (val.usePhoneAsInitialPassword && !isValidIndianPhone(val.ownerPhone || val.mobile || '')) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ownerPhone'], message: 'A valid registered phone number is required for the issue-kit temporary password' });
+    }
     if (val.gstin && !isValidGstinFormat(val.gstin)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['gstin'], message: 'GSTIN must be 15 characters in the standard format (e.g. 24AAACR5055K1Z1)' });
     } else if (val.gstin && !gstinStateCodeMatches(val.gstin, val.state)) {

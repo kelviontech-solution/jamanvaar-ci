@@ -39,10 +39,14 @@ services:
       - "127.0.0.1:${DB_PORT:-5436}:5432"
 
   backend:
+    image: ${BACKEND_IMAGE:-kiosk-backend:latest}
     build:
       context: .
       dockerfile: cloud/api/Dockerfile
     container_name: kiosk_backend
+    # Works with both current and rollback images: migration credentials never
+    # enter the API container, and the legacy image entrypoint cannot run DDL.
+    entrypoint: ["node", "dist/src/main.js"]
     restart: unless-stopped
     environment:
       - NODE_ENV=production
@@ -97,6 +101,7 @@ services:
       - PAYMENT_CREDENTIAL_ENCRYPTION_KEY=${PAYMENT_CREDENTIAL_ENCRYPTION_KEY:-}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-false}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-}

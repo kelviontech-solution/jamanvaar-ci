@@ -12,6 +12,8 @@ describe('Activation code redemption (the other half of activation-keys generati
   let platformToken: string;
   let restaurantId: string;
   let planId: string;
+  const ownerEmail = `redeem-owner-${Date.now()}@test.example.com`;
+  const ownerPassword = 'Redeem!Owner48-Choice';
 
   const authed = (method: 'get' | 'post' | 'patch', url: string) =>
     request(app.getHttpServer())
@@ -39,9 +41,11 @@ describe('Activation code redemption (the other half of activation-keys generati
     const restaurantRes = await authed('post', '/api/v1/restaurants').send({
       name: `TEST Activation Redeem Restaurant ${Date.now()}`,
       ownerName: 'Redeem Test Owner',
-      ownerEmail: `redeem-owner-${Date.now()}@test.example.com`
+      ownerEmail
     });
     restaurantId = restaurantRes.body.restaurant.id;
+    const ownerSetup = await request(app.getHttpServer()).post('/api/v1/tenant-auth/set-initial-password').send({ restaurantId, email: ownerEmail, activationToken: restaurantRes.body.activationToken, newPassword: ownerPassword });
+    expect(ownerSetup.status).toBe(200);
     expect(restaurantRes.body.restaurant.restaurantCode).toMatch(/^JM[6-9][0-9]{9}$/);
 
     // A key/redemption is now gated on the restaurant's actual application
@@ -109,9 +113,10 @@ describe('Activation code redemption (the other half of activation-keys generati
 
   it('returns only the authenticated restaurant setup identity and persists a branch-scoped request', async () => {
     const code=await generateKey('POS_ADMIN');
-    const a=await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({code,deviceType:'POS_ADMIN'});
-    expect(a.status).toBe(201);
-    const token=await ownerDeviceSession(prisma,a.body.deviceToken);
+    const login=await request(app.getHttpServer()).post('/api/v1/tenant-auth/login-owner').send({restaurantId,password:ownerPassword,deviceType:'POS_ADMIN'});
+    const a=await request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:code,deviceType:'POS_ADMIN'});
+    expect(a.status).toBe(200);
+    const token=a.body.accessToken;
     const route='/api/v1/tenant/me/kiosk-setup';
     expect((await request(app.getHttpServer()).get(route)).status).toBe(401);
     expect((await request(app.getHttpServer()).get(route).set('Authorization','Bearer '+a.body.deviceToken)).status).toBe(401);

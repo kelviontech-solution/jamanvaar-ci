@@ -40,6 +40,7 @@ export class EmailService {
         host: this.config.get<string>('SMTP_HOST'),
         port: Number(this.config.get<string>('SMTP_PORT') ?? 587),
         secure: this.config.get<string>('SMTP_SECURE') === 'true',
+        requireTLS: this.config.get<string>('NODE_ENV') === 'production',
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,
         socketTimeout: 20_000,

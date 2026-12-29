@@ -23,6 +23,8 @@ import { AppCode } from '@prisma/client';
 import { EmailService } from '../notifications/email.service';
 import { passwordResetOtpEmail, restaurantIdRecoveryEmail, recoveryEmailOtpEmail } from '../notifications/email-templates';
 import { RestaurantsService } from '../restaurants/restaurants.service';
+import { FirstLoginService, FirstPasswordRequired } from '../first-login/first-login.service';
+import { ADMIN_IDLE_MS } from '../../common/security/admin-session';
 
 /** A restaurant with a single active branch has an obvious answer for which branch a new terminal belongs to. */
 export async function onlyActiveBranchId(tx: { branch: { findMany: (args: any) => Promise<Array<{ id: string }>> } }, restaurantId: string): Promise<string | null> {
@@ -39,6 +41,7 @@ export interface TenantAccessTokenPayload {
   email: string;
   impersonatedBy?: string; // PlatformUser.id — set only on a support-issued impersonation token
   did?: string; // Device.id - the terminal this session was created on (revoking it ends the session)
+  asid?: string;
 }
 
 export interface TenantLoginResult {
@@ -123,15 +126,17 @@ export class TenantAuthService {
     private readonly audit: AuditService,
     private readonly appEntitlements: ApplicationEntitlementsService,
     private readonly email: EmailService,
-    private readonly restaurants: RestaurantsService
+    private readonly restaurants: RestaurantsService,
+    private readonly firstLogin: FirstLoginService
   ) {}
 
-  private signAccessToken(user: User, deviceId?: string): string {
+  private signAccessToken(user: User, deviceId?: string, adminStartedAt?: Date): string {
     const payload: TenantAccessTokenPayload = {
       sub: user.id,
       restaurantId: user.restaurantId,
       email: user.email,
-      ...(deviceId ? { did: deviceId } : {})
+      ...(deviceId ? { did: deviceId } : {}),
+      ...(adminStartedAt ? { asid: adminStartedAt.toISOString() } : {})
     };
     return this.jwt.sign(payload, {
       secret: this.config.get<string>('JWT_ACCESS_SECRET'),
@@ -184,13 +189,13 @@ export class TenantAuthService {
    * `maxSessionAgeMs` above for why that matters. A fresh login (every other caller) passes
    * nothing, so the new row's own default (now()) correctly marks a brand-new session.
    */
-  private async issueRefreshToken(userId: string, restaurantId: string, deviceId?: string, transaction?: Prisma.TransactionClient, sessionStartedAt?: Date): Promise<{ token: string; expiresAt: Date }> {
+  private async issueRefreshToken(userId: string, restaurantId: string, deviceId?: string, transaction?: Prisma.TransactionClient, sessionStartedAt?: Date, adminSession = false, keepExpiresAt?: Date): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(48).toString('base64url');
     const ttlDays = Number(this.config.get<string>('JWT_REFRESH_TTL_DAYS') ?? 30);
-    const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
+    const expiresAt = keepExpiresAt ?? new Date(Date.now() + (adminSession ? ADMIN_IDLE_MS : ttlDays * 24 * 60 * 60 * 1000));
 
     const create = (tx: Prisma.TransactionClient) => tx.tenantRefreshToken.create({
-      data: { userId, restaurantId, tokenHash: hashRefreshToken(token), expiresAt, deviceId, ...(sessionStartedAt ? { sessionStartedAt } : {}) }
+      data: { userId, restaurantId, tokenHash: hashRefreshToken(token), expiresAt, deviceId, adminSession, ...(sessionStartedAt ? { sessionStartedAt } : {}) }
     });
     if (transaction) await create(transaction);
     else await this.prisma.runAsTenant(restaurantId, create);
@@ -283,7 +288,8 @@ export class TenantAuthService {
       deviceToken: dto.deviceToken,
       deviceType: dto.deviceType,
       appVersion: dto.appVersion,
-      adminOnly: dto.adminOnly, requestedProduct: dto.requestedProduct
+      adminOnly: dto.adminOnly, requestedProduct: dto.requestedProduct,
+      publicKeyJwk: dto.publicKeyJwk
     });
   }
 
@@ -298,7 +304,7 @@ export class TenantAuthService {
   private async authenticateAndRespond(
     candidates: Array<User & { restaurant: RestaurantAuthCheck }>,
     password: string,
-    opts: { deviceId?: string; deviceToken?: string; deviceType?: string; appVersion?: string; adminOnly?: boolean; requestedProduct?: 'QR_ORDERING' }
+    opts: { deviceId?: string; deviceToken?: string; deviceType?: string; appVersion?: string; adminOnly?: boolean; requestedProduct?: 'QR_ORDERING'; requireUniqueMatch?: boolean; publicKeyJwk?: Record<string, unknown> }
   ): Promise<TenantAuthResponse> {
     const { deviceId, deviceToken, deviceType, appVersion } = opts;
     const now = new Date();
@@ -313,8 +319,10 @@ export class TenantAuthService {
         continue;
       }
       if (await bcrypt.compare(password, cand.passwordHash)) {
+        if (matchedUser && opts.requireUniqueMatch) throw new BadRequestException('This email matches more than one restaurant. Use your Jaman ID to choose the restaurant.');
         matchedUser = cand;
-        break;
+        if (!opts.requireUniqueMatch) break;
+        continue;
       }
       triedButWrong.push(cand);
     }
@@ -406,10 +414,16 @@ export class TenantAuthService {
     }
 
     // If a device type or deviceId was passed (e.g. from POS, pos-admin, captain, kds):
+    if (isDeviceActive && activeDevice && deviceType && activeDevice.type !== deviceType) throw new ForbiddenException('Device belongs to a different application');
+    if (isAdminConsoleDevice && !matchedUser.mustChangePassword) {
+      const browserLogin = await this.loginActivatedAdmin(matchedUser, isDeviceActive ? activeDevice : null, opts.appVersion, opts.publicKeyJwk);
+      if (browserLogin) return browserLogin;
+    }
     const isDeviceFlow = Boolean(deviceType || deviceId);
+    if (matchedUser.mustChangePassword && !isDeviceFlow) throw new ForbiddenException('Complete your first activation and choose a new password before accessing your restaurant.');
 
     // Case 1: Device is registered and active -> LOGIN_SUCCESS
-    if (isDeviceActive && activeDevice) {
+    if (isDeviceActive && activeDevice && !matchedUser.mustChangePassword) {
       if (deviceType && activeDevice.type !== deviceType) throw new ForbiddenException('Device belongs to a different application');
       if (matchedUser.role !== 'OWNER' && matchedUser.branchId && activeDevice.branchId !== matchedUser.branchId) throw new ForbiddenException('Sign in on a device assigned to your branch');
       const accessToken = this.signAccessToken(matchedUser, activeDevice.id);
@@ -450,6 +464,8 @@ export class TenantAuthService {
         restaurantId: matchedUser.restaurantId,
         email: matchedUser.email,
         type: 'DEVICE_ACTIVATION',
+        deviceType,
+        credentialVersion: hashOpaqueToken(matchedUser.passwordHash || ''),
         ...(opts.requestedProduct ? { requestedProduct: opts.requestedProduct } : {})
       };
       const activationSessionToken = this.jwt.sign(activationPayload, {
@@ -495,6 +511,32 @@ export class TenantAuthService {
     };
   }
 
+  private async loginActivatedAdmin(user: User & { restaurant: RestaurantAuthCheck }, connectedDevice: { id: string; branchId: string | null } | null, appVersion?: string, publicKeyJwk?: Record<string, unknown>): Promise<TenantLoginSuccess | null> {
+    return this.prisma.runAsTenant(user.restaurantId, async tx => {
+      const restaurant = await tx.restaurant.findUnique({ where: { id: user.restaurantId }, select: { adminActivatedAt: true, adminActivationKeyId: true } });
+      if (!restaurant?.adminActivatedAt) return null;
+      if (restaurant.adminActivationKeyId) {
+        const grant = await tx.activationKey.findUnique({ where: { id: restaurant.adminActivationKeyId }, select: { status: true } });
+        if (!grant || grant.status === 'REVOKED') return null;
+      }
+      const branchId = connectedDevice?.branchId ?? user.branchId ?? await onlyActiveBranchId(tx, user.restaurantId);
+      if (user.role !== 'OWNER' && user.branchId && branchId !== user.branchId) throw new ForbiddenException('Sign in on your assigned branch');
+      if (branchId && !await tx.branch.findFirst({ where: { id: branchId, restaurantId: user.restaurantId, status: 'ACTIVE' }, select: { id: true } })) throw new ForbiddenException('This branch is not active');
+      let enabled = false;
+      for (const app of ['POS_ADMIN','KIOSK_ADMIN','QR_ORDERING'] as AppCode[]) if (await this.appEntitlements.isAppEnabled(tx, user.restaurantId, app, branchId)) { enabled=true;break; }
+      if (!enabled) throw new ForbiddenException('Your subscription does not enable Restaurant Admin');
+      const deviceToken = connectedDevice ? undefined : generateOpaqueToken();
+      const device = connectedDevice
+        ? await tx.device.update({ where: { id: connectedDevice.id }, data: { adminSessionRequired: true, lastSeenAt: new Date(), ...(appVersion ? { appVersion } : {}) } })
+        : await tx.device.create({ data: { restaurantId: user.restaurantId, branchId, type: 'POS_ADMIN', status: 'ACTIVE', name: 'Personal Restaurant Admin browser', activatedAt: new Date(), lastSeenAt: new Date(), adminSessionRequired: true, deviceTokenHash: hashOpaqueToken(deviceToken!), publicKey: publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, appVersion } });
+      const startedAt = new Date();
+      const { token, expiresAt } = await this.issueRefreshToken(user.id, user.restaurantId, device.id, tx, startedAt, true);
+      const accessToken = this.signAccessToken(user, device.id, startedAt);
+      await this.audit.log({ actorType: 'TENANT', actorId: user.id, restaurantId: user.restaurantId, action: 'TENANT_LOGIN', category: 'AUTH', details: { adminBrowser: true, deviceId: device.id } }, tx);
+      return { status: 'LOGIN_SUCCESS', requiresActivation: false, accessToken, refreshToken: token, refreshTokenExpiresAt: expiresAt, user: publicUser(user), restaurant: restaurantProfile(user.restaurant), deviceId: device.id, ...(deviceToken ? { deviceToken } : {}), branchId };
+    });
+  }
+
   /**
    * Owner-only restaurant-code login (spec section 5/33): no email, just the restaurant's
    * customer-facing ID + the owner's password. Delegates to the exact same
@@ -503,11 +545,12 @@ export class TenantAuthService {
    * email-matched one.
    */
   async loginOwner(dto: LoginOwnerDto): Promise<TenantAuthResponse> {
-    const restaurantId = dto.restaurantId ?? (await this.restaurants.resolveByCode(dto.restaurantCode!)).restaurantId;
+    const email = dto.restaurantCode?.includes('@') ? dto.restaurantCode.trim().toLowerCase() : undefined;
+    const restaurantId = dto.restaurantId ?? (email ? undefined : (await this.restaurants.resolveByCode(dto.restaurantCode!)).restaurantId);
 
     const candidates = await this.prisma.runAsPlatform((tx) =>
       tx.user.findMany({
-        where: { restaurantId, role: 'OWNER', status: { not: TenantUserStatus.DISABLED } },
+        where: { ...(restaurantId ? { restaurantId } : {}), ...(email ? { email } : {}), role: 'OWNER', status: { not: TenantUserStatus.DISABLED } },
         include: {
           restaurant: {
             select: { id: true, name: true, status: true, deletedAt: true, legalName: true, gstin: true, fssaiNumber: true, address: true, city: true, state: true }
@@ -520,7 +563,9 @@ export class TenantAuthService {
       deviceId: dto.deviceId,
       deviceToken: dto.deviceToken,
       deviceType: dto.deviceType,
-      appVersion: dto.appVersion, requestedProduct: dto.requestedProduct
+      appVersion: dto.appVersion, requestedProduct: dto.requestedProduct,
+      requireUniqueMatch: Boolean(email && !restaurantId),
+      publicKeyJwk: dto.publicKeyJwk
     });
   }
 
@@ -528,8 +573,8 @@ export class TenantAuthService {
    * Completes device onboarding when an activation key is entered.
    * Atomically validates the key, binds the device, and mints access credentials.
    */
-  async activateDevice(dto: ActivateDeviceDto): Promise<TenantLoginSuccess & { deviceToken: string }> {
-    let decoded: { sub: string; restaurantId: string; email: string; type: string; requestedProduct?: string };
+  async activateDevice(dto: ActivateDeviceDto): Promise<(TenantLoginSuccess & { deviceToken: string }) | FirstPasswordRequired> {
+    let decoded: { sub: string; restaurantId: string; email?: string; type: string; requestedProduct?: string; credentialVersion?: string; activationKeyId?: string; deviceType?: string };
     try {
       decoded = this.jwt.verify(dto.activationSessionToken, {
         secret: this.config.get<string>('JWT_ACCESS_SECRET')
@@ -555,13 +600,15 @@ export class TenantAuthService {
       if (key.restaurantId !== decoded.restaurantId) {
         throw new NotFoundException('Invalid activation key. Please verify the code.');
       }
+      const verifiedUser = await tx.user.findFirst({ where: { id: decoded.sub, restaurantId: decoded.restaurantId, status: 'ACTIVE' } });
+      if (!verifiedUser || (decoded.credentialVersion && decoded.credentialVersion !== hashOpaqueToken(verifiedUser.passwordHash || '')) || (decoded.activationKeyId && decoded.activationKeyId !== key.id) || (decoded.deviceType && decoded.deviceType !== dto.deviceType)) throw new UnauthorizedException('Your sign-in changed. Sign in with your current password again.');
       if (key.status === 'REVOKED') {
         throw new GoneException('This activation key has been revoked by Super Admin.');
       }
       if (key.status === 'REDEEMED') {
         throw new ConflictException('This activation key has already been redeemed.');
       }
-      if (key.status === 'EXPIRED' || key.expiresAt < new Date()) {
+      if (key.status === 'EXPIRED' || (!key.neverExpires && key.expiresAt < new Date())) {
         throw new GoneException('This activation key has expired. Request a new key in Super Admin.');
       }
 
@@ -574,8 +621,8 @@ export class TenantAuthService {
 
       // Check device compatibility (for POS_ADMIN management console, any valid key for this restaurant is accepted)
       const isCompatible =
-        dto.deviceType === 'POS_ADMIN' ||
-        key.allowedDeviceType === 'ANY' ||
+        (dto.deviceType === 'POS_ADMIN' && key.allowedDeviceType === 'KIOSK_ADMIN') ||
+        (key.allowedDeviceType === 'ANY' && dto.deviceType !== 'POS_ADMIN') ||
         key.allowedDeviceType === (dto.deviceType as any);
 
       if (!isCompatible) {
@@ -590,6 +637,8 @@ export class TenantAuthService {
       // create a device from the same key. Claimed atomically here, before any device
       // is created, mirroring the fix there (see its comment for why `updateMany` with
       // a `status` guard is safe under Postgres's READ COMMITTED).
+      const setup = await this.firstLogin.beforeActivation(tx, key.restaurantId, key.id, dto.deviceType, dto.activationSessionToken);
+      if (setup) return setup;
       const claimed = await tx.activationKey.updateMany({
         where: { id: key.id, status: 'ACTIVE' },
         data: { status: 'REDEEMED', redeemedAt: new Date() }
@@ -677,10 +726,16 @@ export class TenantAuthService {
       });
       if (!user) throw new NotFoundException('User account not found');
 
-      const accessToken = this.signAccessToken(user, device.id);
+      const startedAt = new Date();
+      const adminSession = dto.deviceType === 'POS_ADMIN';
+      if (adminSession) {
+        await tx.restaurant.update({ where: { id: user.restaurantId }, data: { adminActivatedAt: startedAt, adminActivationKeyId: key.id } });
+        await tx.device.update({ where: { id: device.id }, data: { adminSessionRequired: true } });
+      }
+      const accessToken = this.signAccessToken(user, device.id, adminSession ? startedAt : undefined);
       const token = randomBytes(48).toString('base64url');
       const ttlDays = Number(this.config.get<string>('JWT_REFRESH_TTL_DAYS') ?? 30);
-      const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
+      const expiresAt = new Date(Date.now() + (adminSession ? ADMIN_IDLE_MS : ttlDays * 24 * 60 * 60 * 1000));
 
       await tx.tenantRefreshToken.create({
         data: {
@@ -688,7 +743,9 @@ export class TenantAuthService {
           restaurantId: user.restaurantId,
           tokenHash: hashRefreshToken(token),
           expiresAt,
-          deviceId: device.id
+          deviceId: device.id,
+          adminSession,
+          sessionStartedAt: startedAt
         }
       });
 
@@ -734,7 +791,7 @@ export class TenantAuthService {
   }
 
   /** Rotates the refresh token — the old one is consumed even if reused later (replay is rejected). */
-  async refresh(refreshToken: string): Promise<TenantLoginResult> {
+  async refresh(refreshToken: string, userActive = false, requireAdminSession = false): Promise<TenantLoginResult> {
     const tokenHash = hashRefreshToken(refreshToken);
 
     // The restaurantId isn't known yet at this point, so this one lookup runs
@@ -744,6 +801,7 @@ export class TenantAuthService {
       tx.tenantRefreshToken.findUnique({ where: { tokenHash }, include: { user: true } })
     );
 
+    if (requireAdminSession && existing && !existing.adminSession) throw new UnauthorizedException('Sign in to Restaurant Admin again.');
     if (existing && existing.revokedAt && existing.expiresAt >= new Date()) {
       // A token that was already used is being presented again: either a replay or a stolen copy. End every session of this user.
       await this.prisma.runAsTenant(existing.user.restaurantId, (tx) =>
@@ -752,13 +810,13 @@ export class TenantAuthService {
       await this.audit.log({ actorType: 'TENANT', actorId: existing.userId, restaurantId: existing.user.restaurantId, action: 'TENANT_REFRESH_TOKEN_REUSE', category: 'AUTH' });
       throw new UnauthorizedException('Invalid refresh token');
     }
-    if (!existing || existing.revokedAt || existing.expiresAt < new Date()) {
+    if (!existing || existing.revokedAt || existing.expiresAt <= new Date()) {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
     const user = existing.user;
 
-    if (user.status !== TenantUserStatus.ACTIVE) throw new UnauthorizedException('Account disabled');
+    if (user.status !== TenantUserStatus.ACTIVE || user.mustChangePassword) throw new UnauthorizedException('Account disabled or first-time setup required');
     // Do not consume a usable token if validation or replacement issuance fails.
     await this.assertSessionStillAllowed(user.restaurantId, existing.deviceId ?? undefined);
 
@@ -766,7 +824,7 @@ export class TenantAuthService {
     // every rotation below) has a hard age cap, independent of how many times it has refreshed.
     // Ends every session of this user on this device the same way reuse-detection above does --
     // continuing to use it past the cap is itself the thing being refused, not just this one token.
-    if (Date.now() - existing.sessionStartedAt.getTime() > this.maxSessionAgeMs()) {
+    if (!existing.adminSession && Date.now() - existing.sessionStartedAt.getTime() > this.maxSessionAgeMs()) {
       await this.prisma.runAsTenant(user.restaurantId, (tx) =>
         tx.tenantRefreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } })
       );
@@ -777,8 +835,8 @@ export class TenantAuthService {
     return this.prisma.runAsTenant(user.restaurantId, async (tx) => {
       const claimed = await tx.tenantRefreshToken.updateMany({ where: { id: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
       if (claimed.count === 0) throw new UnauthorizedException('Invalid refresh token');
-      const accessToken = this.signAccessToken(user, existing.deviceId ?? undefined);
-      const { token: newRefreshToken, expiresAt } = await this.issueRefreshToken(user.id, user.restaurantId, existing.deviceId ?? undefined, tx, existing.sessionStartedAt);
+      const accessToken = this.signAccessToken(user, existing.deviceId ?? undefined, existing.adminSession ? existing.sessionStartedAt : undefined);
+      const { token: newRefreshToken, expiresAt } = await this.issueRefreshToken(user.id, user.restaurantId, existing.deviceId ?? undefined, tx, existing.sessionStartedAt, existing.adminSession, existing.adminSession && !userActive ? existing.expiresAt : undefined);
       return { accessToken, refreshToken: newRefreshToken, refreshTokenExpiresAt: expiresAt, user: publicUser(user) };
     });
   }

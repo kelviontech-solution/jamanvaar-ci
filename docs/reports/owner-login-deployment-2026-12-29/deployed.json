@@ -1,0 +1,66 @@
+{
+  "status": "PASS",
+  "deployedAt": "2026-12-29T00:31:10.989791+00:00",
+  "release": "20261228T174000Z",
+  "services": {
+    "backend": {
+      "imageId": "sha256:8956520718a7cc815ed78bb30ab052df69d91fd56626794b39ccbedb152afee3",
+      "containerId": "60ca60225a9acd20f30aba84a73c27ba7789fafdcf60eb05196cddc2dc43ffa4",
+      "running": true
+    },
+    "frontend": {
+      "imageId": "sha256:a831547d6ef5a1286a806b87442a145d2a9912a6e3672dd28b08588e43e8d2a7",
+      "containerId": "8a984a4d52d039b1d22427d6848957fc2099a21cafd674ae9b693ae4418373d3",
+      "running": true
+    },
+    "pos": {
+      "imageId": "sha256:3d21586e8810994eb72a765672104d9c98d3e5517c60c4b4730e7de28c4ce1cc",
+      "containerId": "9df2ae6511a51f03cb0a985c27a025f569c209796528607f0c395032843b05ce",
+      "running": true
+    },
+    "pos-admin": {
+      "imageId": "sha256:b9a97408ae8175d35ccd02cc1152479dda3714ff8e68ca344a3ee4060bdea1f9",
+      "containerId": "2990cae162959bee0505e260bf3326d4ec12217e25e33a15082481cb294d20bd",
+      "running": true
+    },
+    "captain": {
+      "imageId": "sha256:684c32254e175ad00c3619c96d3360bbea7e14bbc12036c99d6cda85b20a0d67",
+      "containerId": "f6bf52dc1f5f299baa201a0c869b0afc80bc02690966876764b48e0dcd810d59",
+      "running": true
+    },
+    "kds": {
+      "imageId": "sha256:3e503923e069a69b8b7f91218456bba9b8104bbee636030ad22289876c8dd664",
+      "containerId": "4692270dbaa7ad408f1f13768953a4c024f24320ce05b4a07c87899e324e83fb",
+      "running": true
+    },
+    "kiosk-user": {
+      "imageId": "sha256:5c07f490fed6deecc9544092bdda0bf6e5e8a2389773543ab979b3b2e1d1d133",
+      "containerId": "c34d1bddbdf06bb6c23ae1bee8ab75ecc6df46fdc8aaca6cec5e6405fda59cd9",
+      "running": true
+    }
+  },
+  "databaseProxyAndQrUnchanged": true,
+  "preservation": [
+    {
+      "name": "devices",
+      "status": "PASS"
+    },
+    {
+      "name": "users",
+      "status": "PASS"
+    },
+    {
+      "name": "keys",
+      "status": "PASS"
+    },
+    {
+      "name": "orders",
+      "status": "PASS"
+    },
+    {
+      "name": "payments",
+      "status": "PASS"
+    }
+  ],
+  "functionalSmoke": "PENDING"
+}

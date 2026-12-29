@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, expect } = require('playwright/test');
 const root = path.resolve(__dirname, '../..');
-const privateDir = path.join(root, '.jamanvaar/browser-audit');
+const privateDir = process.env.JAMANVAAR_QA_PRIVATE_DIR || path.join(root, '.jamanvaar/browser-audit');
 const reportDir = path.resolve(root, process.env.JAMANVAAR_QA_REPORT_DIR || 'docs/reports/browser-qa-2026-10-06');
 if (!reportDir.startsWith(path.join(root, 'docs', 'reports') + path.sep)) throw Error('QA evidence must stay within workspace docs/reports');
 fs.mkdirSync(path.join(reportDir, 'evidence'), { recursive: true });
@@ -103,7 +103,8 @@ async function test(p, feature, fn, extra = {}) {
   }
 }
 async function api(method, endpoint, data, token = state.platformToken) {
-  const res = await fetch(`http://localhost:${state.port}${endpoint}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) });
+  const admin = [state.adminActivation,state.adminBActivation,state.adminProdActivation,state.adminMobileActivation].find(session => session?.deviceToken && session.deviceToken === token);
+  const res = await fetch(`http://localhost:${state.port}${endpoint}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(admin?.accessToken ? { 'x-owner-authorization': admin.accessToken } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) });
   const body = await res.json().catch(() => null);
   return { status: res.status, body };
 }
