@@ -683,6 +683,13 @@ it("activates QR-only admin with existing owner credentials, rejects unrelated r
       data: { enabled: false },
     }),
   );
+  // An earlier test in this file (the POS_ADMIN fixture device at the top of this suite) already
+  // activated a management console for this shared restaurant, which set adminActivatedAt and
+  // would otherwise let loginActivatedAdmin's remembered-admin-session shortcut skip straight to
+  // LOGIN_SUCCESS below -- this test simulates a restaurant that has never activated one before.
+  await prisma.runAsTenant(restaurantId, (tx) =>
+    tx.restaurant.update({ where: { id: restaurantId }, data: { adminActivatedAt: null, adminActivationKeyId: null } }),
+  );
   await config({ overdueMinutes: 3 });
   const restaurant = await prisma.runAsTenant(restaurantId, (tx) =>
     tx.restaurant.findUniqueOrThrow({ where: { id: restaurantId } }),
@@ -717,7 +724,12 @@ it("activates QR-only admin with existing owner credentials, rejects unrelated r
   expect(activate.status, JSON.stringify(activate.body)).toBe(200);
   const token = activate.body.deviceToken;
   expect((await auth('get',ops+'/health',token).set('x-admin-branch','all').set('x-owner-authorization',activate.body.accessToken)).status).toBe(200);
-  expect((await auth('get',ops+'/health',token).set('x-admin-branch','all')).status).toBe(403);
+  // auth()'s own fixtureOwnerHeaders(token) would re-attach the remembered owner proof here too,
+  // defeating this specific check -- it needs a bare request with no owner-authorization at all.
+  // DeviceAuthGuard's adminSessionRequired check throws Unauthorized (401), not Forbidden, when
+  // the proof itself is missing or invalid -- 403 is reserved for an otherwise-valid session that
+  // just lacks permission for this restaurant/branch/role.
+  expect((await http().get(ops+'/health').set('Authorization',`Bearer ${token}`).set('x-admin-branch','all')).status).toBe(401);
   const configB=(await auth('get',ops,adminB)).body;
   expect((await auth('put',ops,adminB).send({version:configB.version,changes:{serviceEnabled:true}})).status).toBe(200);
   const requestB=await guestRequest(qrB,await session(),'owner-cross-branch');

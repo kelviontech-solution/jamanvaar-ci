@@ -31,6 +31,10 @@ vi.hoisted(() => {
   process.env.BACKUP_S3_ACCESS_KEY_ID = 'S3RVER';
   process.env.BACKUP_S3_SECRET_ACCESS_KEY = 'S3RVER';
   process.env.BACKUP_S3_FORCE_PATH_STYLE = 'true';
+  // Without this, BackupStorageService.upload() never actually encrypts (key is null), so the
+  // download URL takes the old unencrypted presigned-S3 path instead of the authenticated /file
+  // route the tests below assert on.
+  process.env.BACKUP_ENCRYPTION_KEY_B64 = Buffer.alloc(32, 7).toString('base64');
 });
 
 describe('Real off-device backups (S3-compatible storage)', () => {
@@ -124,6 +128,7 @@ describe('Real off-device backups (S3-compatible storage)', () => {
     delete process.env.BACKUP_S3_ACCESS_KEY_ID;
     delete process.env.BACKUP_S3_SECRET_ACCESS_KEY;
     delete process.env.BACKUP_S3_FORCE_PATH_STYLE;
+    delete process.env.BACKUP_ENCRYPTION_KEY_B64;
 
     await prisma.runAsPlatform((tx) => tx.backup.deleteMany({ where: { restaurantId } }));
     // Restaurant deletion cascades away its Subscription (see schema.prisma

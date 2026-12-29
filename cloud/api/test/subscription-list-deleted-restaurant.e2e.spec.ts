@@ -8,6 +8,12 @@ import { PrismaService } from '../src/prisma/prisma.service';
  * security-audit: GET /subscriptions (and /subscriptions/:id) never selected the restaurant's
  * deletedAt -- a deleted restaurant's subscription still listed with no way for the UI to tell,
  * so Renew and Change Tier looked fully usable on it. Both now select deletedAt.
+ *
+ * A later change (d9346fe5, "sync deleted-restaurant data, add dashboards and bulk backup
+ * export") went further for the list specifically: a soft-deleted restaurant's subscription is
+ * now excluded from it entirely, so it stops cluttering the live Subscriptions list -- its full
+ * history remains visible from the dedicated Deleted Restaurants page instead. The detail route
+ * (/subscriptions/:id) is unaffected and still returns it with deletedAt set.
  */
 describe('Subscriptions list exposes restaurant.deletedAt', () => {
   let app: INestApplication;
@@ -51,7 +57,7 @@ describe('Subscriptions list exposes restaurant.deletedAt', () => {
     expect(res.body.restaurant.deletedAt).toBeNull();
   });
 
-  it('restaurant.deletedAt is set after a soft delete, in both the list and the detail route', async () => {
+  it('restaurant.deletedAt is set on the detail route after a soft delete, and the row leaves the live list', async () => {
     const del = await api('patch', `/api/v1/restaurants/${restaurantId}/delete`).send({ reason: 'test cleanup' }) as any;
     expect(del.status).toBe(200);
 
@@ -61,7 +67,6 @@ describe('Subscriptions list exposes restaurant.deletedAt', () => {
 
     const list = await api('get', '/api/v1/subscriptions');
     const row = (list.body as any[]).find((s) => s.id === subscriptionId);
-    expect(row).toBeTruthy();
-    expect(row.restaurant.deletedAt).toBeTruthy();
+    expect(row).toBeUndefined();
   });
 });

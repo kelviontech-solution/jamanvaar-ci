@@ -3,7 +3,7 @@ import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { hashOpaqueToken } from '../src/common/security/token.util';
+import { generateOpaqueToken, hashOpaqueToken } from '../src/common/security/token.util';
 import { StaffSessionService } from '../src/modules/entity-sync/staff-session.service';
 
 /**
@@ -289,9 +289,21 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
   it('rejects a STAFF_USER push from a device type with no staff-management console (Kiosk, KDS, Captain, Kiosk Admin)', async () => {
     const deniedTypes: Array<'KIOSK' | 'KDS' | 'CAPTAIN' | 'KIOSK_ADMIN'> = ['KIOSK', 'KDS', 'CAPTAIN', 'KIOSK_ADMIN'];
     for (const deviceType of deniedTypes) {
-      const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: deviceType, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType });
-      const token = redeem.body.deviceToken as string;
+      let token: string;
+      if (deviceType === 'KIOSK_ADMIN') {
+        // The owner-login activation flow folds Kiosk Admin into the same POS_ADMIN console device
+        // (see tenant-auth.service.ts's activateDevice comment), so a standalone KIOSK_ADMIN device
+        // can no longer be minted through either activation endpoint. This test only needs a real
+        // KIOSK_ADMIN device row to exercise entity-authority's write allowlist, so it is created directly.
+        token = generateOpaqueToken();
+        await prisma.runAsPlatform((tx) =>
+          tx.device.create({ data: { restaurantId, type: 'KIOSK_ADMIN', status: 'ACTIVE', activatedAt: new Date(), deviceTokenHash: hashOpaqueToken(token) } })
+        );
+      } else {
+        const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: deviceType, expiresAt: new Date(Date.now() + 86400000).toISOString() });
+        const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType });
+        token = redeem.body.deviceToken as string;
+      }
 
       const res = await authed('post', '/api/v1/entity-sync/STAFF_USER', token).send({
         events: [{ externalId: `usr-forged-${deviceType}`, payload: { id: `usr-forged-${deviceType}`, roleId: 'role-manager', isActive: true, pinHash: 'pinv1:deadbeefcafef00d' } }]
