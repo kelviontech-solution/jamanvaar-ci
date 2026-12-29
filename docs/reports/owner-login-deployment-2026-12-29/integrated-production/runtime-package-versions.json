@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "imageId": "sha256:3a5e29c10a98332edb84247250be9cbf12ad6b0e390de62f467c93f83475ddf7",
+  "versions": {
+    "zod": "4.6.7",
+    "crossSpawn": "7.1.2",
+    "node": "v24.21.0"
+  }
+}

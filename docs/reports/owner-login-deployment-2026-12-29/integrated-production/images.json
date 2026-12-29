@@ -1,0 +1,39 @@
+{
+  "status": "PASS",
+  "sourceGitCommit": "52d1eaf13f553ad490df9148289dde1958d09d00",
+  "productionUnchanged": true,
+  "images": {
+    "backend": {
+      "tag": "kiosk-integrated-52d1eaf13f55-backend:latest",
+      "id": "sha256:6cb254cae7d4c0d25e4432c34e93f044839f74be45a9118a7c5f76a92ab4fcd1"
+    },
+    "frontend": {
+      "tag": "kiosk-integrated-52d1eaf13f55-frontend:latest",
+      "id": "sha256:35c2043fc260fb431f4e5a0ae0984d178a06ddc3b59e7bd3773c40492454d23a"
+    },
+    "pos": {
+      "tag": "kiosk-integrated-52d1eaf13f55-pos:latest",
+      "id": "sha256:1bca06825762a113c3ad5789eb1ee433bf5ef58051bc8672b2c2f4dff771bff4"
+    },
+    "pos-admin": {
+      "tag": "kiosk-integrated-52d1eaf13f55-pos-admin:latest",
+      "id": "sha256:8e58876a7a664f77f7e11e54f156212bb89cc89eb3879041409bbb5f287e21b5"
+    },
+    "captain": {
+      "tag": "kiosk-integrated-52d1eaf13f55-captain:latest",
+      "id": "sha256:2e6e81643aa397c6822e33f019f6877b0c8f005bbef2e97952f725e75d40e805"
+    },
+    "kds": {
+      "tag": "kiosk-integrated-52d1eaf13f55-kds:latest",
+      "id": "sha256:1a47410819cfea12ed984cc304cbd5529e8d12b2fc2d13141abd26bb5a48b1d3"
+    },
+    "kiosk-user": {
+      "tag": "kiosk-integrated-52d1eaf13f55-kiosk-user:latest",
+      "id": "sha256:53b68a37a622c3da043e389a39714ab3ef2423503cadf8df9766faa6bb4fc7ae"
+    },
+    "qr-guest": {
+      "tag": "kiosk-integrated-52d1eaf13f55-qr-guest:latest",
+      "id": "sha256:f0a3b8d741f70507e3c7b42b64ba29d3c72885cc79174ee3f567d68c9fb4c1d8"
+    }
+  }
+}

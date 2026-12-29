@@ -1,0 +1,282 @@
+{
+  "status": "PASS",
+  "origin": "https://system.kelviontech.in",
+  "checkedAt": "2026-12-29T05:48:10.656Z",
+  "scope": "Unauthenticated HTTPS/guard checks and fresh unregistered production browser profiles; no existing device profiles or customer data modified",
+  "checks": [
+    {
+      "name": "GET /api/v1/health",
+      "status": "PASS",
+      "evidence": {
+        "status": 200,
+        "expected": 200
+      }
+    },
+    {
+      "name": "GET /api/v1/platform/me",
+      "status": "PASS",
+      "evidence": {
+        "status": 401,
+        "expected": 401
+      }
+    },
+    {
+      "name": "GET /api/v1/tenant/me",
+      "status": "PASS",
+      "evidence": {
+        "status": 401,
+        "expected": 401
+      }
+    },
+    {
+      "name": "GET /api/v1/platform/me rejects invalid token",
+      "status": "PASS",
+      "evidence": {
+        "status": 401,
+        "expected": 401
+      }
+    },
+    {
+      "name": "POST /api/v1/platform-auth/refresh",
+      "status": "PASS",
+      "evidence": {
+        "status": 401,
+        "expected": 401
+      }
+    },
+    {
+      "name": "POST /api/v1/tenant-auth/refresh",
+      "status": "PASS",
+      "evidence": {
+        "status": 401,
+        "expected": 401
+      }
+    },
+    {
+      "name": "POST /api/v1/platform-auth/login",
+      "status": "PASS",
+      "evidence": {
+        "status": 400,
+        "expected": 400
+      }
+    },
+    {
+      "name": "POST /api/v1/platform-auth/verify-otp",
+      "status": "PASS",
+      "evidence": {
+        "status": 400,
+        "expected": 400
+      }
+    },
+    {
+      "name": "Plain HTTP redirects to HTTPS",
+      "status": "PASS",
+      "evidence": {
+        "status": 301
+      }
+    },
+    {
+      "name": "super-admin: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "super-admin: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "super-admin: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "pos: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "pos: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "pos: deployed CSP includes SQLite WASM and worker rules",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "pos: actual production SQLite worker and encrypted key store open",
+      "status": "PASS",
+      "evidence": {
+        "storageHealthy": true,
+        "keyCount": 2,
+        "scriptOrWorkerViolations": 0
+      }
+    },
+    {
+      "name": "pos: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "pos-admin: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "pos-admin: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "pos-admin: deployed CSP includes SQLite WASM and worker rules",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "pos-admin: actual production SQLite worker and encrypted key store open",
+      "status": "PASS",
+      "evidence": {
+        "storageHealthy": true,
+        "keyCount": 2,
+        "scriptOrWorkerViolations": 0
+      }
+    },
+    {
+      "name": "pos-admin: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "captain: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "captain: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "captain: deployed CSP includes SQLite WASM and worker rules",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "captain: actual production SQLite worker and encrypted key store open",
+      "status": "PASS",
+      "evidence": {
+        "storageHealthy": true,
+        "keyCount": 2,
+        "scriptOrWorkerViolations": 0
+      }
+    },
+    {
+      "name": "captain: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "kds: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "kds: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "kds: deployed CSP includes SQLite WASM and worker rules",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "kds: actual production SQLite worker and encrypted key store open",
+      "status": "PASS",
+      "evidence": {
+        "storageHealthy": true,
+        "keyCount": 2,
+        "scriptOrWorkerViolations": 0
+      }
+    },
+    {
+      "name": "kds: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "kiosk: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "kiosk: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "kiosk: deployed CSP includes SQLite WASM and worker rules",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "kiosk: actual production SQLite worker and encrypted key store open",
+      "status": "PASS",
+      "evidence": {
+        "storageHealthy": true,
+        "keyCount": 2,
+        "scriptOrWorkerViolations": 0
+      }
+    },
+    {
+      "name": "kiosk: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    },
+    {
+      "name": "qr-guest: deployed route loads",
+      "status": "PASS",
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qr-guest: nosniff response header",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "name": "qr-guest: browser has no uncaught JavaScript errors",
+      "status": "PASS",
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    }
+  ]
+}

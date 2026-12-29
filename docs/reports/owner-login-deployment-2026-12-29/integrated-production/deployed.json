@@ -1,0 +1,73 @@
+{
+  "status": "PASS",
+  "deployedAt": "2026-12-29T05:45:38.358477+00:00",
+  "release": "52d1eaf13f553ad490df9148289dde1958d09d00",
+  "sourceGitCommit": "52d1eaf13f553ad490df9148289dde1958d09d00",
+  "services": {
+    "backend": {
+      "imageId": "sha256:6cb254cae7d4c0d25e4432c34e93f044839f74be45a9118a7c5f76a92ab4fcd1",
+      "containerId": "30d2172f0bfd6055e757f77baa57e91b35cd550f8b372b686be036a26d4de1bc",
+      "running": true
+    },
+    "frontend": {
+      "imageId": "sha256:35c2043fc260fb431f4e5a0ae0984d178a06ddc3b59e7bd3773c40492454d23a",
+      "containerId": "a540ba7bf1a256d836956c9daef0d1dda3cba2cf5b66033f73fb2040c7984192",
+      "running": true
+    },
+    "pos": {
+      "imageId": "sha256:1bca06825762a113c3ad5789eb1ee433bf5ef58051bc8672b2c2f4dff771bff4",
+      "containerId": "afcd860508dc30f06b855b42e92da5ef5fe60f249c6ae2b208ecfb4399ca820c",
+      "running": true
+    },
+    "pos-admin": {
+      "imageId": "sha256:8e58876a7a664f77f7e11e54f156212bb89cc89eb3879041409bbb5f287e21b5",
+      "containerId": "0258fd5ed465db159cdbdf411f37e2f147bf82c2cc6ec7066c289634ede43161",
+      "running": true
+    },
+    "captain": {
+      "imageId": "sha256:2e6e81643aa397c6822e33f019f6877b0c8f005bbef2e97952f725e75d40e805",
+      "containerId": "f11de08e2132d177846695409497b69bff753d069f0c14c8e9f4fbec363b4ed4",
+      "running": true
+    },
+    "kds": {
+      "imageId": "sha256:1a47410819cfea12ed984cc304cbd5529e8d12b2fc2d13141abd26bb5a48b1d3",
+      "containerId": "4f2d59499fbedb7e4d975fd8ad56d8681d53fa4b61f04d17398aca23ed1e49cd",
+      "running": true
+    },
+    "kiosk-user": {
+      "imageId": "sha256:53b68a37a622c3da043e389a39714ab3ef2423503cadf8df9766faa6bb4fc7ae",
+      "containerId": "a56b8824674e91d5e74b523d8fc5e28774de7a34e39a44909f254ceaafcce4f6",
+      "running": true
+    },
+    "qr-guest": {
+      "imageId": "sha256:f0a3b8d741f70507e3c7b42b64ba29d3c72885cc79174ee3f567d68c9fb4c1d8",
+      "containerId": "8bbeab46e6e63d5c6094d3e99cf8f50b51483e6e1f377bd325078d021636d8f0",
+      "running": true
+    }
+  },
+  "databaseAndProxyUnchanged": true,
+  "qrGuestUpdated": true,
+  "preservation": [
+    {
+      "name": "devices",
+      "status": "PASS"
+    },
+    {
+      "name": "users",
+      "status": "PASS"
+    },
+    {
+      "name": "keys",
+      "status": "PASS"
+    },
+    {
+      "name": "orders",
+      "status": "PASS"
+    },
+    {
+      "name": "payments",
+      "status": "PASS"
+    }
+  ],
+  "functionalSmoke": "PENDING"
+}

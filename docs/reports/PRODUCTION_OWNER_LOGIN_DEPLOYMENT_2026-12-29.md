@@ -1,6 +1,6 @@
 # Owner login and latest-code integration — 29 December 2026
 
-The initial owner-login release is live and verified. The final integration with the team's latest Git changes is being prepared; final deployment and completion notification are not yet marked complete.
+The integrated owner-login release is deployed and verified at application revision 52d1eaf13f553ad490df9148289dde1958d09d00 (29 December 2026, 05:45 UTC). All eight images match the reviewed source. Source is pushed to GitHub main and ready for the team to build EXE/APK packages; no native installer was built in this task.
 
 The owner authorized deployment, commit/push, pulling teammates' changes on both machines, and one completion email to kelviontech@gmail.com. Emergency mail is authorized only if progress truly requires the owner's input; none has been necessary.
 
@@ -13,10 +13,24 @@ The owner authorized deployment, commit/push, pulling teammates' changes on both
 | Integrated full root regressions | PASS | [2,957/2,957](owner-login-deployment-2026-12-29/integrated-root.json). |
 | Integrated API/security regressions | PASS | [251/251](owner-login-deployment-2026-12-29/integrated-api.json), including new privacy, recent-login, role/session and isolated actual SMTP/S3 transport tests. |
 | Six frontend typechecks/builds | PASS | [Build evidence](owner-onboarding-2026-12-28/build-checks.json). |
-| Integrated browser acceptance and data recovery | IN PROGRESS | Fresh first entry through all five modules passed. Existing-profile protected exports/restarts and offline cash/reconnection checks passed. Final encrypted-file/CSP repeat pending at report creation. |
-| Final Git push, production-origin image build and second deployment | IN PROGRESS | Final candidate is not yet recorded. |
-| Completion email | BLOCKED | Intentionally withheld until final deployment verification finishes. No completion email has been sent. |
+| Integrated browser acceptance and data recovery | PASS | Fresh first entry through all five modules, existing-profile protected exports/restarts, offline cash/reconnection, encrypted-file fail-closed checks and generated production CSP checks passed before the final native-session follow-up. |
+| Final Git push, production-origin image build and second deployment | PASS | [Pinned images](owner-login-deployment-2026-12-29/integrated-production/images.json), [deployment and preservation](owner-login-deployment-2026-12-29/integrated-production/deployed.json). Eight services running; database/proxy unchanged; credentials, registrations, keys, orders and payments preserved. |
+| Completion email | BLOCKED | Final checks passed; the single authorized notification is the remaining completion step. |
 | Physical/native devices and real payment-provider charging | BLOCKED | Not exercised in this browser-based login release. Existing limitations remain; no hardware or live-charge certification is claimed. |
+
+## Native source handoff and final verification scope
+
+Application source `52d1eaf13f553ad490df9148289dde1958d09d00` is pushed to GitHub main and pulled on the local machine and VM. [Native build handoff](../development/OWNER_LOGIN_NATIVE_BUILD_HANDOFF_2026-12-29.md).
+
+| Check | Status | Evidence |
+|---|---|---|
+| Final focused API/security checks | PASS | [105/105](owner-login-deployment-2026-12-29/final-focused-api.json). Includes owner first-login, shared Admin entitlement/session enforcement, and existing registered Branch Core service behavior. |
+| Installed-origin Admin session | PASS | [6/6](owner-login-deployment-2026-12-29/native-origin.json): encrypted refresh persistence, restoration without cookies, password/key prompts absent, server logout and cached-access rejection. Chromium simulated the native origin. |
+| Five native configurations | PASS | [Code review](owner-login-deployment-2026-12-29/native-code-review.json). WebAssembly workers permitted without arbitrary JavaScript evaluation. Admin TypeScript check passed. |
+| Final EXE/APK build and physical device acceptance | BLOCKED | Deliberately not performed: the owner requested code verification only; the team's packager will build and test installers. No binary or hardware certification is claimed. |
+| Full final regression repeat | BLOCKED | Deferred at the owner's explicit request to prioritize the basic login flow and packaging handoff. Earlier broad attempts failed on fixtures assuming key-only Admin enrollment or old quota/console behavior; those attempts are not reported as passing. Selected fixtures were updated to authenticated enrollment and rerun. The prior baseline's 2,957 root / 251 focused API results remain historical evidence, not a full final-suite pass. |
+
+The final follow-up adds encrypted installed-Admin refresh transport, keeps standard Bearer-prefixed owner headers compatible, separates Admin refresh throttling from public password login, and includes personal Admin browsers in entitlement-disruption warnings while excluding them from physical terminal quotas.
 
 ## Merge decisions and security
 
@@ -30,6 +44,19 @@ Initial failing verification attempts are retained. Missing generated menu-photo
 
 ## Recovery and operating references
 
-The VM's `~/kiosk-backup/production-release-current.json` is the authority for the effective source, pinned Compose images and environment-file locations. Existing data, passwords, physical terminal registrations, encryption keys and backups must remain intact. Database migrations use the separate migrator; the API retains its DML-only runtime credential. Production backups and isolated PostgreSQL 15 reconciliation passed before the first cutover; another fresh checkpoint is required before the integrated cutover.
+The VM's `~/kiosk-backup/production-release-current.json` is the authority for the effective source, pinned Compose images and environment-file locations. Existing data, passwords, physical terminal registrations, encryption keys and backups must remain intact. Database migrations use the separate migrator; the API retains its DML-only runtime credential. Production backups and isolated PostgreSQL 15 reconciliation passed before the first cutover; a fresh off-site checkpoint and PostgreSQL 15 rehearsal also passed before the integrated cutover.
 
 Do not blindly downgrade to an API that ignores session-bound personal Admin credentials. Retain compatible enforcement or revoke only the affected management-browser credentials and refresh sessions as part of an explicitly reviewed rollback. Do not reset the database or physical devices, replace encryption keys, clear browser profiles, or restore over live transactions as routine code rollback. The additive schema and chosen owner passwords stay in place.
+
+
+## Final live acceptance
+
+| Check | Status | Evidence |
+|---|---|---|
+| Fresh off-site checkpoint and isolated restore | PASS | Encrypted daily checkpoint at 05:32 UTC; R2 download/checksum and all 69 tables reconciled at 05:33 UTC. Existing key retained. |
+| Final production-image PostgreSQL 15 rehearsal | PASS | [Preservation/runtime entrypoint](owner-login-deployment-2026-12-29/integrated-production/pg15-rehearsal.json), [21 login/session checks](owner-login-deployment-2026-12-29/integrated-production/image-pilot.json). |
+| Final public HTTPS/browser smoke | PASS | [40/40](owner-login-deployment-2026-12-29/integrated-production/post-deployment-smoke.json). |
+| Final authenticated live login | PASS | [13/13](owner-login-deployment-2026-12-29/integrated-production/authenticated-browser.json). All five modules; shared password; secure Admin cookie; fresh personal browser; rejection of temporary password and bare Admin credential. |
+| Synthetic fixture cleanup | PASS | Only the uniquely named release restaurant and plan were removed. No existing tenant or device reset. |
+
+The initial smoke assertion failed because Captain returned two identical nosniff values from application and proxy. The HTTP response was 200 and both values were verified. The assertion now requires every comma-separated value to equal nosniff; the original attempt is retained in initial-smoke-header-check.json. No security header was removed or relaxed.

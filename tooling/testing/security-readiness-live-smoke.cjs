@@ -27,7 +27,7 @@ async function main(){
    const response=await p.goto(origin+route,{waitUntil:'domcontentloaded',timeout:45000});
    check(`${app}: deployed route loads`,response?.status()===200,{status:response?.status()});
    const headers=await response.allHeaders();
-   check(`${app}: nosniff response header`,headers['x-content-type-options']==='nosniff');
+   check(`${app}: nosniff response header`,!!headers['x-content-type-options']&&headers['x-content-type-options'].split(',').every(value=>value.trim()==='nosniff'));
    if(storage){
     check(`${app}: deployed CSP includes SQLite WASM and worker rules`,headers['content-security-policy']?.includes("'wasm-unsafe-eval'")&&headers['content-security-policy']?.includes('worker-src'));
     await p.waitForFunction(()=>!!window.__jamanvaarStorage,null,{timeout:35000});
