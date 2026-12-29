@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 
@@ -35,8 +35,8 @@ describe('Jamanvaar WhatsApp connector — channels/quote, channels/checkout, pa
   let cfCounter = 0;
 
   const http = () => request(app.getHttpServer());
-  const platform = (method: 'get' | 'post', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(fixtureOwnerHeaders(token));
   const push = (token: string, type: string, externalId: string, payload: Record<string, unknown>) =>
     as('post', `/api/v1/entity-sync/${type}`, token).send({ events: [{ externalId, payload: { id: externalId, ...payload, updatedAt: new Date().toISOString() } }] });
 
@@ -106,7 +106,7 @@ describe('Jamanvaar WhatsApp connector — channels/quote, channels/checkout, pa
     branchId = branch.id;
 
     const keyRes = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + day).toISOString() });
-    const redeemRes = await http().post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: 'POS_ADMIN' });
+    const redeemRes = await redeemFixtureDevice(app, prisma, { code: keyRes.body.code, deviceType: 'POS_ADMIN' });
     const console_ = redeemRes.body.deviceToken as string;
 
     await push(console_, 'MENU_CATEGORY', 'cat-wa-pay', { name: 'Mains', isActive: true, sortOrder: 1 });

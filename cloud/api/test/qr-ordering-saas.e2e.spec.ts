@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
 
@@ -21,8 +21,8 @@ describe('QR ordering (SaaS)', () => {
   const planIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
-  const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post' | 'put', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post' | 'put', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   const now = () => new Date().toISOString();
 
   /** A plan lists its features, as a Super Admin builds one: the restaurant applications it includes and the QR switch. */
@@ -47,8 +47,8 @@ describe('QR ordering (SaaS)', () => {
   async function activate(restaurantId: string, type: string, branchId?: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
     expect(key.status, `activation key for ${type}: ${JSON.stringify(key.body)}`).toBe(201);
-    const res = await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const res = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
+    expect(res.status, JSON.stringify(res.body)).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201));
     return res.body.deviceToken as string;
   }
   const push = (token: string, type: string, externalId: string, payload: Record<string, unknown>) =>

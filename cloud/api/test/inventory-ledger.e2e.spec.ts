@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -22,7 +22,7 @@ describe('Inventory movement ledger', () => {
   let branchBId: string;
 
   const authed = (method: 'get' | 'post', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   const mv = (id: string, itemId: string, delta: number, type = 'SALE') => ({
     movementId: id, itemId, itemName: 'Paneer', type, quantityDelta: delta, unit: 'kg', reason: 'test', occurredAt: new Date().toISOString()
@@ -50,7 +50,7 @@ describe('Inventory movement ledger', () => {
       const key = await authed('post', '/api/v1/activation-keys', platformToken).send({
         restaurantId, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString()
       });
-      return (await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type })).body.deviceToken as string;
+      return (await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type })).body.deviceToken as string;
     };
     a1 = await mk(branchA);
     a2 = await mk(branchA);

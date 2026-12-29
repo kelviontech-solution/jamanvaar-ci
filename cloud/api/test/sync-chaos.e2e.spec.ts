@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -35,11 +35,11 @@ describe(`Sync chaos (seed ${SEED})`, () => {
   let kds: string;
   let admin: string;
 
-  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(fixtureOwnerHeaders(token));
   async function activate(type: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    return (await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type })).body.deviceToken as string;
+    return (await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type })).body.deviceToken as string;
   }
 
   beforeAll(async () => {

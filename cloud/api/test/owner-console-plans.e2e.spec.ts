@@ -1,6 +1,6 @@
 import request from 'supertest';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
-import {createTestApp,createTestPlatformUser,platformLogin} from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, rememberFixtureOwnerResponse, fixtureOwnerHeaders } from './helpers';
 import {PrismaService} from '../src/prisma/prisma.service';
 import {ApplicationEntitlementsService} from '../src/modules/application-entitlements/application-entitlements.service';
 import {AiAssistantService} from '../src/modules/ai-assistant/ai-assistant.service';
@@ -13,8 +13,8 @@ describe('generic owner entry, QR grants and AI under mixed subscriptions',()=>{
  const stamp=Date.now(),email=`owner-console-${stamp}@example.com`,password='Owner-QA9!Restaurant';
  const planIds:string[]=[];
  const http=()=>request(app.getHttpServer());
- const p=(method:'get'|'post'|'patch',url:string)=>http()[method](url).set('Authorization',`Bearer ${platform}`);
- const d=(method:'get'|'post',url:string)=>http()[method](url).set('Authorization',`Bearer ${device}`).set('x-owner-authorization',`Bearer ${owner}`);
+ const p=(method:'get'|'post'|'patch',url:string)=>http()[method](url).set('Authorization',`Bearer ${platform}`).set(fixtureOwnerHeaders(platform));
+ const d=(method:'get'|'post',url:string)=>http()[method](url).set('Authorization',`Bearer ${device}`).set(fixtureOwnerHeaders(device)).set('x-owner-authorization',`Bearer ${owner}`);
  const resolve=()=>prisma.runAsPlatform(tx=>ent.resolve(tx,restaurantId,'QR_ORDERING'));
  beforeAll(async()=>{
   app=await createTestApp();prisma=app.get(PrismaService);ent=app.get(ApplicationEntitlementsService);ai=app.get(AiAssistantService);
@@ -32,7 +32,7 @@ describe('generic owner entry, QR grants and AI under mixed subscriptions',()=>{
  it('QR-only owner activates through the common login without specifying a product',async()=>{
   const key=await p('post','/api/v1/activation-keys').send({restaurantId,branchId,allowedDeviceType:'POS_ADMIN',expiresAt:new Date(Date.now()+86400000).toISOString()});expect(key.status).toBe(201);
   const login=await http().post('/api/v1/tenant-auth/login-owner').send({restaurantId,password,deviceType:'POS_ADMIN'});expect(login.status,JSON.stringify(login.body)).toBe(200);expect(login.body.requiresActivation).toBe(true);
-  const activate=await http().post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN',deviceName:'QR-only owner console'});
+  const activate=await rememberFixtureOwnerResponse(http().post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN',deviceName:'QR-only owner console'}));
   expect([200,201],JSON.stringify(activate.body)).toContain(activate.status);device=activate.body.deviceToken;owner=activate.body.accessToken;expect(device).toBeTruthy();
   expect((await http().get('/api/v1/tenant/me/applications').set('Authorization',`Bearer ${owner}`)).body.enabledApps).toEqual(['QR_ORDERING']);
  });

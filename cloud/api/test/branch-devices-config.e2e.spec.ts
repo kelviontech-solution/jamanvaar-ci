@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { DEVICE_AUTH_CACHE } from '../src/common/guards/device-auth.guard';
 
@@ -20,14 +20,14 @@ describe('branch prices on devices, KDS stations, device verdict cache', () => {
   const F: Record<string, any> = {};
 
   const http = () => request(app.getHttpServer());
-  const platform = (m: 'get' | 'post' | 'patch', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`);
-  const as = (m: 'get' | 'post' | 'put' | 'patch', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`);
+  const platform = (m: 'get' | 'post' | 'patch', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (m: 'get' | 'post' | 'put' | 'patch', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`).set(fixtureOwnerHeaders(t)).set(fixtureOwnerHeaders(t));
   const now = () => new Date().toISOString();
   const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
   async function redeem(rid: string, type: string, extra: Record<string, unknown> = {}) {
     const k = await platform('post', '/api/v1/activation-keys').send({ restaurantId: rid, allowedDeviceType: type, expiresAt: inDays(1), ...extra });
-    const r = await http().post('/api/v1/activation/redeem').send({ code: k.body.code, deviceType: type });
-    if (r.status !== 201) throw new Error(`redeem ${type}: ${r.status} ${JSON.stringify(r.body)}`);
+    const r = await redeemFixtureDevice(app, prisma, { code: k.body.code, deviceType: type });
+    if (r.status !== (['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201)) throw new Error(`redeem ${type}: ${r.status} ${JSON.stringify(r.body)}`);
     return { token: r.body.deviceToken as string, id: r.body.device.id as string };
   }
 

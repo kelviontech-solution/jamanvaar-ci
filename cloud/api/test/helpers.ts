@@ -14,6 +14,36 @@ import { hashOpaqueToken } from '../src/common/security/token.util';
 import { JwtService } from '@nestjs/jwt';
 import { TENANT_JWT_ISSUER, TENANT_JWT_AUDIENCE } from '../src/modules/tenant-auth/tenant-auth.service';
 
+const fixtureOwnerProofs = new Map<string,string>();
+/** Explicit authenticated fixture request context; raw requests remain unmodified. */
+export function fixtureOwnerHeaders(token?: string): Record<string,string> {
+  const proof=token&&fixtureOwnerProofs.get(token);return proof?{'x-owner-authorization':proof}:{};
+}
+export async function rememberFixtureOwnerResponse(response: PromiseLike<request.Response>): Promise<request.Response> {
+  const result=await response;
+  if(result.body?.deviceToken&&result.body?.accessToken)fixtureOwnerProofs.set(result.body.deviceToken,result.body.accessToken);
+  return result;
+}
+/** Resource-test enrollment. Password login itself is covered by the auth suites.
+ * This creates only a restricted fixture proof and still uses the real guarded
+ * activation endpoint; no production guard or request middleware is bypassed. */
+export async function redeemFixtureDevice(app: INestApplication, prisma: PrismaService, body: Record<string,any>): Promise<request.Response> {
+  if(!['POS_ADMIN','KIOSK_ADMIN'].includes(body.deviceType))return request(app.getHttpServer()).post('/api/v1/activation/redeem').send(body);
+  const found=await prisma.runAsPlatform(tx=>tx.activationKey.findUniqueOrThrow({where:{code:body.code}}));
+  const owner=await prisma.runAsPlatform(async tx=>{
+    const u=await tx.user.findFirstOrThrow({where:{restaurantId:found.restaurantId,role:'OWNER'}});
+    if(u.mustChangePassword)throw Error('Phone-password fixtures must complete the real first-login flow');
+    return tx.user.update({where:{id:u.id},data:{...(u.status==='PENDING_ACTIVATION'?{status:'ACTIVE' as const}:{}),...(!u.passwordHash?{passwordHash:await bcrypt.hash('Fixture!Owner84-StrongChoice',4)}:{})}});
+  });
+  const proof=new JwtService().sign({sub:owner.id,restaurantId:found.restaurantId,type:'DEVICE_ACTIVATION',deviceType:'POS_ADMIN',credentialVersion:hashOpaqueToken(owner.passwordHash||'')},{secret:process.env.JWT_ACCESS_SECRET,expiresIn:'15m'});
+  const result=await rememberFixtureOwnerResponse(request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({activationKey:body.code,activationSessionToken:proof,deviceType:'POS_ADMIN',...(body.publicKeyJwk?{publicKeyJwk:body.publicKeyJwk}:{})}));
+  if(result.body?.deviceId){
+    const d=await prisma.runAsPlatform(tx=>tx.device.findUniqueOrThrow({where:{id:result.body.deviceId}}));
+    result.body.device={id:d.id,type:d.type,status:d.status,restaurantId:d.restaurantId,branchId:d.branchId};
+  }
+  return result;
+}
+
 /** Disposable legacy-owner fixture using the real management activation route. */
 export async function activateManagementFixture(app: INestApplication, prisma: PrismaService, restaurantId: string, code: string, deviceType: string) {
   const password = 'Fixture!Owner84-StrongChoice';
@@ -26,15 +56,16 @@ export async function activateManagementFixture(app: INestApplication, prisma: P
 }
 
 /** Authorized test setup, not an HTTP bypass: guards still validate the active owner and exact terminal binding. */
+export async function fixtureUserDeviceSession(prisma: PrismaService, user: {id:string,email:string}, deviceId: string): Promise<string> {
+  const device=await prisma.runAsPlatform(tx=>tx.device.findUniqueOrThrow({where:{id:deviceId}}));
+  const startedAt=new Date();
+  if(device.adminSessionRequired)await prisma.runAsPlatform(tx=>tx.tenantRefreshToken.create({data:{userId:user.id,restaurantId:device.restaurantId,deviceId:device.id,tokenHash:hashOpaqueToken(require('crypto').randomBytes(32).toString('hex')),sessionStartedAt:startedAt,adminSession:true,expiresAt:new Date(Date.now()+7*86400000)}}));
+  return new JwtService().sign({sub:user.id,restaurantId:device.restaurantId,did:device.id,email:user.email,...(device.adminSessionRequired?{asid:startedAt.toISOString()}:{})},{secret:process.env.JWT_ACCESS_SECRET,issuer:TENANT_JWT_ISSUER,audience:TENANT_JWT_AUDIENCE,expiresIn:'15m'});
+}
 export async function ownerDeviceSession(prisma: PrismaService, deviceToken: string): Promise<string> {
-  const device = await prisma.runAsPlatform(tx => tx.device.findUniqueOrThrow({ where: { deviceTokenHash: hashOpaqueToken(deviceToken) } }));
-  const owner = await prisma.runAsTenant(device.restaurantId, async tx => {
-    const existing = await tx.user.findFirstOrThrow({ where: { restaurantId: device.restaurantId, role: 'OWNER' } });
-    return tx.user.update({ where: { id: existing.id }, data: { status: 'ACTIVE' } });
-  });
-  const startedAt = new Date();
-  if (device.adminSessionRequired) await prisma.runAsPlatform(tx => tx.tenantRefreshToken.create({data:{userId:owner.id,restaurantId:device.restaurantId,deviceId:device.id,tokenHash:hashOpaqueToken(require('crypto').randomBytes(32).toString('hex')),sessionStartedAt:startedAt,adminSession:true,expiresAt:new Date(Date.now()+7*86400000)}}));
-  return new JwtService().sign({ sub: owner.id, restaurantId: device.restaurantId, did: device.id, email: owner.email, ...(device.adminSessionRequired ? {asid:startedAt.toISOString()} : {}) }, { secret: process.env.JWT_ACCESS_SECRET, issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE, expiresIn: '15m' });
+  const device=await prisma.runAsPlatform(tx=>tx.device.findUniqueOrThrow({where:{deviceTokenHash:hashOpaqueToken(deviceToken)}}));
+  const owner=await prisma.runAsTenant(device.restaurantId,async tx=>{const u=await tx.user.findFirstOrThrow({where:{restaurantId:device.restaurantId,role:'OWNER'}});return tx.user.update({where:{id:u.id},data:{status:'ACTIVE'}});});
+  return fixtureUserDeviceSession(prisma,owner,device.id);
 }
 
 /** An explicitly authorized finance fixture. Real refund guards still verify scope, signature, expiry and current staff role. */

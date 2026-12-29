@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 
@@ -16,7 +16,7 @@ describe('Payment order creation', () => {
   let kioskToken: string;
 
   const authed = (method: 'get' | 'post', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   const thali = {
     externalItemId: 'thali-1',
@@ -261,7 +261,7 @@ describe('Payment order creation', () => {
 
   it('GET /tenant-summary returns aggregates for a KIOSK_ADMIN device and rejects a plain KIOSK', async () => {
     const keyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeemRes = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: 'KIOSK_ADMIN' });
+    const redeemRes = await redeemFixtureDevice(app, prisma, { code: keyRes.body.code, deviceType: 'KIOSK_ADMIN' });
     const adminToken = redeemRes.body.deviceToken;
 
     const ok = await authed('get', '/api/v1/payments/tenant-summary', adminToken);

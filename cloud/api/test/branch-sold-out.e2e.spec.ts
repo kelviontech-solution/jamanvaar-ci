@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /** Stock belongs to a branch and the menu to the restaurant, so what happens to a dish in one branch must stay there. */
@@ -14,13 +14,13 @@ describe('a dish in one branch does not change the others', () => {
   let platformToken: string;
   const F: Record<string, any> = {};
   const http = () => request(app.getHttpServer());
-  const platform = (m: 'post' | 'get', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`);
-  const as = (m: 'get' | 'post' | 'put', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`);
+  const platform = (m: 'post' | 'get', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (m: 'get' | 'post' | 'put', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`).set(fixtureOwnerHeaders(t)).set(fixtureOwnerHeaders(t));
   const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
   async function redeem(restaurantId: string, type: string, extra: Record<string, unknown> = {}) {
     const k = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, expiresAt: inDays(1), ...extra });
-    const r = await http().post('/api/v1/activation/redeem').send({ code: k.body.code, deviceType: type });
-    if (r.status !== 201) throw new Error(`redeem ${type}: ${r.status} ${JSON.stringify(r.body)}`);
+    const r = await redeemFixtureDevice(app, prisma, { code: k.body.code, deviceType: type });
+    if (r.status !== (['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201)) throw new Error(`redeem ${type}: ${r.status} ${JSON.stringify(r.body)}`);
     return r.body.deviceToken as string;
   }
   async function restaurant(code: string, branches: number) {

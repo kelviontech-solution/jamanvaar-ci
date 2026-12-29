@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BackupStorageService } from './backup-storage.service';
 
 function storage(values: Record<string, string>) {
-  return new BackupStorageService(new ConfigService(values));
+  return new BackupStorageService(new ConfigService({BACKUP_ENCRYPTION_KEY_B64:'', ...values}));
 }
 describe('EC-15 backup encryption policy', () => {
   it('reports production storage unhealthy when the required key is absent', async () => {

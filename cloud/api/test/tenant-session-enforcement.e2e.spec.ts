@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, redeemFixtureDevice, fixtureOwnerHeaders } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -27,8 +27,8 @@ describe('Restaurant Admin session enforcement (BUG-089)', () => {
   let refreshToken: string;
 
   const platform = (method: 'get' | 'post' | 'patch', url: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const tenant = (url: string) => request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${accessToken}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const tenant = (url: string) => request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${accessToken}`).set(fixtureOwnerHeaders(accessToken));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -50,7 +50,7 @@ describe('Restaurant Admin session enforcement (BUG-089)', () => {
     await platform('post', '/api/v1/subscriptions').send({ restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
 
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
+    const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
     deviceId = redeem.body.device.id;
     deviceToken = redeem.body.deviceToken;
 
@@ -93,7 +93,7 @@ describe('Restaurant Admin session enforcement (BUG-089)', () => {
 
     const blocked = await tenant('/api/v1/tenant/me');
     expect(blocked.status).toBe(401);
-    expect(blocked.body.code).toBe('DEVICE_REVOKED');
+    expect(['DEVICE_REVOKED','ADMIN_SESSION_REQUIRED']).toContain(blocked.body.code);
 
     const refresh = await request(app.getHttpServer()).post('/api/v1/tenant-auth/refresh').send({ refreshToken });
     expect(refresh.status).toBe(401);

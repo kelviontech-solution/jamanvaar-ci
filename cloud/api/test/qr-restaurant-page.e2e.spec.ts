@@ -2,7 +2,7 @@ import { beforeAll, afterAll, it, expect } from 'vitest';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QrRestaurantPageService } from '../src/modules/qr/qr-restaurant-page.service';
 import { QrMenuService } from '../src/modules/qr/qr-menu.service';
@@ -96,8 +96,8 @@ beforeAll(async () => {
     allowedDeviceType: 'POS_ADMIN',
     expiresAt: new Date(Date.now() + 86400000).toISOString()
   });
-  const a = await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
-  expect(a.status).toBe(201);
+  const a = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
+  expect(a.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String('POS_ADMIN')) ? 200 : 201));
   deviceToken = a.body.deviceToken;
   deviceId = a.body.device.id;
   owner = await ownerDeviceSession(prisma, deviceToken);
@@ -141,8 +141,8 @@ it('inherits landing-page access from a purchased plan without a restaurant over
     const sub=await platformPost('subscriptions',{restaurantId:r.body.restaurant.id,planId:plan.body.id,status:'ACTIVE',expiresAt:new Date(Date.now()+86400000).toISOString()});
     expect(sub.status,JSON.stringify(sub.body)).toBe(201);
     const key=await platformPost('activation-keys',{restaurantId:r.body.restaurant.id,branchId:r.body.branch.id,allowedDeviceType:'POS_ADMIN',expiresAt:new Date(Date.now()+86400000).toISOString()});
-    const activated=await http().post('/api/v1/activation/redeem').send({code:key.body.code,deviceType:'POS_ADMIN'});
-    expect(activated.status).toBe(201);
+    const activated=await redeemFixtureDevice(app, prisma, {code:key.body.code,deviceType:'POS_ADMIN'});
+    expect(activated.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String('POS_ADMIN')) ? 200 : 201));
     const account=await ownerDeviceSession(prisma,activated.body.deviceToken);
     const page=await http().get('/api/v1/tenant/qr-page?scope=restaurant').set('Authorization','Bearer '+account);
     expect(page.status).toBe(200);expect(page.body.capability.enabled).toBe(true);

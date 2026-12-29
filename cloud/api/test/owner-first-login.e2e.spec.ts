@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, extractCookie } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ActivationKeysService } from '../src/modules/activation-keys/activation-keys.service';
 
@@ -160,10 +160,10 @@ describe('One shared first password and personal Restaurant Admin sessions', () 
   it('Admin and terminal owner sessions keep separate cookies in the same browser',async()=>{
     const r=await readyAdmin(),agent=request.agent(app.getHttpServer());
     const admin=await agent.post('/api/v1/tenant-auth/login-owner').send({restaurantCode:r.code,password,deviceType:'POS_ADMIN'});expect(admin.status).toBe(200);
-    expect(admin.headers['set-cookie'].some((c:string)=>c.startsWith('jamanvaar_admin_refresh='))).toBe(true);
+    expect(extractCookie(admin.headers['set-cookie'],'jamanvaar_admin_refresh')).toBeTruthy();
     const k=await key(r,'POS'),terminal=await api('post','activation/redeem').send({code:k.code,deviceType:'POS'});expect(terminal.status).toBe(201);
     const terminalLogin=await agent.post('/api/v1/tenant-auth/login-owner').send({restaurantCode:r.code,password,deviceType:'POS',deviceId:terminal.body.device.id,deviceToken:terminal.body.deviceToken});expect(terminalLogin.status).toBe(200);
-    expect(terminalLogin.headers['set-cookie'].some((c:string)=>c.startsWith('jamanvaar_tenant_refresh='))).toBe(true);
+    expect(extractCookie(terminalLogin.headers['set-cookie'],'jamanvaar_tenant_refresh')).toBeTruthy();
     const refreshed=await agent.post('/api/v1/tenant-auth/refresh').set('x-admin-session','1').set('x-admin-user-active','1').send({});expect(refreshed.status).toBe(200);
     const claims=JSON.parse(Buffer.from(refreshed.body.accessToken.split('.')[1],'base64url').toString());expect(claims.did).toBe(admin.body.deviceId);expect(claims.asid).toBeDefined();
     const terminalRefresh=await agent.post('/api/v1/tenant-auth/refresh').send({});expect(terminalRefresh.status).toBe(200);expect(JSON.parse(Buffer.from(terminalRefresh.body.accessToken.split('.')[1],'base64url').toString()).did).toBe(terminal.body.device.id);

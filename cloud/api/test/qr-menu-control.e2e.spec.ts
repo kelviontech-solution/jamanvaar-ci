@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
 import { PUBLISHED_DEMO_QR_TOKENS } from '../src/modules/entity-sync/published-demo-qr-tokens';
@@ -21,8 +21,8 @@ describe('QR ordering: restaurant-controlled menu', () => {
   const planIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
-  const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post' | 'put' | 'delete', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post' | 'put' | 'delete', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   const now = () => new Date().toISOString();
   const F: Record<string, any> = {};
 
@@ -41,7 +41,7 @@ describe('QR ordering: restaurant-controlled menu', () => {
   const branch = async (rid: string, name: string, code: string) => (await platform('post', '/api/v1/branches').send({ restaurantId: rid, name, code })).body.id as string;
   async function activate(rid: string, type: string, branchId?: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId: rid, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    return (await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type })).body.deviceToken as string;
+    return (await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type })).body.deviceToken as string;
   }
   const push = (token: string, type: string, id: string, payload: Record<string, unknown>) =>
     as('post', `/api/v1/entity-sync/${type}`, token).send({ events: [{ externalId: id, payload: { id, ...payload, updatedAt: now() } }] });

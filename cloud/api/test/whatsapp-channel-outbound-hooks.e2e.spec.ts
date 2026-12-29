@@ -4,7 +4,7 @@ import { AddressInfo } from 'net';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 
@@ -35,8 +35,8 @@ describe('Jamanvaar WhatsApp connector — outbound order.confirmed / order.stat
   let cfCounter = 0;
 
   const http_ = () => request(app.getHttpServer());
-  const platform = (method: 'get' | 'post', url: string) => http_()[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post', url: string, token: string) => http_()[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post', url: string) => http_()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post', url: string, token: string) => http_()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(fixtureOwnerHeaders(token));
   const push = (token: string, type: string, externalId: string, payload: Record<string, unknown>) =>
     as('post', `/api/v1/entity-sync/${type}`, token).send({ events: [{ externalId, payload: { id: externalId, ...payload, updatedAt: new Date().toISOString() } }] });
 
@@ -121,7 +121,7 @@ describe('Jamanvaar WhatsApp connector — outbound order.confirmed / order.stat
     branchId = branch.id;
 
     const adminKeyRes = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + day).toISOString() });
-    const adminRedeemRes = await http_().post('/api/v1/activation/redeem').send({ code: adminKeyRes.body.code, deviceType: 'POS_ADMIN' });
+    const adminRedeemRes = await redeemFixtureDevice(app, prisma, { code: adminKeyRes.body.code, deviceType: 'POS_ADMIN' });
     const console_ = adminRedeemRes.body.deviceToken as string;
     posToken = console_; // POS_ADMIN is staff-proof-exempt (see order-sync.service.ts), simplest device for pushing status updates in this test
 

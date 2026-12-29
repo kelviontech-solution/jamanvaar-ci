@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -22,9 +22,9 @@ describe('Menu publishing and per-device applied version', () => {
   let kioskId: string;
   let otherAdmin: string;
 
-  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
-  const beat = (token: string, body: Record<string, unknown>) => request(app.getHttpServer()).patch('/api/v1/devices/me/heartbeat').set('Authorization', `Bearer ${token}`).send(body);
+  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
+  const beat = (token: string, body: Record<string, unknown>) => request(app.getHttpServer()).patch('/api/v1/devices/me/heartbeat').set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).send(body);
 
   async function restaurant(name: string) {
     const rest = await platform('post', '/api/v1/restaurants').send({ name: `TEST ${name} ${stamp}`, ownerName: 'Owner', ownerEmail: `${name.toLowerCase().replace(/\W/g, '')}-${stamp}@test.example.com` });
@@ -37,7 +37,7 @@ describe('Menu publishing and per-device applied version', () => {
   }
   async function activate(restaurantId: string, type: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
     return { token: res.body.deviceToken as string, id: res.body.device.id as string };
   }
 
@@ -51,6 +51,9 @@ describe('Menu publishing and per-device applied version', () => {
     kioskAdmin = (await activate(rid, 'KIOSK_ADMIN')).token;
     const k = await activate(rid, 'KIOSK');
     kiosk = k.token; kioskId = k.id;
+    const kioskOnly = await restaurant('MenuVerKioskOnly');
+    await prisma.runAsPlatform(tx=>tx.applicationEntitlement.updateMany({where:{restaurantId:kioskOnly,appCode:'POS_ADMIN'},data:{enabled:false}}));
+    kioskAdmin = (await activate(kioskOnly, 'KIOSK_ADMIN')).token;
     const other = await restaurant('MenuVerOther');
     otherAdmin = (await activate(other, 'POS_ADMIN')).token;
   });
@@ -78,20 +81,20 @@ describe('Menu publishing and per-device applied version', () => {
     expect((await as('get', '/api/v1/menu/version', kiosk)).body.version).toBe(2);
   });
 
-  it('only Restaurant Admin can publish, and versions are per restaurant', async () => {
+  it('authenticated shared owner consoles can publish, terminals cannot, and versions are per restaurant', async () => {
     expect((await as('post', '/api/v1/menu/publish', kiosk).send({})).status).toBe(403);
-    expect((await as('post', '/api/v1/menu/publish', kioskAdmin).send({})).status).toBe(403);
+    expect((await as('post', '/api/v1/menu/publish', kioskAdmin).send({})).status).toBe(201);
     expect((await as('get', '/api/v1/menu/version', otherAdmin)).body.version).toBe(0);
   });
 
   it('a device reports the version it applied, and the fleet shows who is behind', async () => {
     await beat(kiosk, { menuVersion: 1 });
-    let fleet = await as('get', '/api/v1/devices/me/fleet', kioskAdmin);
+    let fleet = await as('get', '/api/v1/devices/me/fleet', admin);
     let k = fleet.body.devices.find((d: { id: string }) => d.id === kioskId);
     expect(k).toMatchObject({ menuVersion: 1, latestMenuVersion: 2, menuStatus: 'behind' });
 
     await beat(kiosk, { menuVersion: 2 });
-    fleet = await as('get', '/api/v1/devices/me/fleet', kioskAdmin);
+    fleet = await as('get', '/api/v1/devices/me/fleet', admin);
     k = fleet.body.devices.find((d: { id: string }) => d.id === kioskId);
     expect(k).toMatchObject({ menuVersion: 2, menuStatus: 'current' });
   });

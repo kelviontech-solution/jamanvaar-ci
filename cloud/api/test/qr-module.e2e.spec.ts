@@ -3,7 +3,7 @@ import { NotificationGatewayService } from '../src/modules/notifications/notific
 import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession, removeDefaultGst } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, ownerDeviceSession, removeDefaultGst, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
@@ -19,7 +19,7 @@ let app: any, prisma: PrismaService, gateway: RazorpayGatewayService;
 let restaurantId: string, planId: string, branch: string, branchB: string, admin: string, adminB: string, qr: string, qrB: string, platform: string;
 const stamp = Date.now(), email = `qr-module-${stamp}@test.example.com`, secret = 'isolated-qr-module-secret';
 const http = () => request(app.getHttpServer());
-const auth = (method: 'get'|'post'|'put', url: string, token = admin) => http()[method](url).set('Authorization', `Bearer ${token}`);
+const auth = (method: 'get'|'post'|'put', url: string, token = admin) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 const push = (type: string, id: string, payload: any) => auth('post', `/api/v1/entity-sync/${type}`).send({events:[{externalId:id,payload:{id,...payload,updatedAt:new Date().toISOString()}}]});
 const body = (key: string, online = false) => ({items:[{itemId:'meal',quantity:1,optionIds:[]}],paymentMethod:online?'ONLINE':'CASH_AT_COUNTER',idempotencyKey:key});
 const place = async (key: string, online = false, token = qr) => { const r = await http().post(`/api/v1/public/qr/${token}/orders`).send(body(key,online)); expect(r.status,JSON.stringify(r.body)).toBe(201); return r.body; };
@@ -51,7 +51,7 @@ beforeAll(async()=>{
  const sub=await auth('post','/api/v1/subscriptions',platform).send({restaurantId,planId,applications:['POS_ADMIN','QR_ORDERING'],status:'ACTIVE',expiresAt:new Date(Date.now()+86400000).toISOString()});expect(sub.status,JSON.stringify(sub.body)).toBe(201);
  branch=await prisma.runAsTenant(restaurantId,async tx=>(await tx.branch.findFirstOrThrow({where:{restaurantId}})).id);
  branchB=(await prisma.runAsTenant(restaurantId,tx=>tx.branch.create({data:{restaurantId,name:'Second branch',code:'SECOND'}}))).id;
- for(const b of [branch,branchB]){const k=await auth('post','/api/v1/activation-keys',platform).send({restaurantId,branchId:b,allowedDeviceType:'POS_ADMIN',expiresAt:new Date(Date.now()+86400000).toISOString()});const r=await http().post('/api/v1/activation/redeem').send({code:k.body.code,deviceType:'POS_ADMIN'});expect(r.status,JSON.stringify(r.body)).toBe(201);if(b===branch)admin=r.body.deviceToken;else adminB=r.body.deviceToken;}
+ for(const b of [branch,branchB]){const k=await auth('post','/api/v1/activation-keys',platform).send({restaurantId,branchId:b,allowedDeviceType:'POS_ADMIN',expiresAt:new Date(Date.now()+86400000).toISOString()});const r=await redeemFixtureDevice(app, prisma, {code:k.body.code,deviceType:'POS_ADMIN'});expect(r.status,JSON.stringify(r.body)).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String('POS_ADMIN')) ? 200 : 201));if(b===branch)admin=r.body.deviceToken;else adminB=r.body.deviceToken;}
  await push('MENU_CATEGORY','main',{name:'Meals',isActive:true});await push('MENU_ITEM','meal',{name:'Gujarati Thali',categoryId:'main',price:250,isAvailable:true,modifierGroupIds:[]});
  await push('DINING_TABLE','table-a',{tableNumber:'TN1',capacity:4,isActive:true,branchId:branch});
  await auth('post','/api/v1/entity-sync/DINING_TABLE',adminB).send({events:[{externalId:'table-b',payload:{id:'table-b',tableNumber:'TN2',capacity:4,isActive:true,branchId:branchB,updatedAt:new Date().toISOString()}}]});
@@ -80,11 +80,11 @@ it('branch B never sees or changes branch A orders or settings',async()=>{
 it('only a current owner session bound to this device can manage restaurant-wide QR defaults and analytics',async()=>{
  const [owner,device]=await prisma.runAsTenant(restaurantId,tx=>Promise.all([tx.user.findFirstOrThrow({where:{restaurantId,role:'OWNER'}}),tx.device.findFirstOrThrow({where:{restaurantId,type:'POS_ADMIN',branchId:branch}})]));
  await prisma.runAsTenant(restaurantId,tx=>tx.user.update({where:{id:owner.id},data:{status:'ACTIVE'}}));
- const proof=new JwtService().sign({sub:owner.id,email:owner.email,restaurantId,did:device.id},{secret:process.env.JWT_ACCESS_SECRET,issuer:TENANT_JWT_ISSUER,audience:TENANT_JWT_AUDIENCE,expiresIn:'5m'});
- expect((await auth('get','/api/v1/restaurant/qr/analytics').set('x-admin-branch','all')).status).toBe(403);
+ const proof=await ownerDeviceSession(prisma,admin);
+ expect((await auth('get','/api/v1/restaurant/qr/analytics').set('x-admin-branch','all').unset('x-owner-authorization')).status).toBe(401);
  const all=await auth('get','/api/v1/restaurant/qr/analytics').set('x-admin-branch','all').set('x-owner-authorization',proof);expect(all.status,JSON.stringify(all.body)).toBe(200);expect(all.body.byBranch.map((b:any)=>b.branchId)).toContain(branchB);
  expect((await auth('get','/api/v1/entity-sync/DINING_TABLE').set('x-admin-branch','all').set('x-owner-authorization',proof)).status).toBe(403);
- expect((await auth('get','/api/v1/restaurant/qr/analytics',adminB).set('x-admin-branch','all').set('x-owner-authorization',proof)).status).toBe(403);
+ expect((await auth('get','/api/v1/restaurant/qr/analytics',adminB).set('x-admin-branch','all').set('x-owner-authorization',proof)).status).toBe(401);
  await prisma.runAsTenant(restaurantId,tx=>tx.user.update({where:{id:owner.id},data:{role:'MANAGER',branchId:branch}}));
  expect((await auth('get','/api/v1/restaurant/qr/analytics').set('x-admin-branch','all').set('x-owner-authorization',proof)).status).toBe(403);
  await prisma.runAsTenant(restaurantId,tx=>tx.user.update({where:{id:owner.id},data:{role:'OWNER',branchId:owner.branchId}}));
@@ -151,14 +151,14 @@ it('requests QR payment activation with owner consent, deduplicates tickets and 
  const entitlement=await prisma.runAsPlatform(tx=>tx.applicationEntitlement.findFirstOrThrow({where:{restaurantId,appCode:'QR_ORDERING',enabled:true}}));
  const config=(entitlement.config??{}) as Prisma.InputJsonObject;
  await prisma.runAsPlatform(async tx=>{await tx.restaurantPaymentConnection.update({where:{restaurantId},data:{status:'NOT_CONNECTED'}});await tx.applicationEntitlement.update({where:{id:entitlement.id},data:{config:{...config,qrOnlinePayments:false}}});});
- expect((await auth('post',path).send({acknowledgeCommission:true})).status).toBe(403);
+ expect((await auth('post',path).unset('x-owner-authorization').send({acknowledgeCommission:true})).status).toBe(401);
  expect((await auth('post',path).set('x-owner-authorization',proof).send({acknowledgeCommission:false})).status).toBe(400);
  expect((await auth('put','/api/v1/restaurant/qr/settings').send({allowOnlinePayment:true})).status).toBe(403);
  const results=await Promise.all([auth('post',path).set('x-owner-authorization',proof).send({acknowledgeCommission:true}),auth('post',path).set('x-owner-authorization',proof).send({acknowledgeCommission:true})]);
  for(const result of results)expect(result.status,JSON.stringify(result.body)).toBe(201);
  expect(results[0].body.ticketId).toBe(results[1].body.ticketId);const ticket=results[0].body.ticketId;
- const preview=()=>http().get(`/api/v1/support-tickets/${ticket}/qr-payment`).set('Authorization',`Bearer ${platform}`);
- const approve=(body:object,token=platform)=>http().patch(`/api/v1/support-tickets/${ticket}/qr-payment`).set('Authorization',`Bearer ${token}`).send(body);
+ const preview=()=>http().get(`/api/v1/support-tickets/${ticket}/qr-payment`).set('Authorization',`Bearer ${platform}`).set(fixtureOwnerHeaders(platform));
+ const approve=(body:object,token=platform)=>http().patch(`/api/v1/support-tickets/${ticket}/qr-payment`).set('Authorization',`Bearer ${token}`).set(fixtureOwnerHeaders(token)).send(body);
  expect((await preview()).body.request.blockedReason).toContain('not included');
  expect((await approve({password})).status).toBe(409);
  const accessReview=await http().patch(`/api/v1/qr-ordering/restaurants/${restaurantId}/entitlement`).set('Authorization',`Bearer ${platform}`).send({onlinePayments:true});expect(accessReview.status,JSON.stringify(accessReview.body)).toBe(200);
@@ -282,7 +282,7 @@ const advancedPath='/api/v1/restaurant/qr/advanced';
 const setCapabilities=async(enabled:boolean)=>prisma.runAsTenant(restaurantId,tx=>tx.applicationEntitlement.updateMany({where:{restaurantId,appCode:'QR_ORDERING'},data:{config:{qrMultilingual:enabled,qrFeedback:enabled,qrKitchenCapacity:enabled,qrOrderHistory:enabled,qrNotifications:enabled,qrSplitPayment:enabled,qrGroupOrdering:enabled,qrPromotions:enabled,qrLoyalty:enabled,qrMultiBranch:enabled,qrInventorySync:enabled}}}));
 const saveAdvanced=async(changes:any,token=admin)=>{const c=await auth('get',advancedPath,token);expect(c.status,JSON.stringify(c.body)).toBe(200);return auth('put',advancedPath,token).send({version:c.body.version,changes});};
 const browserSession=async()=>(await http().post('/api/v1/public/qr/session')).body.session;
-const ownerProof=async()=>{const [owner,device]=await prisma.runAsTenant(restaurantId,tx=>Promise.all([tx.user.findFirstOrThrow({where:{restaurantId,role:'OWNER'}}),tx.device.findFirstOrThrow({where:{restaurantId,type:'POS_ADMIN',branchId:branch}})]));return new JwtService().sign({sub:owner.id,email:owner.email,restaurantId,did:device.id},{secret:process.env.JWT_ACCESS_SECRET,issuer:TENANT_JWT_ISSUER,audience:TENANT_JWT_AUDIENCE,expiresIn:'5m'});};
+const ownerProof=()=>ownerDeviceSession(prisma,admin);
 it('advanced features fail closed under the existing QR license and accept authorized add-on overrides',async()=>{
  const denied=await saveAdvanced({feedbackEnabled:true});expect(denied.status).toBe(403);
  await setCapabilities(true);const c=await auth('get',advancedPath);expect(c.body.capabilities.find((f:any)=>f.code==='QR_FEEDBACK')).toMatchObject({enabled:true,reason:'OK'});
@@ -661,7 +661,7 @@ it('distinguishes saved drafts from live dishes, publishes the reviewed version 
 
 it('requires owner proof for restaurant receipt defaults and keeps a branch override intact',async()=>{
  const path='/api/v1/restaurant/qr/receipts',proof=await ownerDeviceSession(prisma,admin);
- expect((await auth('get',path).set('x-admin-branch','all')).status).toBe(403);
+ expect((await auth('get',path).set('x-admin-branch','all').unset('x-owner-authorization')).status).toBe(401);
  const originalA=(await auth('get',path)).body.design;
  const defaults=await auth('get',path).set('x-admin-branch','all').set('x-owner-authorization',proof);expect(defaults.status,JSON.stringify(defaults.body)).toBe(200);
  const design={...defaults.body.design,footer:'Restaurant default footer'};

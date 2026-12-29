@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { hashOpaqueToken } from '../src/common/security/token.util';
 import { StaffSessionService } from '../src/modules/entity-sync/staff-session.service';
@@ -24,7 +24,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
   const ownerTokens = new Map<string, string>();
 
   const authed = (method: 'get' | 'post', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(ownerTokens.has(token) ? { 'x-owner-authorization': ownerTokens.get(token)! } : {});
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(ownerTokens.has(token) ? { 'x-owner-authorization': ownerTokens.get(token)! } : {});
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -56,7 +56,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
     const redeemRes = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: 'POS' });
     posToken = redeemRes.body.deviceToken;
     const adminKey = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const adminRedeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: adminKey.body.code, deviceType: 'POS_ADMIN' });
+    const adminRedeem = await redeemFixtureDevice(app, prisma, { code: adminKey.body.code, deviceType: 'POS_ADMIN' });
     posAdminToken = adminRedeem.body.deviceToken;
     ownerTokens.set(posAdminToken, await ownerDeviceSession(prisma, posAdminToken));
   });
@@ -241,7 +241,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
 
     it('a KIOSK_ADMIN device pushing MENU_ITEM is unaffected -- this check only applies to POS', async () => {
       const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'KIOSK_ADMIN' });
+      const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'KIOSK_ADMIN' });
       const res = await authed('post', '/api/v1/entity-sync/MENU_ITEM', redeem.body.deviceToken).send({
         events: [{ externalId: 'item-kiosk-sync', payload: { name: 'Kiosk-synced Dish', price: 200, isAvailable: true } }]
       });
@@ -308,7 +308,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
 
   it('a POS_ADMIN device may still write STAFF_USER (the console this data actually comes from)', async () => {
     const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
+    const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
     const posAdminToken = redeem.body.deviceToken as string;
     ownerTokens.set(posAdminToken, await ownerDeviceSession(prisma, posAdminToken));
 
@@ -422,7 +422,7 @@ describe('Generic entity sync bridge (CRM/Inventory/Payments)', () => {
 
     beforeAll(async () => {
       const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'KIOSK_ADMIN' });
+      const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'KIOSK_ADMIN' });
       kioskToken = redeem.body.deviceToken as string;
       posManagerSession = await refundManagerSession(app, prisma, posToken);
     });

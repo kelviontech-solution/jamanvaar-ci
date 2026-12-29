@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 const APPS = ['POS', 'POS_ADMIN', 'CAPTAIN', 'KDS', 'KIOSK', 'KIOSK_ADMIN'];
@@ -24,12 +24,12 @@ describe('Manual restaurant payouts (Route pending)', () => {
 
   const authed = (method: 'get' | 'post' | 'patch', url: string, token?: string) => {
     const req = request(app.getHttpServer())[method](url);
-    return token ? req.set('Authorization', `Bearer ${token}`) : req;
+    return token ? req.set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(fixtureOwnerHeaders(token)) : req;
   };
 
   const deviceFor = async (rid: string, type: string) => {
     const keyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId: rid, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: keyRes.body.code, deviceType: type });
+    const redeem = await redeemFixtureDevice(app, prisma, { code: keyRes.body.code, deviceType: type });
     return redeem.body.deviceToken as string;
   };
 

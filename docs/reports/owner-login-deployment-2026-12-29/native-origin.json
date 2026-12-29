@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "scope": "Disposable local database and Chromium tauri.localhost origin; compiled native binaries not exercised",
+  "checks": [
+    {
+      "name": "Native origin completes owner-authenticated Admin activation",
+      "status": "PASS"
+    },
+    {
+      "name": "Native refresh credential is not stored as plaintext Web Storage",
+      "status": "PASS"
+    },
+    {
+      "name": "Native origin restores and rotates the session without browser cookies",
+      "status": "PASS"
+    },
+    {
+      "name": "Native session restoration does not ask for password or activation again",
+      "status": "PASS"
+    },
+    {
+      "name": "Native logout sends its refresh credential for server revocation",
+      "status": "PASS"
+    },
+    {
+      "name": "Native logout immediately rejects the cached Admin access token",
+      "status": "PASS"
+    }
+  ]
+}

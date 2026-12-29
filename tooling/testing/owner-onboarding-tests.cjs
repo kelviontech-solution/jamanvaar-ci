@@ -3,8 +3,9 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const root=path.resolve(__dirname,'../..'),dir=fs.readFileSync(path.join(root,'.jamanvaar/owner-onboarding-current.txt'),'utf8').trim();
 const state=JSON.parse(fs.readFileSync(path.join(dir,'private-state.json')));
 const u=new URL(state.databaseUrl);if(u.hostname!=='127.0.0.1'||u.port!=='5550'||!/^\/jamanvaar_browser_test_\d+$/.test(u.pathname))throw Error('Expected isolated owner-onboarding database');
-const files=process.argv.slice(2);if(!files.length)files.push('test/owner-first-login.e2e.spec.ts');
-if(files.some(f=>! /^(?:test\/[a-z0-9-]+\.(?:(?:e2e|integration|unit)\.)?spec\.ts|src\/[a-z0-9/-]+\.spec\.ts)$/.test(f)))throw Error('Expected explicit API test files');
+const files=process.argv.slice(2),all=files.length===1&&files[0]==='--all';
+if(all)files.splice(0,1,'test','src');else if(!files.length)files.push('test/owner-first-login.e2e.spec.ts');
+if(!all&&files.some(f=>! /^(?:test\/[a-z0-9-]+\.(?:(?:e2e|integration|unit)\.)?spec\.ts|src\/[a-z0-9/-]+\.spec\.ts)$/.test(f)))throw Error('Expected explicit API test files');
 const id=Date.now(),result=path.join(dir,`api-tests-${id}.json`),fd=fs.openSync(path.join(dir,`api-tests-${id}.log`),'w');
 const env={...process.env,NODE_ENV:'test',DATABASE_URL:state.databaseUrl,TEST_DATABASE_URL:state.databaseUrl,JWT_ACCESS_SECRET:state.jwtSecret,BACKUP_ENCRYPTION_KEY_B64:state.encryptionKey,SMTP_HOST:'',JOBS_DISABLED:'true',PUBLIC_AUTH_RPM:'100000'};
 for(const k of Object.keys(env))if(/RAZORPAY|SMTP_|AWS_|WHATSAPP|JAMANVAAR_SERVICE_SECRET|BACKUP_S3/.test(k))delete env[k];

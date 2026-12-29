@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { BranchStore } from '../../../packages/branch-core/src/store';
 import { BranchCore } from '../../../packages/branch-core/src/core';
@@ -30,11 +30,11 @@ describe('Branch Core <-> Cloud', () => {
   let core: BranchCore;
   let uplink: BranchUplinkHarness;
 
-  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const cloud = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const cloud = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   async function activate(type: string, branchId?: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
     return { token: res.body.deviceToken as string, id: res.body.device.id as string };
   }
 
@@ -48,7 +48,7 @@ describe('Branch Core <-> Cloud', () => {
       const fetchImpl = (async (url: string, init: RequestInit) => {
         if (!this.internetUp) throw new TypeError('fetch failed');
         if (this.failAfterRequests !== null && this.served++ >= this.failAfterRequests) throw new TypeError('connection dropped');
-        return fetch(url, init);
+        return fetch(url, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), ...fixtureOwnerHeaders(token) } });
       }) as unknown as typeof fetch;
       this.uplink = new CloudUplink(c, { cloudBase, deviceToken: token, fetchImpl, timeoutMs: 5000 });
     }
@@ -220,7 +220,7 @@ describe('Branch Core <-> Cloud', () => {
     expect(() => core.authenticate(posToken)).toThrow(/revoked/);
   });
 
-  it('a freshly activated core, started as a service, syncs by itself: local order in, cloud order out, no button pressed', async () => {
+  it('an existing registered core, started as a service, syncs by itself: local order in, cloud order out, no button pressed', async () => {
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
@@ -228,7 +228,15 @@ describe('Branch Core <-> Cloud', () => {
     const dir = mkdtempSync(join(tmpdir(), 'jv-core-run-'));
 
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, branchId: branchA, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    await activate(dir, cloudBase, key.body.code);
+    // New management keys require owner authentication. Existing registered service
+    // credentials remain usable; exercise that supported upgrade path explicitly.
+    await expect(activate(dir, cloudBase, key.body.code)).rejects.toThrow(/Sign in to Restaurant Admin/);
+    const {generateOpaqueToken,hashOpaqueToken}=await import('../src/common/security/token.util');
+    const {sealSecret}=await import('../../../packages/branch-core/src/secret-seal');
+    const credential=generateOpaqueToken();
+    const device=await prisma.runAsPlatform(tx=>tx.device.create({data:{restaurantId,branchId:branchA,type:'POS_ADMIN',status:'ACTIVE',adminSessionRequired:false,deviceTokenHash:hashOpaqueToken(credential)}}));
+    const store=new BranchStore(join(dir,'branch-core.sqlite3'));
+    store.setConfig('cloud_base',cloudBase);store.setConfig('device_token',sealSecret(dir,credential));store.setConfig('device_id',device.id);store.setConfig('restaurant_id',restaurantId);store.setConfig('branch_id',branchA);store.close();
 
     const port = 5300 + Math.floor(Math.random() * 500);
     const running = await run(dir, port, {});

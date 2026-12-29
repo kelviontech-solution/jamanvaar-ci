@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -24,7 +24,7 @@ describe('Order sync bridge + suspension enforcement', () => {
   let kdsToken: string;
 
   const authed = (method: 'get' | 'post' | 'patch', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -196,8 +196,8 @@ describe('Order sync bridge + suspension enforcement', () => {
     expect(unassignedKey.status).toBe(400);
 
     const consoleKey = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const consoleRedeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: consoleKey.body.code, deviceType: 'POS_ADMIN' });
-    expect(consoleRedeem.status).toBe(201);
+    const consoleRedeem = await redeemFixtureDevice(app, prisma, { code: consoleKey.body.code, deviceType: 'POS_ADMIN' });
+    expect(consoleRedeem.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String('POS_ADMIN')) ? 200 : 201));
     const consoleRow = await prisma.runAsPlatform((tx) => tx.device.findUniqueOrThrow({ where: { id: consoleRedeem.body.device.id } }));
     expect(consoleRow.branchId).toBeNull();
     const consolePull = await authed('get', `/api/v1/orders/sync?since=${encodeURIComponent(cursor)}`, consoleRedeem.body.deviceToken);

@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { createTestApp, createTestPlatformUser, ownerDeviceSession, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, ownerDeviceSession, platformLogin, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { randomUUID } from 'node:crypto';
 import { MenuPublicationsService } from '../src/modules/menu-publications/menu-publications.service';
@@ -59,8 +59,8 @@ describe('Simplified admin workflows: actual authorization, allocation, menu and
       expiresAt: new Date(Date.now() + 86400000).toISOString()
     });
     expect(key.status).toBe(201);
-    const activated = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
-    expect(activated.status).toBe(201);
+    const activated = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
+    expect(activated.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String('POS_ADMIN')) ? 200 : 201));
     owner = await ownerDeviceSession(prisma, activated.body.deviceToken);
   }, 90000);
   afterAll(async () => {

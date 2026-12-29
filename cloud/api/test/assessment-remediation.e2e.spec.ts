@@ -4,7 +4,7 @@ import request from 'supertest';
 import { randomUUID, pbkdf2Sync } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { WhatsAppOutboundWebhookService } from '../src/modules/whatsapp-outbound/whatsapp-outbound-webhook.service';
 
@@ -24,7 +24,7 @@ describe('assessment remediations with non-bypass PostgreSQL and real API guards
     expect((await post(platform, '/api/v1/subscriptions', { restaurantId: rid, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 86400000).toISOString() })).status).toBe(201);
     for (const type of ['POS', 'POS_ADMIN', 'KDS']) {
       const key = await post(platform, '/api/v1/activation-keys', { restaurantId: rid, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() }); expect(key.status).toBe(201);
-      const d = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type }); expect(d.status).toBe(201); devices[type] = { id: d.body.device.id, token: d.body.deviceToken };
+      const d = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type }); expect(d.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201)); devices[type] = { id: d.body.device.id, token: d.body.deviceToken };
     }
   }, 120000);
   afterAll(async () => {
@@ -40,13 +40,13 @@ describe('assessment remediations with non-bypass PostgreSQL and real API guards
     return { events: [{ externalId: manager, payload: { id: manager, fullName: 'QA Manager', roleId: 'role-manager', isActive: true, pinHash: `pinv2:${salt.toString('hex')}:${pbkdf2Sync(`${rid}:${pin}`, salt, 100000, 32, 'sha256').toString('hex')}`, updatedAt: new Date().toISOString() } }] };
   };
   it('device credentials alone cannot create a manager on POS, Restaurant Admin or KDS', async () => {
-    for (const kind of ['POS', 'POS_ADMIN', 'KDS']) expect((await post(devices[kind].token, '/api/v1/entity-sync/STAFF_USER', staffBody())).status).toBe(403);
+    for (const kind of ['POS', 'POS_ADMIN', 'KDS']) expect((await post(devices[kind].token, '/api/v1/entity-sync/STAFF_USER', staffBody())).status).toBe(kind==='POS_ADMIN'?401:403);
     expect((await post(devices.POS.token, '/api/v1/staff/verify-manager-pin', { pin })).status).toBe(403);
     expect(await prisma.runAsTenant(rid, tx => tx.syncedEntity.count({ where: { entityType: 'STAFF_USER', externalId: manager } }))).toBe(0);
   });
   it('encoded entity names and trailing slashes do not bypass human authorization', async () => {
     for (const path of ['/api/v1/entity-sync/%53TAFF_USER', '/api/v1/entity-sync/STAFF_USER/']) {
-      expect((await post(devices.POS_ADMIN.token, path, staffBody())).status).toBe(403);
+      expect((await post(devices.POS_ADMIN.token, path, staffBody())).status).toBe(401);
     }
   });
   it('every configuration event is checked before changing the customer UPI destination', async () => {
@@ -54,7 +54,7 @@ describe('assessment remediations with non-bypass PostgreSQL and real API guards
       { externalId: 'qa-ui', payload: {} },
       { externalId: 'qa-receipt', payload: { receipt: { upiId: 'qa-only@example' } } }
     ] });
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(response.body.code).toBe('ADMIN_SESSION_REQUIRED');
   });
   it('a device-bound owner session creates staff, then a real manager may administer POS staff', async () => {

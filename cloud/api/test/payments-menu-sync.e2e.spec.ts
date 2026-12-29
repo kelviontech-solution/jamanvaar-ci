@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('Menu snapshot sync (Kiosk Admin -> cloud)', () => {
@@ -16,7 +16,7 @@ describe('Menu snapshot sync (Kiosk Admin -> cloud)', () => {
   let posToken: string;
 
   const authed = (method: 'get' | 'post', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -57,9 +57,7 @@ describe('Menu snapshot sync (Kiosk Admin -> cloud)', () => {
       allowedDeviceType: 'KIOSK_ADMIN',
       expiresAt: new Date(Date.now() + 86400000).toISOString()
     });
-    const redeemRes = await request(app.getHttpServer())
-      .post('/api/v1/activation/redeem')
-      .send({ code: keyRes.body.code, deviceType: 'KIOSK_ADMIN' });
+    const redeemRes = await redeemFixtureDevice(app, prisma, { code: keyRes.body.code, deviceType: 'KIOSK_ADMIN' });
     kioskAdminToken = redeemRes.body.deviceToken;
 
     const posKeyRes = await authed('post', '/api/v1/activation-keys', platformToken).send({

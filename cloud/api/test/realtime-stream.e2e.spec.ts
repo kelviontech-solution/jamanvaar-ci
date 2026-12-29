@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, redeemFixtureDevice, fixtureOwnerHeaders } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 process.env.REALTIME_RECHECK_MS = '400';
@@ -27,7 +27,7 @@ describe('Realtime stream', () => {
   let adminConsole: string;
   let captainA: string;
 
-  const platform = (method: 'get' | 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
+  const platform = (method: 'get' | 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
 
   async function restaurant(name: string) {
     const rest = await platform('post', '/api/v1/restaurants').send({ name: `TEST ${name} ${stamp}`, ownerName: 'Owner', ownerEmail: `${name.toLowerCase().replace(/\W/g, '')}-${stamp}@test.example.com` });
@@ -40,7 +40,7 @@ describe('Realtime stream', () => {
   }
   async function activate(restaurantId: string, type: string, branchId?: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
     return { token: res.body.deviceToken as string, id: res.body.device.id as string };
   }
 
@@ -159,9 +159,9 @@ describe('Realtime stream', () => {
   it('a menu publish and an inventory movement wake the restaurant\'s devices', async () => {
     const a = listen(kdsA);
     await until(() => a.events.some((e) => e.event === 'ready'));
-    await request(app.getHttpServer()).post('/api/v1/menu/publish').set('Authorization', `Bearer ${adminConsole}`).send({});
+    await request(app.getHttpServer()).post('/api/v1/menu/publish').set('Authorization', `Bearer ${adminConsole}`).set(fixtureOwnerHeaders(adminConsole)).send({});
     await until(() => a.events.some((e) => e.event === 'change' && e.data.kind === 'menu'));
-    await request(app.getHttpServer()).post('/api/v1/inventory/movements').set('Authorization', `Bearer ${adminConsole}`).send({
+    await request(app.getHttpServer()).post('/api/v1/inventory/movements').set('Authorization', `Bearer ${adminConsole}`).set(fixtureOwnerHeaders(adminConsole)).send({
       movements: [{ movementId: `rt-m-${stamp}`, itemId: 'x', itemName: 'X', type: 'SALE', quantityDelta: -1, unit: 'kg', reason: 'r', occurredAt: new Date().toISOString() }]
     });
     await until(() => a.events.some((e) => e.event === 'change' && e.data.kind === 'inventory'));

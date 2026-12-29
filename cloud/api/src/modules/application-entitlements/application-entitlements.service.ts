@@ -154,7 +154,7 @@ export class ApplicationEntitlementsService {
     for (const row of losing) {
       if (!DEVICE_BACKED_APP_CODES.has(row.appCode)) continue;
       const types = await this.deviceTypesForEntitlement(tx, restaurantId, row.appCode);
-      const activeDevices = await tx.device.count({ where: { restaurantId, type: { in: types }, adminSessionRequired: false, status: { not: 'REVOKED' } } });
+      const activeDevices = await tx.device.count({ where: { restaurantId, type: { in: types }, status: { not: 'REVOKED' } } });
       if (activeDevices > 0) deviceImpact.push({ appCode: row.appCode, activeDevices });
     }
     return { losingApps: losing.map((r) => r.appCode), deviceImpact };
@@ -328,7 +328,7 @@ export class ApplicationEntitlementsService {
 
       if (dto.enabled === false && existing.enabled && !dto.acknowledgeDeviceImpact && DEVICE_BACKED_APP_CODES.has(appCode)) {
         const activeDevices = await tx.device.count({
-          where: { restaurantId: existing.restaurantId, type: { in: await this.deviceTypesForEntitlement(tx, existing.restaurantId, appCode) }, adminSessionRequired: false, status: { not: 'REVOKED' } }
+          where: { restaurantId: existing.restaurantId, type: { in: await this.deviceTypesForEntitlement(tx, existing.restaurantId, appCode) }, status: { not: 'REVOKED' } }
         });
         if (activeDevices > 0) {
           throw new ConflictException(

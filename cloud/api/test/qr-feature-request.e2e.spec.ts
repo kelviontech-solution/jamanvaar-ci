@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { beforeAll, afterAll, it, expect, describe } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ApplicationEntitlementsService } from '../src/modules/application-entitlements/application-entitlements.service';
 import { readFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ describe('POST /api/v1/restaurant/qr/feature-request', () => {
   let deviceToken: string;
   let planId: string, branchId: string, supportToken: string, ownerToken: string, platformId: string;
   const http = () => request(app.getHttpServer());
-  const auth = (method: 'get' | 'post', url: string, token = platform) => http()[method](url).set('Authorization', `Bearer ${token}`);
+  const auth = (method: 'get' | 'post', url: string, token = platform) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -50,7 +50,7 @@ describe('POST /api/v1/restaurant/qr/feature-request', () => {
     const key = await auth('post', '/api/v1/activation-keys').send({
       restaurantId, branchId: branch, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString()
     });
-    const redeemed = await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
+    const redeemed = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
     deviceToken = redeemed.body.deviceToken;
     ownerToken = await ownerDeviceSession(prisma, deviceToken);
   });
@@ -65,7 +65,7 @@ describe('POST /api/v1/restaurant/qr/feature-request', () => {
   it('creates a FEATURE_REQUEST support ticket visible to Super Admin, attributed to the restaurant\'s owner', async () => {
     const res = await http()
       .post('/api/v1/restaurant/qr/feature-request')
-      .set('Authorization', `Bearer ${deviceToken}`)
+      .set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken))
       .send({ featureCode: 'QR_SERVICE_REQUESTS', featureLabel: 'Service requests', note: 'Guests keep asking for water at the counter.' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.ticketNumber).toBeTypeOf('number');
@@ -90,13 +90,13 @@ describe('POST /api/v1/restaurant/qr/feature-request', () => {
   it('rejects a request with no feature label', async () => {
     const res = await http()
       .post('/api/v1/restaurant/qr/feature-request')
-      .set('Authorization', `Bearer ${deviceToken}`)
+      .set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken))
       .send({ featureCode: 'QR_LOYALTY', featureLabel: '' });
     expect(res.status).toBe(400);
   });
 
   const requestFeature = async (featureCode: string) => {
-    const response = await http().post('/api/v1/restaurant/qr/feature-request').set('Authorization', `Bearer ${deviceToken}`).send({ featureCode, featureLabel: 'Requested feature' });
+    const response = await http().post('/api/v1/restaurant/qr/feature-request').set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken)).set(fixtureOwnerHeaders(deviceToken)).send({ featureCode, featureLabel: 'Requested feature' });
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     return response.body.ticketId as string;
   };
@@ -177,7 +177,7 @@ describe('POST /api/v1/restaurant/qr/feature-request', () => {
   });
 
   it('preserves branch restrictions, blocks closed requests, and rejects unknown features', async () => {
-    const unknown = await http().post('/api/v1/restaurant/qr/feature-request').set('Authorization', `Bearer ${deviceToken}`).send({ featureCode: 'ALL_PRODUCTS', featureLabel: 'All products' });
+    const unknown = await http().post('/api/v1/restaurant/qr/feature-request').set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken)).send({ featureCode: 'ALL_PRODUCTS', featureLabel: 'All products' });
     expect(unknown.status).toBe(400);
     const id = await requestFeature('QR_FEEDBACK');
     await prisma.runAsPlatform(tx => tx.supportTicket.update({ where: { id }, data: { status: 'CLOSED' } }));

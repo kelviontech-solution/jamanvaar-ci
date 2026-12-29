@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -23,7 +23,7 @@ describe('Order sync payload fidelity and per-order validation', () => {
   let adminDeviceToken: string;
 
   const authed = (method: 'get' | 'post' | 'patch', url: string, token: string) =>
-    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -48,7 +48,7 @@ describe('Order sync payload fidelity and per-order validation', () => {
 
     const mk = async (type: string) => {
       const key = await authed('post', '/api/v1/activation-keys', platformToken).send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+      const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
       return redeem.body.deviceToken as string;
     };
     posToken = await mk('POS');

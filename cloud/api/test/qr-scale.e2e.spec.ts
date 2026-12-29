@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { OrderSyncService } from '../src/modules/order-sync/order-sync.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
@@ -81,8 +81,8 @@ describe('QR ordering: scale, resilience and shared counters', () => {
     let base = '';
     let base2 = '';
     const http = () => request(base);
-    const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`);
-    const as = (method: 'get' | 'post' | 'put' | 'delete', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`);
+    const platform = (method: 'get' | 'post' | 'patch', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+    const as = (method: 'get' | 'post' | 'put' | 'delete', url: string, token: string) => http()[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).set(fixtureOwnerHeaders(token));
     const now = () => new Date().toISOString();
     const tokenOf = (url: string) => url.split('/q/')[1];
     const order = (items: any[], extra: Record<string, unknown> = {}) => ({ items: items.map((i) => ({ optionIds: [], ...i })), idempotencyKey: `k-${Math.random().toString(36).slice(2)}-${Date.now()}`, ...extra });
@@ -98,7 +98,7 @@ describe('QR ordering: scale, resilience and shared counters', () => {
     }
     async function activate(rid: string, type: string, branchId?: string) {
       const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId: rid, ...(branchId ? { branchId } : {}), allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-      return (await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type })).body.deviceToken as string;
+      return (await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type })).body.deviceToken as string;
     }
     /** A restaurant with one branch, a POS, a menu, and `tables` QR-coded tables. */
     async function venue(name: string, planId: string, tables: number) {

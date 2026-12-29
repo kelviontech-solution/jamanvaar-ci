@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -24,15 +24,15 @@ describe('order handoff across every app of one restaurant', () => {
   let consoleToken = '';
 
   const http = () => request(base);
-  const platform = (m: 'get' | 'post', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`);
-  const as = (m: 'get' | 'post', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`);
+  const platform = (m: 'get' | 'post', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (m: 'get' | 'post', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`).set(fixtureOwnerHeaders(t)).set(fixtureOwnerHeaders(t));
   const now = () => new Date().toISOString();
   const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
 
   async function terminal(type: string, branchId: string | null, name: string): Promise<string> {
     const k = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, ...(branchId ? { branchId } : {}), label: name, expiresAt: inDays(1) });
-    const r = await http().post('/api/v1/activation/redeem').send({ code: k.body.code, deviceType: type });
-    if (r.status !== 201) throw new Error(`redeem ${type} ${name}: ${r.status} ${JSON.stringify(r.body)}`);
+    const r = await redeemFixtureDevice(app, prisma, { code: k.body.code, deviceType: type });
+    if (r.status !== (['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201)) throw new Error(`redeem ${type} ${name}: ${r.status} ${JSON.stringify(r.body)}`);
     return r.body.deviceToken as string;
   }
 

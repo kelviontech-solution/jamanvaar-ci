@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, redeemFixtureDevice, fixtureOwnerHeaders } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -24,8 +24,8 @@ describe('Terminal display size (BUG-008)', () => {
   let staffUserToken: string;
   let deviceToken: string;
 
-  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const owner = (method: 'get' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${ownerToken}`);
+  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const owner = (method: 'get' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${ownerToken}`).set(fixtureOwnerHeaders(ownerToken));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -40,7 +40,7 @@ describe('Terminal display size (BUG-008)', () => {
     await platform('post', '/api/v1/subscriptions').send({ restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
 
     const adminKey = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const adminDevice = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: adminKey.body.code, deviceType: 'POS_ADMIN' });
+    const adminDevice = await redeemFixtureDevice(app, prisma, { code: adminKey.body.code, deviceType: 'POS_ADMIN' });
     const session = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login').send({ email: ownerEmail, password: ownerPassword, restaurantId, deviceId: adminDevice.body.device.id, deviceToken: adminDevice.body.deviceToken, deviceType: 'POS_ADMIN' });
     ownerToken = session.body.accessToken;
 
@@ -55,7 +55,7 @@ describe('Terminal display size (BUG-008)', () => {
     // this test's own point is to check a non-owner/manager role against the display
     // endpoint, not to (mis)use POS_ADMIN as an incidental login vehicle for it.
     const staffEmailLogin = `ds-cashier-${stamp}@test.example.com`;
-    const created = await request(app.getHttpServer()).post('/api/v1/tenant/me/users').set('Authorization', `Bearer ${ownerToken}`).send({ email: staffEmailLogin, fullName: 'Cashier One', role: 'STAFF', password: 'cashier-password-123' });
+    const created = await request(app.getHttpServer()).post('/api/v1/tenant/me/users').set('Authorization', `Bearer ${ownerToken}`).set(fixtureOwnerHeaders(ownerToken)).send({ email: staffEmailLogin, fullName: 'Cashier One', role: 'STAFF', password: 'cashier-password-123' });
     expect(created.status).toBe(201);
     const staffSession = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login').send({ email: staffEmailLogin, password: 'cashier-password-123', restaurantId, deviceId: pos.body.device.id, deviceToken: pos.body.deviceToken, deviceType: 'POS' });
     staffUserToken = staffSession.body.accessToken;
@@ -71,8 +71,8 @@ describe('Terminal display size (BUG-008)', () => {
 
   it('who serves tables: the owner changes it; staff, devices and anonymous callers cannot', async () => {
     const url = '/api/v1/tenant/me/table-service';
-    const read = () => request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${ownerToken}`);
-    const write = (token: string, body: unknown) => request(app.getHttpServer()).patch(url).set('Authorization', `Bearer ${token}`).send(body as object);
+    const read = () => request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${ownerToken}`).set(fixtureOwnerHeaders(ownerToken));
+    const write = (token: string, body: unknown) => request(app.getHttpServer()).patch(url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token)).send(body as object);
     expect((await read()).body).toEqual({ captainServesTables: true });
     expect((await write(staffUserToken, { captainServesTables: false })).status).toBe(403);
     expect((await write(deviceToken, { captainServesTables: false })).status).toBe(401);

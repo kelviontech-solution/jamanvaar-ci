@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, rememberFixtureOwnerResponse, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('shared POS_ADMIN device retains separate product authority', () => {
@@ -11,7 +11,7 @@ describe('shared POS_ADMIN device retains separate product authority', () => {
   const restaurants: string[] = [], plans: string[] = [];
   let kioskConsole: string, posConsole: string, kioskDevice: string, posDevice: string, otherKiosk: string;
   let refreshCookie: string;
-  const as = (method: 'get' | 'post' | 'patch', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const as = (method: 'get' | 'post' | 'patch', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   const platform = (method: 'get' | 'post' | 'patch', url: string) => as(method, url, platformToken);
   async function fixture(family: 'KIOSK' | 'RESTAURANT') {
     const rest = await platform('post','/api/v1/restaurants').send({ name: `TEST ${family} ${stamp}-${restaurants.length}`, ownerName: 'Owner', ownerEmail: `qa-product-${stamp}-${restaurants.length}@example.invalid`, ownerPassword: password, skipInviteEmail: true });
@@ -22,15 +22,15 @@ describe('shared POS_ADMIN device retains separate product authority', () => {
     // This fixture does not provide a registered mobile, so it has no public restaurant code.
     const login = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login-owner').send({restaurantId:restaurant.id,password,deviceType:'POS_ADMIN'});
     expect(login.status, JSON.stringify(login.body)).toBe(200);
-    const activated = await request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN'});
+    const activated = await rememberFixtureOwnerResponse(rememberFixtureOwnerResponse(request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN'})));
     expect(activated.status).toBe(200);expect(activated.body.activatedProduct).toBe(family==='KIOSK'?'KIOSK_ADMIN':'POS_ADMIN');
     if (family === 'RESTAURANT') refreshCookie = activated.headers['set-cookie'][0].split(';')[0];
     return {restaurant,token:activated.body.deviceToken};
   }
   async function enroll(restaurantId: string, type: 'POS' | 'KIOSK') {
     const key = await platform('post','/api/v1/activation-keys').send({restaurantId,allowedDeviceType:type,expiresAt:new Date(Date.now()+86400000).toISOString()});
-    const activated = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({code:key.body.code,deviceType:type});
-    expect(activated.status).toBe(201);return activated.body.device.id as string;
+    const activated = await redeemFixtureDevice(app, prisma, {code:key.body.code,deviceType:type});
+    expect(activated.status).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201));return activated.body.device.id as string;
   }
   beforeAll(async()=>{
     app=await createTestApp();prisma=app.get(PrismaService);await createTestPlatformUser(prisma,{email,password});platformToken=(await platformLogin(app,email,password)).body.accessToken;
@@ -56,7 +56,7 @@ describe('shared POS_ADMIN device retains separate product authority', () => {
   });
   it('allows more than 20 legitimate session restorations behind one IP without weakening owner password login throttling',async()=>{
     for (let i=0;i<22;i++) {
-      const response=await request(app.getHttpServer()).post('/api/v1/tenant-auth/refresh').set('Cookie',refreshCookie).send({});
+      const response=await request(app.getHttpServer()).post('/api/v1/tenant-auth/refresh').set('x-admin-session','1').set('Cookie',refreshCookie).send({});
       expect(response.status).toBe(200);expect(response.body.accessToken).toBeTruthy();
       refreshCookie=response.headers['set-cookie'][0].split(';')[0];
     }

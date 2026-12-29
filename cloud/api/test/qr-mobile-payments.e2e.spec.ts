@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { ServiceUnavailableException } from '@nestjs/common';
 import request from 'supertest';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, removeDefaultGst } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, removeDefaultGst, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RazorpayGatewayService } from '../src/modules/payments/razorpay-gateway.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
@@ -12,7 +12,7 @@ let app:any, prisma:PrismaService, gateway:RazorpayGatewayService;
 let restaurantId:string,planId:string,branchId:string,admin:string,device:string,qr:string,platform:string;
 const stamp=Date.now(),email=`qr-mobile-${stamp}@test.example.com`,secret='qr-mobile-isolated-webhook-secret';
 const http=()=>request(app.getHttpServer());
-const auth=(method:'post'|'put'|'get',url:string,token=admin)=>http()[method](url).set('Authorization',`Bearer ${token}`);
+const auth=(method:'post'|'put'|'get',url:string,token=admin)=>http()[method](url).set('Authorization',`Bearer ${token}`).set(fixtureOwnerHeaders(token));
 const push=(type:string,id:string,payload:any)=>auth('post',`/api/v1/entity-sync/${type}`).send({events:[{externalId:id,payload:{id,...payload,updatedAt:new Date().toISOString()}}]});
 const body=(key:string)=>({items:[{itemId:'pizza',quantity:1,optionIds:[]}],paymentMethod:'ONLINE',idempotencyKey:key});
 const place=async(key:string)=>{const r=await http().post(`/api/v1/public/qr/${qr}/orders`).send(body(key));expect(r.status,JSON.stringify(r.body)).toBe(201);return r.body;};
@@ -34,7 +34,7 @@ beforeAll(async()=>{
  await removeDefaultGst(prisma, restaurantId);
  expect((await auth('post','/api/v1/subscriptions',platform).send({restaurantId,planId,status:'ACTIVE',expiresAt:new Date(Date.now()+86400000).toISOString()})).status).toBe(201);
  branchId=await prisma.runAsTenant(restaurantId,async tx=>(await tx.branch.findFirstOrThrow({where:{restaurantId}})).id);
- for(const type of ['POS_ADMIN','POS']){const k=await auth('post','/api/v1/activation-keys',platform).send({restaurantId,branchId,allowedDeviceType:type,expiresAt:new Date(Date.now()+86400000).toISOString()});const r=await http().post('/api/v1/activation/redeem').send({code:k.body.code,deviceType:type});expect(r.status,JSON.stringify(r.body)).toBe(201);if(type==='POS_ADMIN')admin=r.body.deviceToken;else device=r.body.deviceToken;}
+ for(const type of ['POS_ADMIN','POS']){const k=await auth('post','/api/v1/activation-keys',platform).send({restaurantId,branchId,allowedDeviceType:type,expiresAt:new Date(Date.now()+86400000).toISOString()});const r=await redeemFixtureDevice(app, prisma, {code:k.body.code,deviceType:type});expect(r.status,JSON.stringify(r.body)).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201));if(type==='POS_ADMIN')admin=r.body.deviceToken;else device=r.body.deviceToken;}
  await push('MENU_CATEGORY','mains',{name:'Mains',isActive:true});await push('MENU_ITEM','pizza',{name:'Paneer Pizza',categoryId:'mains',price:249,isAvailable:true,modifierGroupIds:[]});
  await push('DINING_TABLE','table-2',{tableNumber:'TN2',capacity:4,isActive:true,branchId});
  expect((await auth('post','/api/v1/menu/publish').send({})).status).toBe(201);

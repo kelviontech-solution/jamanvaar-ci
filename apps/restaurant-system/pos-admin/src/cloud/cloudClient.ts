@@ -1,7 +1,7 @@
 import { KioskConfigurationRepository, KeyValueStore } from '@jamanvaar/database';
 import { activeAdminBranch } from '../adminBranchScope';
 import { stopRealtime, catalogSyncConflicts } from '@jamanvaar/sync';
-import { withFirstLoginPassword } from '@jamanvaar/sync';
+import { withFirstLoginPassword, isInstalledAppShell, KioskVault } from '@jamanvaar/sync';
 import { SessionPersistence } from '@jamanvaar/business';
 import { fetchWithDeadline, withSessionLock } from '@jamanvaar/api';
 import type { OrderSyncPushEvent, OrderSyncPushResult, CloudSyncedOrder, PushedMovement, RemoteMovement } from '@jamanvaar/sync';
@@ -82,6 +82,26 @@ interface CachedEntitlements {
 let accessToken: string | null = null;
 let sessionEpoch = 0;
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
+const nativeAdminVault = new KioskVault('jamanvaar_native_admin_refresh_legacy');
+let nativeAdminBinding = '';
+async function openNativeAdminVault(restaurantId: string, deviceId: string) {
+  const binding=restaurantId+':'+deviceId;
+  if(nativeAdminBinding!==binding){await nativeAdminVault.open(restaurantId,deviceId);nativeAdminBinding=binding;}
+}
+async function nativeAdminRefresh(): Promise<string | undefined> {
+  if(!isInstalledAppShell())return;
+  const r=getRestaurantId(),d=getStoredDeviceId();if(!r||!d)return;
+  await nativeAdminVault.open(r,d);nativeAdminBinding=r+':'+d;
+  const value=nativeAdminVault.get();if(!value)return;
+  const saved=JSON.parse(value) as {token:string;expiresAt:string};
+  if(new Date(saved.expiresAt).getTime()<=Date.now())return;
+  return saved.token;
+}
+async function saveNativeAdminRefresh(body: {refreshToken?:string;refreshTokenExpiresAt?:string;restaurant?:{id:string};user?:{restaurantId:string};deviceId?:string}) {
+  if(!isInstalledAppShell()||!body.refreshToken||!body.refreshTokenExpiresAt)return;
+  const r=body.restaurant?.id||body.user?.restaurantId||getRestaurantId(),d=body.deviceId||getStoredDeviceId();if(!r||!d)throw new Error('Native Admin session has no device binding');
+  await openNativeAdminVault(r,d);await nativeAdminVault.set(JSON.stringify({token:body.refreshToken,expiresAt:body.refreshTokenExpiresAt}));
+}
 
 /** The restaurant this console is connected to (shown so the owner can give it to Kiosk Admin or Captain). */
 export function getStoredRestaurantId(): string | null {
@@ -149,6 +169,7 @@ export function resetTerminal(): void {
   AiConfig.reset();
   sessionEpoch++;
   accessToken = null;
+  nativeAdminVault.clear();nativeAdminBinding='';
   stopRealtime();
   try {
     localStorage.removeItem(RESTAURANT_ID_KEY);
@@ -232,10 +253,13 @@ async function refreshAccessTokenLocked(): Promise<RefreshOutcome> {
   if (!restaurantId) return 'invalid';
   try {
     const activity = SessionPersistence.load('admin');
+    const nativeToken=await nativeAdminRefresh();
+    if(isInstalledAppShell()&&!nativeToken)return 'invalid';
     const res = await fetchWithDeadline(`${API_BASE}/api/v1/tenant-auth/refresh`, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'x-admin-session': '1', 'x-admin-user-active': activity && Date.now() - activity.lastActiveAt < 15 * 60_000 ? '1' : '0' }
+      headers: { 'Content-Type':'application/json','x-admin-session': '1', 'x-admin-user-active': activity && Date.now() - activity.lastActiveAt < 15 * 60_000 ? '1' : '0',...(nativeToken?{'x-refresh-transport':'body'}:{}) },
+      ...(nativeToken?{body:JSON.stringify({refreshToken:nativeToken})}:{})
     });
     if (epoch !== sessionEpoch) return 'invalid';
     if (!res.ok) {
@@ -259,6 +283,7 @@ async function refreshAccessTokenLocked(): Promise<RefreshOutcome> {
     }
     const body = await res.json();
     if (epoch !== sessionEpoch) return 'invalid';
+    await saveNativeAdminRefresh(body);
     accessToken = body.accessToken;
     return 'ok';
   } catch {
@@ -275,15 +300,17 @@ interface RequestOptions {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const requestBody=isInstalledAppShell()&&/^\/api\/v1\/tenant-auth\/(login|login-owner)$/.test(path)?{...(options.body as object),returnRefreshToken:true}:options.body;
   const res = await EndpointResolver.fetch(path, {
     method: options.method ?? 'GET',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       'x-admin-session': '1',
+      ...(isInstalledAppShell()&&path==='/api/v1/tenant-auth/logout'?{'x-refresh-transport':'body'}:{}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
     },
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: requestBody ? JSON.stringify(requestBody) : undefined
   });
 
   if (res.status === 401 && !options.skipAuthRetry) {
@@ -396,6 +423,7 @@ export async function cloudLogin(
     if (result.deviceId && result.deviceToken) {
       saveDeviceRegistration(result.deviceId, result.deviceToken, result.restaurant.id);
     }
+    await saveNativeAdminRefresh(result);
     return {
       requiresActivation: false,
       user: result.user,
@@ -453,6 +481,7 @@ export async function cloudLoginOwner(restaurantCode: string, password: string):
     if (result.deviceId && result.deviceToken) {
       saveDeviceRegistration(result.deviceId, result.deviceToken, result.restaurant.id);
     }
+    await saveNativeAdminRefresh(result);
     return {
       requiresActivation: false,
       user: result.user,
@@ -508,6 +537,7 @@ export async function cloudActivateDevice(
   accessToken = result.accessToken;
   KioskConfigurationRepository.bindBranch(result.branchId);
   saveDeviceRegistration(result.deviceId, result.deviceToken, result.restaurant.id);
+  await saveNativeAdminRefresh(result);
   setRestaurantId(result.restaurant.id);
 
   if (result.activatedProduct) {
@@ -605,8 +635,11 @@ export async function cloudLogout(): Promise<void> {
   sessionEpoch++;
   // Capture the authenticated request, then clear locally before waiting. A slow logout
   // response must not erase an access token obtained by a subsequent login.
-  const revoke = request('/api/v1/tenant-auth/logout', { method: 'POST', skipAuthRetry: true });
+  let nativeToken: string | undefined;
+  try { if(isInstalledAppShell())nativeToken=JSON.parse(nativeAdminVault.get()||'null')?.token; } catch { /* preserve transaction storage; revoke what is available */ }
+  const revoke = request('/api/v1/tenant-auth/logout', { method: 'POST', skipAuthRetry: true, ...(nativeToken?{body:{refreshToken:nativeToken}}:{}) });
   accessToken = null;
+  nativeAdminVault.clear();nativeAdminBinding='';
   try {
     await revoke;
   } catch {

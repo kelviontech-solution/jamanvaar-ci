@@ -3,12 +3,7 @@ import { NotificationGatewayService } from "../src/modules/notifications/notific
 import { createHmac } from "node:crypto";
 import request from "supertest";
 import { beforeAll, afterAll, it, expect, vi } from "vitest";
-import {
-  createTestApp,
-  createTestPlatformUser,
-  platformLogin,
-  refundManagerSession,
-} from "./helpers";
+import { createTestApp, createTestPlatformUser, platformLogin, refundManagerSession, fixtureOwnerHeaders, redeemFixtureDevice, rememberFixtureOwnerResponse } from './helpers';
 import { PrismaService } from "../src/prisma/prisma.service";
 import { RazorpayGatewayService } from "../src/modules/payments/razorpay-gateway.service";
 import { QrRateLimiter } from "../src/modules/qr/qr-rate-limit";
@@ -35,7 +30,7 @@ const stamp = Date.now(),
   secret = "isolated-qr-operations-secret";
 const http = () => request(app.getHttpServer());
 const auth = (method: "get" | "post" | "put", url: string, token = admin) =>
-  http()[method](url).set("Authorization", `Bearer ${token}`);
+  http()[method](url).set("Authorization", `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 const push = (type: string, id: string, payload: any) =>
   auth("post", `/api/v1/entity-sync/${type}`).send({
     events: [
@@ -186,10 +181,8 @@ beforeAll(async () => {
       allowedDeviceType: "POS_ADMIN",
       expiresAt: new Date(Date.now() + 86400000).toISOString(),
     });
-    const r = await http()
-      .post("/api/v1/activation/redeem")
-      .send({ code: k.body.code, deviceType: "POS_ADMIN" });
-    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const r = await redeemFixtureDevice(app, prisma, { code: k.body.code, deviceType: "POS_ADMIN" });
+    expect(r.status, JSON.stringify(r.body)).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String("POS_ADMIN")) ? 200 : 201));
     if (b === branch) admin = r.body.deviceToken;
     else adminB = r.body.deviceToken;
   }
@@ -710,17 +703,17 @@ it("activates QR-only admin with existing owner credentials, rejects unrelated r
   });
   expect(key.status, JSON.stringify(key.body)).toBe(201);
   await prisma.runAsTenant(restaurantId,tx=>tx.applicationEntitlement.updateMany({where:{restaurantId,appCode:'QR_ORDERING'},data:{enabled:false}}));
-  const denied=await http().post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN'});
+  const denied=await rememberFixtureOwnerResponse(http().post('/api/v1/tenant-auth/activate-device').send({activationSessionToken:login.body.activationSessionToken,activationKey:key.body.code,deviceType:'POS_ADMIN'}));
   expect(denied.status).toBe(403);
   await prisma.runAsTenant(restaurantId,tx=>tx.applicationEntitlement.updateMany({where:{restaurantId,appCode:'QR_ORDERING'},data:{enabled:true}}));
-  const activate = await http()
+  const activate = await rememberFixtureOwnerResponse(http()
     .post("/api/v1/tenant-auth/activate-device")
     .send({
       activationSessionToken: login.body.activationSessionToken,
       activationKey: key.body.code,
       deviceType: "POS_ADMIN",
       deviceName: "QR only admin",
-    });
+    }));
   expect(activate.status, JSON.stringify(activate.body)).toBe(200);
   const token = activate.body.deviceToken;
   expect((await auth('get',ops+'/health',token).set('x-admin-branch','all').set('x-owner-authorization',activate.body.accessToken)).status).toBe(200);
@@ -746,11 +739,11 @@ it("activates QR-only admin with existing owner credentials, rejects unrelated r
   ).toBe(403);
   expect(
     (
-      await http().post("/api/v1/tenant-auth/activate-device").send({
+      await rememberFixtureOwnerResponse(http().post("/api/v1/tenant-auth/activate-device").send({
         activationSessionToken: login.body.activationSessionToken,
         activationKey: key.body.code,
         deviceType: "POS_ADMIN",
-      })
+      }))
     ).status,
   ).toBe(409);
 });

@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, redeemFixtureDevice, fixtureOwnerHeaders } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SupportTicketsService } from '../src/modules/support-tickets/support-tickets.service';
 
@@ -29,10 +29,10 @@ describe('Restaurant-raised support tickets (BUG-088)', () => {
   let A: Tenant;
   let B: Tenant;
 
-  const staff = (method: 'get' | 'post' | 'patch', url: string, token = staffToken) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const staff = (method: 'get' | 'post' | 'patch', url: string, token = staffToken) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   const tenant = (t: Tenant, method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${t.token}`);
 
-  const setup = (method: 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${setupToken}`);
+  const setup = (method: 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${setupToken}`).set(fixtureOwnerHeaders(setupToken));
 
   async function makeTenant(label: string): Promise<Tenant> {
     const ownerEmail = `rt-${label}-${stamp}@test.example.com`;
@@ -43,7 +43,7 @@ describe('Restaurant-raised support tickets (BUG-088)', () => {
     await request(app.getHttpServer()).post('/api/v1/tenant-auth/set-initial-password').send({ restaurantId, email: ownerEmail, activationToken: rest.body.activationToken, newPassword: ownerPassword });
     await setup('post', '/api/v1/subscriptions').send({ restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
     const key = await setup('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const redeem = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' });
+    const redeem = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' });
     const session = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login').send({ email: ownerEmail, password: ownerPassword, restaurantId, deviceId: redeem.body.device.id, deviceToken: redeem.body.deviceToken, deviceType: 'POS_ADMIN' });
     const branch = await prisma.runAsPlatform((tx) => tx.branch.findFirstOrThrow({ where: { restaurantId } }));
     const t = { restaurantId, token: session.body.accessToken as string, branchId: branch.id, deviceId: redeem.body.device.id as string, name };

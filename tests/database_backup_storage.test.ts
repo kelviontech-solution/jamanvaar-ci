@@ -1,3 +1,4 @@
+/// <reference path="../cloud/api/test/s3rver.d.ts" />
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -27,8 +27,8 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
   let posId: string;
   let otherKioskId: string;
 
-  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   async function restaurant(name: string, family: 'KIOSK' | 'RESTAURANT', tier: 'CORE' | 'PRO') {
     const rest = await platform('post', '/api/v1/restaurants').send({ name: `TEST ${name} ${stamp}`, ownerName: 'Owner', ownerEmail: `${name.toLowerCase().replace(/\W/g, '')}-${stamp}@test.example.com` });
@@ -41,7 +41,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
   }
   async function activate(restaurantId: string, type: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const res = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type });
+    const res = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type });
     return { token: res.body.deviceToken as string, id: res.body.device.id as string };
   }
 
@@ -63,7 +63,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
     // A separate RESTAURANT-family plan for the same restaurant gives it a POS.
     const posPlan = await platform('post', '/api/v1/plans').send({ tier: 'CORE', productFamily: 'RESTAURANT', name: `TEST Fleet POS Plan ${stamp}`, priceMonthly: 500000, maxBranches: 3, maxDevices: 20, maxUsers: 20, entitlements: {} });
     planIds.push(posPlan.body.id);
-    await platform('post', '/api/v1/subscriptions').send({ restaurantId: rid, planId: posPlan.body.id, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
+    await platform('post', '/api/v1/subscriptions').send({ restaurantId: rid, planId: posPlan.body.id, applications: ['POS'], status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
     const pos = await activate(rid, 'POS');
     posToken = pos.token; posId = pos.id;
   });
@@ -156,7 +156,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
       // Simulate an abandoned test terminal: activated once, never heartbeats since, well past "offline".
       await prisma.runAsPlatform((tx) => tx.device.update({ where: { id: ghost.id }, data: { lastSeenAt: new Date(Date.now() - 20 * 60 * 1000) } }));
 
-      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${ghost.id}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${ghost.id}`).set('Authorization', `Bearer ${kioskAdmin}`).set(fixtureOwnerHeaders(kioskAdmin));
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ deleted: true, id: ghost.id });
 
@@ -167,13 +167,13 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
 
     it('refuses to remove a kiosk that is still online', async () => {
       const live = await activate(restaurantIds[0], 'KIOSK'); // just activated -- lastSeenAt is now, so it's "online"
-      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${live.id}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${live.id}`).set('Authorization', `Bearer ${kioskAdmin}`).set(fixtureOwnerHeaders(kioskAdmin));
       expect(res.status).toBe(409);
       expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: live.id } }))).not.toBeNull();
     });
 
     it('cannot remove a device belonging to another restaurant', async () => {
-      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${otherKioskId}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${otherKioskId}`).set('Authorization', `Bearer ${kioskAdmin}`).set(fixtureOwnerHeaders(kioskAdmin));
       expect(res.status).toBe(404);
       expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: otherKioskId } }))).not.toBeNull();
     });
@@ -187,7 +187,7 @@ describe('Device fleet and commands issued by Kiosk Admin', () => {
     });
 
     it('cannot remove the console device itself', async () => {
-      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${kioskAdminId}`).set('Authorization', `Bearer ${kioskAdmin}`);
+      const res = await request(app.getHttpServer()).delete(`/api/v1/devices/me/fleet/${kioskAdminId}`).set('Authorization', `Bearer ${kioskAdmin}`).set(fixtureOwnerHeaders(kioskAdmin));
       expect(res.status).toBe(403);
       expect(await prisma.runAsPlatform((tx) => tx.device.findUnique({ where: { id: kioskAdminId } }))).not.toBeNull();
     });

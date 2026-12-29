@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QrRateLimiter } from '../src/modules/qr/qr-rate-limit';
 
@@ -22,8 +22,8 @@ describe('QR menu: what has run out is not offered, live', () => {
   let token = '';
 
   const http = () => request(app.getHttpServer());
-  const platform = (method: 'get' | 'post', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const as = (method: 'get' | 'post' | 'put', url: string, t: string) => http()[method](url).set('Authorization', `Bearer ${t}`);
+  const platform = (method: 'get' | 'post', url: string) => http()[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (method: 'get' | 'post' | 'put', url: string, t: string) => http()[method](url).set('Authorization', `Bearer ${t}`).set(fixtureOwnerHeaders(t)).set(fixtureOwnerHeaders(t));
   const push = (type: string, externalId: string, payload: Record<string, unknown>) =>
     as('post', `/api/v1/entity-sync/${type}`, consoleToken).send({ events: [{ externalId, payload: { id: externalId, ...payload, updatedAt: new Date().toISOString() } }] });
   const menuNames = async () => (await http().get(`/api/v1/public/qr/${token}/menu`)).body.items.map((i: { name: string }) => i.name) as string[];
@@ -48,7 +48,7 @@ describe('QR menu: what has run out is not offered, live', () => {
     await platform('post', '/api/v1/subscriptions').send({ restaurantId, planId, status: 'ACTIVE', expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() });
     const branchId = (await platform('post', '/api/v1/branches').send({ restaurantId, name: 'Live Main', code: 'LVM' })).body.id as string;
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: 'POS_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    consoleToken = (await http().post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: 'POS_ADMIN' })).body.deviceToken;
+    consoleToken = (await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: 'POS_ADMIN' })).body.deviceToken;
 
     await push('TAX_GROUP', 'tax-l', { name: 'GST 5', cgstPercent: 2.5, sgstPercent: 2.5, igstPercent: 5, isInclusive: false, isActive: true });
     await push('MENU_CATEGORY', 'cat-l', { name: 'Mains', isActive: true, sortOrder: 1 });

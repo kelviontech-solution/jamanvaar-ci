@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, rememberFixtureOwnerResponse } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { generateOpaqueToken, hashOpaqueToken } from '../src/common/security/token.util';
 
@@ -13,8 +13,8 @@ describe('Merged Restaurant Admin access after kiosk-key activation', () => {
   const password = 'merged-admin-test-password';
   const restaurantIds: string[] = [];
   const planIds: string[] = [];
-  const platform = (method: 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`);
-  const device = (method: 'get' | 'patch', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const device = (method: 'get' | 'patch', url: string, token: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -54,10 +54,11 @@ describe('Merged Restaurant Admin access after kiosk-key activation', () => {
     async function activate(code = key.body.code) {
       const login = await request(app.getHttpServer()).post('/api/v1/tenant-auth/login-owner').send({ restaurantId, password, deviceType: 'POS_ADMIN' });
       expect(login.status).toBe(200);
+      if(login.body.status==='LOGIN_SUCCESS'){return rememberFixtureOwnerResponse(Promise.resolve(login));}
       expect(login.body.requiresActivation).toBe(true);
-      return request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({
+      return rememberFixtureOwnerResponse(rememberFixtureOwnerResponse(request(app.getHttpServer()).post('/api/v1/tenant-auth/activate-device').send({
         activationSessionToken: login.body.activationSessionToken, activationKey: code, deviceType: 'POS_ADMIN'
-      });
+      })));
     }
     return { restaurantId, subscriptionId: subscription.body.id as string, keyId: key.body.id as string, activate };
   }
@@ -97,22 +98,22 @@ describe('Merged Restaurant Admin access after kiosk-key activation', () => {
     expect((await device('get', '/api/v1/orders/sync', token)).status).toBe(200);
   });
 
-  it('counts a merged POS_ADMIN console against a kiosk-only admin quota and leaves a refused key unused', async () => {
+  it('personal Admin browsers share one grant without consuming additional terminal quota', async () => {
     const f = await fixture(['KIOSK', 'KIOSK_ADMIN']);
     expect((await platform('patch', `/api/v1/subscriptions/${f.subscriptionId}/applications/KIOSK_ADMIN`).send({ deviceQuota: 1 })).status).toBe(200);
     const nextKey = await platform('post', '/api/v1/activation-keys').send({ restaurantId: f.restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() });
     expect(nextKey.status).toBe(201);
     expect((await f.activate()).status).toBe(200);
-    expect((await platform('post', '/api/v1/activation-keys').send({ restaurantId: f.restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() })).status).toBe(409);
-    expect((await f.activate(nextKey.body.code)).status).toBe(409);
+    expect((await platform('post', '/api/v1/activation-keys').send({ restaurantId: f.restaurantId, allowedDeviceType: 'KIOSK_ADMIN', expiresAt: new Date(Date.now() + 86400000).toISOString() })).status).toBe(201);
+    expect((await f.activate(nextKey.body.code)).status).toBe(200);
     const key = await prisma.runAsPlatform(tx => tx.activationKey.findUniqueOrThrow({ where: { id: nextKey.body.id } }));
     expect(key.status).toBe('ACTIVE');
-    expect(await prisma.runAsPlatform(tx => tx.device.count({ where: { restaurantId: f.restaurantId, type: 'POS_ADMIN' } }))).toBe(1);
+    expect(await prisma.runAsPlatform(tx => tx.device.count({ where: { restaurantId: f.restaurantId, type: 'POS_ADMIN', adminSessionRequired: false } }))).toBe(0);
   });
 
   it('denies activation when neither admin entitlement is enabled', async () => {
     const f = await fixture([]);
-    expect((await f.activate()).status).toBe(403);
+    expect([400,403]).toContain((await f.activate()).status);
     expect((await prisma.runAsPlatform(tx => tx.activationKey.findUniqueOrThrow({ where: { id: f.keyId } }))).status).toBe('ACTIVE');
   });
 

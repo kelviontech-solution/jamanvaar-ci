@@ -45,7 +45,9 @@ export const PublicAuthThrottle = () => Throttle({ default: { limit: PUBLIC_AUTH
  * for invalid-cookie spraying and a tighter credential bucket without exhausting one branch's
  * shared password-login budget when its devices legitimately restore their sessions. */
 export function tenantRefreshTracker(req: Record<string, any>): string {
-  const credential = req.cookies?.jamanvaar_tenant_refresh || req.body?.refreshToken;
+  const credential = req.headers?.['x-refresh-transport'] === 'body'
+    ? req.body?.refreshToken
+    : (req.headers?.['x-admin-session'] === '1' ? req.cookies?.jamanvaar_admin_refresh : req.cookies?.jamanvaar_tenant_refresh) || req.body?.refreshToken;
   return typeof credential === 'string' && credential ? createHash('sha256').update(credential).digest('hex') : req.ip;
 }
 export const TenantRefreshThrottle = () => Throttle({

@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -22,8 +22,8 @@ describe('audit probes: onboarding, devices, branches, concurrency', () => {
   const F: Record<string, any> = {};
 
   const http = () => request(app.getHttpServer());
-  const platform = (m: 'get' | 'post' | 'patch', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`);
-  const as = (m: 'get' | 'post' | 'put', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`);
+  const platform = (m: 'get' | 'post' | 'patch', u: string) => http()[m](u).set('Authorization', `Bearer ${platformToken}`).set(fixtureOwnerHeaders(platformToken));
+  const as = (m: 'get' | 'post' | 'put', u: string, t: string) => http()[m](u).set('Authorization', `Bearer ${t}`).set(fixtureOwnerHeaders(t)).set(fixtureOwnerHeaders(t));
   const now = () => new Date().toISOString();
   const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
 
@@ -44,7 +44,7 @@ describe('audit probes: onboarding, devices, branches, concurrency', () => {
     platform('post', '/api/v1/activation-keys').send({ restaurantId: rid, allowedDeviceType: type, ...(branchId ? { branchId } : {}), expiresAt: inDays(1) });
   async function redeem(rid: string, type: string, branchId?: string) {
     const k = await key(rid, type, branchId);
-    const r = await http().post('/api/v1/activation/redeem').send({ code: k.body.code, deviceType: type });
+    const r = await redeemFixtureDevice(app, prisma, { code: k.body.code, deviceType: type });
     return { status: r.status, token: r.body.deviceToken as string | undefined, device: r.body.device };
   }
   const order = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
@@ -163,7 +163,7 @@ describe('audit probes: onboarding, devices, branches, concurrency', () => {
 
   it('P-FIXED-4 (spec 36): only an admin console may be restaurant-wide; a branch terminal never sees another branch orders', async () => {
     const admin = await redeem(F.rid, 'POS_ADMIN'); // no branch: allowed for a console
-    expect(admin.status).toBe(201);
+    expect(admin.status).toBe(200);
     expect(admin.device.branchId).toBeNull();
     const consoleSees = (await as('get', '/api/v1/orders/sync?afterSeq=0', admin.token!)).body.orders.map((o: any) => o.externalOrderId);
     expect(consoleSees).toContain('probe-brA-1');

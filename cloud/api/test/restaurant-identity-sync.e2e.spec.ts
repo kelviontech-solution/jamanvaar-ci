@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession } from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, ownerDeviceSession, redeemFixtureDevice, fixtureOwnerHeaders } from './helpers';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
@@ -23,15 +23,15 @@ describe('Restaurant identity sync across devices (B2-054)', () => {
   let planId: string;
   const inDays = (d: number) => new Date(Date.now() + d * 86400_000).toISOString();
 
-  const platform = (method: 'get' | 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`);
+  const platform = (method: 'get' | 'post' | 'patch', url: string) => request(app.getHttpServer())[method](url).set('Authorization', `Bearer ${token}`).set(fixtureOwnerHeaders(token));
   async function enroll(type: string) {
     const key = await platform('post', '/api/v1/activation-keys').send({ restaurantId, allowedDeviceType: type, expiresAt: inDays(1) });
-    const red = await request(app.getHttpServer()).post('/api/v1/activation/redeem').send({ code: key.body.code, deviceType: type, appVersion: '1.0.0' });
+    const red = await redeemFixtureDevice(app, prisma, { code: key.body.code, deviceType: type, appVersion: '1.0.0' });
     return red.body.deviceToken as string;
   }
-  const getIdentity = (deviceToken: string) => request(app.getHttpServer()).get('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`);
+  const getIdentity = (deviceToken: string) => request(app.getHttpServer()).get('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken));
   const patchIdentity = async (deviceToken: string, body: Record<string, unknown>) =>
-    request(app.getHttpServer()).patch('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`).set('x-owner-authorization', await ownerDeviceSession(prisma, deviceToken)).send(body);
+    request(app.getHttpServer()).patch('/api/v1/devices/me/restaurant').set('Authorization', `Bearer ${deviceToken}`).set(fixtureOwnerHeaders(deviceToken)).set('x-owner-authorization', await ownerDeviceSession(prisma, deviceToken)).send(body);
 
   beforeAll(async () => {
     app = await createTestApp();

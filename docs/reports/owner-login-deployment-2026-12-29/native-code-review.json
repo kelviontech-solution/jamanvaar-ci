@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "scope": "Code/configuration verification only; no EXE or APK was built",
+  "tauriSQLiteWorkerPolicies": [
+    {
+      "file": "apps/restaurant-system/pos/src-tauri/tauri.conf.json",
+      "status": "PASS"
+    },
+    {
+      "file": "apps/restaurant-system/pos-admin/src-tauri/tauri.conf.json",
+      "status": "PASS"
+    },
+    {
+      "file": "apps/restaurant-system/captain/src-tauri/tauri.conf.json",
+      "status": "PASS"
+    },
+    {
+      "file": "apps/restaurant-system/kds/src-tauri/tauri.conf.json",
+      "status": "PASS"
+    },
+    {
+      "file": "apps/kiosk-system/kiosk-user/src-tauri/tauri.conf.json",
+      "status": "PASS"
+    }
+  ],
+  "installedAdminUsesEncryptedRefreshVault": true,
+  "nativeSessionOriginAcceptance": "native-origin.json"
+}

@@ -2,7 +2,7 @@ import request from 'supertest';
 import {beforeAll,afterAll,it,expect} from 'vitest';
 import {JwtService} from '@nestjs/jwt';
 import {Prisma} from '@prisma/client';
-import {createTestApp,createTestPlatformUser,platformLogin} from './helpers';
+import { createTestApp, createTestPlatformUser, platformLogin, fixtureUserDeviceSession, fixtureOwnerHeaders, redeemFixtureDevice } from './helpers';
 import {PrismaService} from '../src/prisma/prisma.service';
 import {TENANT_JWT_ISSUER,TENANT_JWT_AUDIENCE} from '../src/modules/tenant-auth/tenant-auth.service';
 import {dashboardDates} from '../src/modules/dashboard/tenant-dashboard.service';
@@ -17,8 +17,8 @@ const stamp=Date.now(),email=`branch-matrix-${stamp}@test.example.com`,password=
 const branches:any[]=[],devices:any[][]=[],plans:string[]=[],timings:number[]=[];
 const fullFlowTimings:Record<string,unknown>[]=[];
 const http=()=>request(app.getHttpServer());
-const as=(method:'get'|'post'|'put'|'patch',path:string,token=admin?.token)=>http()[method](path).set('Authorization',`Bearer ${token}`);
-const sign=(user:any,did=admin.id)=>new JwtService().sign({sub:user.id,restaurantId:rid,email:user.email,did},{secret:process.env.JWT_ACCESS_SECRET,issuer:TENANT_JWT_ISSUER,audience:TENANT_JWT_AUDIENCE,expiresIn:'15m'});
+const as=(method:'get'|'post'|'put'|'patch',path:string,token=admin?.token)=>http()[method](path).set('Authorization',`Bearer ${token}`).set(fixtureOwnerHeaders(token));
+const sign=(user:any,did=admin.id)=>fixtureUserDeviceSession(prisma,user,did);
 const entity=(type:string,id:string,payload:any,token=admin.token)=>as('post',`/api/v1/entity-sync/${type}`,token).send({events:[{externalId:id,payload:{id,...payload,updatedAt:new Date().toISOString()}}]});
 const order=(id:string,status='PREPARING')=>({externalOrderId:id,orderType:'DINE_IN',status,items:[{externalItemId:'tea',name:'Masala Tea',quantity:1,unitPrice:10000,lineTotal:10000,kitchenStatus:status,modifiers:[]}],subtotal:10000,taxAmount:0,totalAmount:10000,updatedAt:new Date().toISOString()});
 const dashboard=(query='',token=ownerJwt)=>as('get',`/api/v1/tenant/dashboard${query}`,token);
@@ -33,12 +33,12 @@ beforeAll(async()=>{
   }
   branches.push(await prisma.runAsTenant(rid,tx=>tx.branch.findFirstOrThrow({where:{restaurantId:rid}})));
   for(let i=1;i<5;i++){const r=await as('post','/api/v1/branches',platform).send({restaurantId:rid,name:`Branch ${i+1}`,code:`B${i+1}`});expect(r.status,JSON.stringify(r.body)).toBe(201);branches.push(r.body);}
-  const activate=async(type:string,branchId?:string,label?:string)=>{const k=await as('post','/api/v1/activation-keys',platform).send({restaurantId:rid,allowedDeviceType:type,...(branchId?{branchId}:{}),label,expiresAt:new Date(Date.now()+86400000).toISOString()});expect(k.status,JSON.stringify(k.body)).toBe(201);const d=await http().post('/api/v1/activation/redeem').send({code:k.body.code,deviceType:type});expect(d.status,JSON.stringify(d.body)).toBe(201);return {id:d.body.device.id,token:d.body.deviceToken,type,branchId};};
+  const activate=async(type:string,branchId?:string,label?:string)=>{const k=await as('post','/api/v1/activation-keys',platform).send({restaurantId:rid,allowedDeviceType:type,...(branchId?{branchId}:{}),label,expiresAt:new Date(Date.now()+86400000).toISOString()});expect(k.status,JSON.stringify(k.body)).toBe(201);const d=await redeemFixtureDevice(app, prisma, {code:k.body.code,deviceType:type});expect(d.status,JSON.stringify(d.body)).toBe((['POS_ADMIN','KIOSK_ADMIN'].includes(String(type)) ? 200 : 201));return {id:d.body.device.id,token:d.body.deviceToken,type,branchId};};
   admin=await activate('POS_ADMIN');
   const setups=[['POS'],['POS','CAPTAIN'],['POS','POS','POS','KDS','KDS','CAPTAIN','CAPTAIN'],['KIOSK','KIOSK','KDS'],['POS','CAPTAIN','KIOSK','KDS']];
   for(let i=0;i<5;i++){devices[i]=[];for(let n=0;n<setups[i].length;n++)devices[i].push(await activate(setups[i][n],branches[i].id,`B${i+1}-${setups[i][n]}-${n}`));}
-  owner=await prisma.runAsTenant(rid,async tx=>{const u=await tx.user.findFirstOrThrow({where:{restaurantId:rid,role:'OWNER'}});return tx.user.update({where:{id:u.id},data:{status:'ACTIVE'}});});ownerJwt=sign(owner);
-  const manager=await prisma.runAsTenant(rid,tx=>tx.user.create({data:{restaurantId:rid,branchId:branches[1].id,email:`manager-${email}`,fullName:'Branch manager',role:'MANAGER',passwordHash:owner.passwordHash,status:'ACTIVE'}}));managerJwt=sign(manager);
+  owner=await prisma.runAsTenant(rid,async tx=>{const u=await tx.user.findFirstOrThrow({where:{restaurantId:rid,role:'OWNER'}});return tx.user.update({where:{id:u.id},data:{status:'ACTIVE'}});});ownerJwt=await sign(owner);
+  const manager=await prisma.runAsTenant(rid,tx=>tx.user.create({data:{restaurantId:rid,branchId:branches[1].id,email:`manager-${email}`,fullName:'Branch manager',role:'MANAGER',passwordHash:owner.passwordHash,status:'ACTIVE'}}));managerJwt=await sign(manager);
   for(let i=0;i<5;i++){expect((await entity('DINING_TABLE',`table-${i}`,{tableNumber:'T1',branchId:branches[i].id,isActive:true,capacity:4,status:'AVAILABLE'})).body.results[0].status).toBe('ok');}
   await entity('MENU_CATEGORY','drinks',{name:'Drinks',isActive:true});await entity('MENU_ITEM','tea',{name:'Masala Tea',price:100,categoryId:'drinks',isAvailable:true,modifierGroupIds:[]});
 },60000);
@@ -57,7 +57,7 @@ it('a smaller newer product plan cannot override the restaurant branch allowance
 });
 
 it('branch-manager credentials cannot read consolidated payouts, while the owner can',async()=>{
-  expect((await as('get','/api/v1/payments/payout-summary')).status).toBe(403);
+  expect((await as('get','/api/v1/payments/payout-summary').unset('x-owner-authorization')).status).toBe(401);
   expect((await as('get','/api/v1/payments/payout-history').set('x-admin-branch',branches[1].id).set('x-owner-authorization',managerJwt)).status).toBe(403);
   expect((await as('get','/api/v1/payments/payout-summary').set('x-owner-authorization',ownerJwt)).status).toBe(200);
 });
@@ -90,10 +90,10 @@ for(const type of ['SHIFT','CASH_MOVEMENT','RESERVATION','SERVICE_MESSAGE','PAYM
 });
 it('a scope header alone, a different-device proof and a branch-manager spoof cannot change scope',async()=>{
   const path='/api/v1/entity-sync/DINING_TABLE?afterSeq=0';
-  expect((await as('get',path).set('x-admin-branch',branches[0].id)).status).toBe(403);
-  expect((await as('get',path).set('x-admin-branch',branches[0].id).set('x-owner-authorization',sign(owner,devices[0][0].id))).status).toBe(403);
+  expect((await as('get',path).set('x-admin-branch',branches[0].id).unset('x-owner-authorization')).status).toBe(401);
+  expect((await as('get',path).set('x-admin-branch',branches[0].id).set('x-owner-authorization',await sign(owner,devices[0][0].id))).status).toBe(401);
   expect((await as('get',path).set('x-admin-branch',branches[0].id).set('x-owner-authorization',managerJwt)).status).toBe(403);
-  expect((await as('get',path).set('x-admin-branch',branches[1].id).set('x-owner-authorization',managerJwt)).status).toBe(200);
+  expect((await as('get',path).set('x-admin-branch',branches[1].id).set('x-owner-authorization',managerJwt)).status).toBe(403);
   const physical=await prisma.runAsTenant(rid,tx=>tx.device.findUniqueOrThrow({where:{id:admin.id}}));expect(physical.branchId).toBeNull();
 });
 it('a branch manager sees only their branch in the directory and dashboard, even without a branch parameter',async()=>{
@@ -292,7 +292,7 @@ it('QR CRM shares POS entities, audits points and rejects retries, stale writers
  const call=(method:'get'|'post'|'put',path:string)=>as(method,crm+path).set('x-admin-branch',branches[0].id).set('x-owner-authorization',ownerJwt);
  try {
   await prisma.runAsTenant(rid,async tx=>{for(const row of original)await tx.applicationEntitlement.update({where:{id:row.id},data:{config:{...row.config as object,qrLoyalty:true}}});});
-  expect((await as('get',crm)).status).toBe(403);
+  expect((await as('get',crm).unset('x-owner-authorization')).status).toBe(401);
   expect((await call('post','/customers').send({phone:'123',name:'Invalid'})).status).toBe(400);
   const create=await call('post','/customers').send({phone,name:'Daksh QR',email:'',notes:'Test profile'});expect(create.status,JSON.stringify(create.body)).toBe(201);
   const detail=await call('get','/customers/'+phone);expect(detail.body.loyaltyPoints).toBe(0);
@@ -337,7 +337,7 @@ it('QR workflow reconciliation uses collection dates, verified acceptance and ca
   expect((await call('get','/reconciliation?cursor=invalid')).status).toBe(400);
   const timeline=await call('get','/timeline/'+prefix);expect(timeline.status,JSON.stringify(timeline.body)).toBe(200);expect(timeline.body.events.map((e:any)=>e.type)).toContain('Confirmed refund');
   expect((await call('get','/timeline/'+prefix+'-foreign')).status).toBe(404);
-  expect((await as('get',base+'/reconciliation')).status).toBe(403);
+  expect((await as('get',base+'/reconciliation').unset('x-owner-authorization')).status).toBe(401);
   const check=(await call('get','/payment-acceptance')).body;
   const b={version:check.version,orderId:prefix,mobileCheckout:true,appReturn:true,kitchenReceived:true,notes:'Isolated acceptance fixture'};
   expect((await call('post','/payment-acceptance').send({...b,orderId:prefix+'-foreign'})).status).toBe(400);
@@ -396,7 +396,7 @@ it('launch evidence requires a paid completed order in the authorized branch and
   const evidence={orderId:id,counterReceived:true,kitchenReceived:true,receiptVerified:true};
   try {
     await prisma.runAsTenant(rid,tx=>tx.syncedOrder.create({data:{restaurantId:rid,branchId:branches[0].id,externalOrderId:id,status:'READY',paymentStatus:'SUCCESS',paymentMethod:'CASH',source:'POS',orderType:'TAKEAWAY',subtotal:10000,taxAmount:0,totalAmount:10000,items:[]}}));
-    const send=(data:any,token=ownerJwt)=>http().post(url).set('Authorization',`Bearer ${token}`).send(data);
+    const send=(data:any,token=ownerJwt)=>http().post(url).set('Authorization',`Bearer ${token}`).set(fixtureOwnerHeaders(token)).send(data);
     expect((await send(evidence)).status).toBe(400);
     await prisma.runAsTenant(rid,tx=>tx.syncedOrder.updateMany({where:{restaurantId:rid,externalOrderId:id},data:{status:'COMPLETED'}}));
     expect((await send({...evidence,kitchenReceived:false})).status).toBe(400);
@@ -404,7 +404,7 @@ it('launch evidence requires a paid completed order in the authorized branch and
     expect((await send(evidence,managerJwt)).status).toBe(403);
     const wrong=await http().post(`/api/v1/tenant/dashboard/launch-acceptance?branchId=${branches[1].id}`).set('Authorization',`Bearer ${ownerJwt}`).send(evidence);expect(wrong.status).toBe(400);
     const saved=await send(evidence);expect(saved.status,JSON.stringify(saved.body)).toBe(201);expect(saved.body.verified).toBe(true);
-    const get=()=>http().get(url).set('Authorization',`Bearer ${ownerJwt}`);
+    const get=()=>http().get(url).set('Authorization',`Bearer ${ownerJwt}`).set(fixtureOwnerHeaders(ownerJwt));
     expect((await get()).body.record.orderId).toBe(id);
     expect((await as('post','/api/v1/menu/publish').send({})).status).toBe(201);
     expect((await get()).body.verified).toBe(false);

@@ -187,7 +187,7 @@ export class DeviceAuthGuard implements CanActivate {
       let claims: TenantAccessTokenPayload;
       try {
         if (typeof proof !== 'string') throw new Error('Missing session');
-        claims = await new JwtService().verifyAsync<TenantAccessTokenPayload>(proof, { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE });
+        claims = await new JwtService().verifyAsync<TenantAccessTokenPayload>(proof.replace(/^Bearer\s+/i, ''), { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE });
       } catch { throw new UnauthorizedException({ code: 'ADMIN_SESSION_REQUIRED', message: 'Sign in to Restaurant Admin again.' }); }
       if (claims.restaurantId !== device.restaurantId) throw new UnauthorizedException('Session belongs to a different restaurant');
       const idleDeadline = await assertAdminSession(this.prisma, claims, device.id);
@@ -269,7 +269,7 @@ export class DeviceAuthGuard implements CanActivate {
       let claims: TenantAccessTokenPayload;
       try {
         if (typeof proof !== 'string') throw new Error('Owner proof required');
-        claims = await new JwtService().verifyAsync<TenantAccessTokenPayload>(proof, { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE });
+        claims = await new JwtService().verifyAsync<TenantAccessTokenPayload>(proof.replace(/^Bearer\s+/i, ''), { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TENANT_JWT_ISSUER, audience: TENANT_JWT_AUDIENCE });
       } catch { throw new ForbiddenException({code:'ADMIN_SESSION_REQUIRED',message:'Current owner or branch-manager sign-in is required'}); }
       if (claims.impersonatedBy || claims.restaurantId !== device.restaurantId || claims.did !== device.id) throw new ForbiddenException('Admin scope does not belong to this device');
       const authorized = await this.prisma.runAsTenant(device.restaurantId, async tx => {
