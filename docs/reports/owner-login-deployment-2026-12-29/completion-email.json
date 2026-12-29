@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "recipient": "kelviontech@gmail.com",
+  "sentAt": "2026-12-29T05:49:50.399Z",
+  "messageId": "<jamanvaar-owner-login-complete-52d1eaf13f55@kelviontech.in>",
+  "smtpAccepted": true,
+  "inboxReceiptConfirmed": false,
+  "sourceGitCommit": "52d1eaf13f553ad490df9148289dde1958d09d00"
+}
